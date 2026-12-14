@@ -1,0 +1,203 @@
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { createLogger } from '../src/core/logger.js';
+import { MatchEvaluator, type EmbedSender } from '../src/core/matchEvaluator.js';
+import { DEFAULT_TEAM_CATALOG } from '../src/data/seedCatalog.js';
+import { initDatabase } from '../src/db/database.js';
+import { MatchRepository } from '../src/db/matches.js';
+import { SettingsRepository } from '../src/db/repositories.js';
+import { SubscriptionRepository } from '../src/db/subscriptions.js';
+import type {
+  CanonicalMatch,
+  CanonicalRoster,
+  LeagueProvider,
+} from '../src/domain/types.js';
+
+const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+
+async function createHarness() {
+  const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+  const settingsRepo = new SettingsRepository(db);
+  const subRepo = new SubscriptionRepository(db);
+  const matchRepo = new MatchRepository(db);
+  subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
+  settingsRepo.setDefaultChannel('guild-1', 'chan-sports', 'Justin');
+
+  const sent: Array<{ channelId: string; title: string; description: string }> = [];
+  const sender: EmbedSender = {
+    sendEmbed: vi.fn(async (channelId, embed) => {
+      const json = embed.toJSON();
+      sent.push({
+        channelId,
+        title: json.title ?? '',
+        description: json.description ?? '',
+      });
+      return `msg-${sent.length}`;
+    }),
+  };
+
+  const evaluator = new MatchEvaluator(matchRepo, settingsRepo, sender, createLogger('silent'));
+  return { db, settingsRepo, subRepo, matchRepo, sent, sender, evaluator };
+}
+
+function makeNbaMatch(overrides: Partial<CanonicalMatch> = {}): CanonicalMatch {
+  return {
+    leagueCode: 'nba',
+    source: 'espn-nba',
+    externalMatchId: '401910104',
+    dedupKey: 'nba:401910104',
+    tournamentName: 'NBA',
+    homeTeamId: '13',
+    awayTeamId: '2',
+    homeName: 'Los Angeles Lakers',
+    awayName: 'Boston Celtics',
+    scheduledStartUtc: '2026-12-15T03:00:00Z',
+    status: 'SCHEDULED',
+    ...overrides,
+  };
+}
+
+describe('MatchEvaluator lifecycle, 2-poll settle, and deduplication', () => {
+  it('skips already-finished matches on initial DB seed and avoids HTTP calls outside active windows', async () => {
+    const { db, subRepo, matchRepo, evaluator } = await createHarness();
+    subRepo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'nba',
+      externalTeamId: '13',
+      canonicalName: 'Los Angeles Lakers',
+      addedById: 'u1',
+      addedByName: 'Justin',
+    });
+
+    const fetchActiveMatches = vi.fn(async () => []);
+    const provider: LeagueProvider = {
+      name: 'espn-nba',
+      leagueCode: 'nba',
+      fetchSchedule: vi.fn(async () => [
+        makeNbaMatch({
+          externalMatchId: 'old-1',
+          dedupKey: 'nba:old-1',
+          scheduledStartUtc: '2026-12-13T03:00:00Z',
+          status: 'FINAL',
+          result: {
+            homeScore: 110,
+            awayScore: 100,
+            winnerTeamId: '13',
+            winnerName: 'Los Angeles Lakers',
+            isDraw: false,
+          },
+        }),
+        makeNbaMatch({
+          scheduledStartUtc: '2026-12-15T20:00:00Z',
+          status: 'SCHEDULED',
+        }),
+      ]),
+      fetchActiveMatches,
+      fetchPreGameRoster: vi.fn(),
+    };
+
+    await evaluator.syncSchedule(provider, 7, new Date('2026-12-15T01:00:00Z'));
+    expect(matchRepo.getByDedupKey('nba:old-1')?.status).toBe('FINAL_SKIPPED');
+
+    // Outside active window (20:00Z match checked at 01:00Z) -> zero HTTP calls
+    const res = await evaluator.evaluateActiveMatches(
+      'guild-1',
+      provider,
+      new Date('2026-12-15T01:00:00Z')
+    );
+    expect(res).toEqual({ preGameSent: 0, finalSent: 0 });
+    expect(fetchActiveMatches).not.toHaveBeenCalled();
+
+    db.close();
+  });
+
+  it('deduplicates head-to-head teams, handles T-15m roster fallback, and enforces 2-poll FINAL confirmation', async () => {
+    const { db, subRepo, matchRepo, sent, evaluator } = await createHarness();
+
+    // Follow BOTH teams in the same game
+    subRepo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'nba',
+      externalTeamId: '13',
+      canonicalName: 'Los Angeles Lakers',
+      addedById: 'u1',
+      addedByName: 'Justin',
+    });
+    subRepo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'nba',
+      externalTeamId: '2',
+      canonicalName: 'Boston Celtics',
+      addedById: 'u2',
+      addedByName: 'Alex',
+    });
+
+    let currentSnapshot = makeNbaMatch();
+    const currentRoster: CanonicalRoster = {
+      quality: 'expected',
+      home: { teamId: '13', teamName: 'Los Angeles Lakers', players: [{ name: 'LeBron James' }] },
+      away: { teamId: '2', teamName: 'Boston Celtics', players: [{ name: 'Jayson Tatum' }] },
+    };
+
+    const provider: LeagueProvider = {
+      name: 'espn-nba',
+      leagueCode: 'nba',
+      fetchSchedule: async () => [makeNbaMatch()],
+      fetchActiveMatches: async () => [currentSnapshot],
+      fetchPreGameRoster: async () => currentRoster,
+    };
+
+    await evaluator.syncSchedule(provider, 7, new Date('2026-12-15T01:00:00Z'));
+
+    // At T-40m, roster is only 'expected' -> waits for confirmed lineup
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T02:20:00Z'));
+    expect(sent).toHaveLength(0);
+
+    // At T-10m (inside 15m fallback), sends pre-game alert ONCE (even though both teams are followed)
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T02:50:00Z'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.title).toContain('Pre-Game');
+
+    // Poll 1 of FINAL -> moves to FINAL_PENDING, does NOT send yet
+    currentSnapshot = makeNbaMatch({
+      status: 'FINAL',
+      result: {
+        homeScore: 112,
+        awayScore: 108,
+        winnerTeamId: '13',
+        winnerName: 'Los Angeles Lakers',
+        isDraw: false,
+      },
+    });
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T05:30:00Z'));
+    expect(matchRepo.getByDedupKey('nba:401910104')?.status).toBe('FINAL_PENDING');
+    expect(sent).toHaveLength(1);
+
+    // Score changes on next poll (e.g. stat correction / overtime adjustment) -> resets to count=1
+    currentSnapshot = makeNbaMatch({
+      status: 'FINAL',
+      result: {
+        homeScore: 114,
+        awayScore: 108,
+        winnerTeamId: '13',
+        winnerName: 'Los Angeles Lakers',
+        isDraw: false,
+      },
+    });
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T05:33:00Z'));
+    expect(matchRepo.getByDedupKey('nba:401910104')?.status).toBe('FINAL_PENDING');
+    expect(sent).toHaveLength(1);
+
+    // Second consecutive poll with same FINAL score -> sends spoiler-safe final result ONCE
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T05:36:00Z'));
+    expect(matchRepo.getByDedupKey('nba:401910104')?.status).toBe('FINAL_SENT');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.description).toContain('||Winner: Los Angeles Lakers — Los Angeles Lakers 114 - 108 Boston Celtics||');
+
+    // Subsequent poll or restart never sends duplicate
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T05:40:00Z'));
+    expect(sent).toHaveLength(2);
+
+    db.close();
+  });
+});

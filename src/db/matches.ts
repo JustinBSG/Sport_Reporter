@@ -1,0 +1,249 @@
+import type Database from 'better-sqlite3';
+import type {
+  CanonicalMatch,
+  LeagueCode,
+  TrackedMatchRecord,
+  TrackedMatchState,
+} from '../domain/types.js';
+
+interface TrackedMatchRow {
+  id: number;
+  league_code: LeagueCode;
+  source: string;
+  external_match_id: string;
+  dedup_key: string;
+  tournament_name: string;
+  home_team_id: string;
+  away_team_id: string;
+  home_name: string;
+  away_name: string;
+  scheduled_start_utc: string;
+  status: TrackedMatchState;
+  final_confirm_count: number;
+  last_payload_json: string;
+  updated_at: string;
+}
+
+function mapTrackedMatchRow(row: TrackedMatchRow): TrackedMatchRecord {
+  return {
+    id: row.id,
+    leagueCode: row.league_code,
+    source: row.source,
+    externalMatchId: row.external_match_id,
+    dedupKey: row.dedup_key,
+    tournamentName: row.tournament_name,
+    homeTeamId: row.home_team_id,
+    awayTeamId: row.away_team_id,
+    homeName: row.home_name,
+    awayName: row.away_name,
+    scheduledStartUtc: row.scheduled_start_utc,
+    status: row.status,
+    finalConfirmCount: row.final_confirm_count,
+    lastPayloadJson: row.last_payload_json,
+    updatedAt: row.updated_at,
+  };
+}
+
+const TERMINAL_STATES = new Set<TrackedMatchState>([
+  'FINAL_SENT',
+  'FINAL_SKIPPED',
+  'CANCELLED',
+  'TIMED_OUT',
+]);
+
+export class MatchRepository {
+  constructor(private readonly db: Database.Database) {}
+
+  countTrackedMatches(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches').get() as {
+      count: number;
+    };
+    return row.count;
+  }
+
+  getByDedupKey(dedupKey: string): TrackedMatchRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
+                home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
+                status, final_confirm_count, last_payload_json, updated_at
+         FROM tracked_matches
+         WHERE dedup_key = ?`
+      )
+      .get(dedupKey) as TrackedMatchRow | undefined;
+
+    return row ? mapTrackedMatchRow(row) : null;
+  }
+
+  upsertScheduledMatch(
+    match: CanonicalMatch,
+    initialState: TrackedMatchState = 'SCHEDULED'
+  ): TrackedMatchRecord {
+    const now = new Date().toISOString();
+    const existing = this.getByDedupKey(match.dedupKey);
+
+    if (!existing) {
+      this.db
+        .prepare(
+          `INSERT INTO tracked_matches (
+             league_code, source, external_match_id, dedup_key, tournament_name,
+             home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
+             status, final_confirm_count, last_payload_json, updated_at
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', ?)`
+        )
+        .run(
+          match.leagueCode,
+          match.source,
+          match.externalMatchId,
+          match.dedupKey,
+          match.tournamentName,
+          match.homeTeamId,
+          match.awayTeamId,
+          match.homeName,
+          match.awayName,
+          match.scheduledStartUtc,
+          initialState,
+          now
+        );
+
+      return this.getByDedupKey(match.dedupKey)!;
+    }
+
+    if (TERMINAL_STATES.has(existing.status)) {
+      return existing;
+    }
+
+    this.db
+      .prepare(
+        `UPDATE tracked_matches
+         SET source = ?,
+             external_match_id = ?,
+             tournament_name = ?,
+             home_name = ?,
+             away_name = ?,
+             scheduled_start_utc = ?,
+             updated_at = ?
+         WHERE dedup_key = ?`
+      )
+      .run(
+        match.source,
+        match.externalMatchId,
+        match.tournamentName,
+        match.homeName,
+        match.awayName,
+        match.scheduledStartUtc,
+        now,
+        match.dedupKey
+      );
+
+    return this.getByDedupKey(match.dedupKey)!;
+  }
+
+  updateMatchState(
+    dedupKey: string,
+    state: TrackedMatchState,
+    finalConfirmCount: number,
+    lastPayloadJson: string,
+    updatedAt: string = new Date().toISOString()
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE tracked_matches
+         SET status = ?,
+             final_confirm_count = ?,
+             last_payload_json = ?,
+             updated_at = ?
+         WHERE dedup_key = ?`
+      )
+      .run(state, finalConfirmCount, lastPayloadJson, updatedAt, dedupKey);
+  }
+
+  listActiveWindowMatches(
+    guildId: string,
+    leagueCode: LeagueCode,
+    now: Date = new Date()
+  ): TrackedMatchRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key,
+                tm.tournament_name, tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name,
+                tm.scheduled_start_utc, tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
+         FROM tracked_matches tm
+         INNER JOIN subscriptions s
+           ON s.guild_id = ?
+          AND s.league_code = tm.league_code
+          AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
+         WHERE tm.league_code = ?
+           AND tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
+         ORDER BY tm.scheduled_start_utc ASC`
+      )
+      .all(guildId, leagueCode) as TrackedMatchRow[];
+
+    const nowMs = now.getTime();
+    const preWindowMs = 75 * 60 * 1000;
+    const baseOverrunMs = 6 * 60 * 60 * 1000;
+    const liveExtendMs = 2 * 60 * 60 * 1000;
+
+    return rows.map(mapTrackedMatchRow).filter((match) => {
+      if (match.status === 'IN_PROGRESS' || match.status === 'FINAL_PENDING') {
+        return true;
+      }
+
+      const startMs = Date.parse(match.scheduledStartUtc);
+      const updatedMs = Date.parse(match.updatedAt);
+      if (Number.isNaN(startMs)) {
+        return false;
+      }
+
+      const windowStart = startMs - preWindowMs;
+      const windowEnd = Math.max(
+        startMs + baseOverrunMs,
+        Number.isNaN(updatedMs) ? 0 : updatedMs + liveExtendMs
+      );
+      return nowMs >= windowStart && nowMs <= windowEnd;
+    });
+  }
+
+  hasDispatchedEvent(
+    guildId: string,
+    channelId: string,
+    matchDedupKey: string,
+    eventType: string
+  ): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT 1 FROM dispatched_events
+         WHERE guild_id = ? AND channel_id = ? AND match_dedup_key = ? AND event_type = ?`
+      )
+      .get(guildId, channelId, matchDedupKey, eventType);
+
+    return row !== undefined;
+  }
+
+  recordDispatchedEvent(
+    guildId: string,
+    channelId: string,
+    matchDedupKey: string,
+    eventType: string,
+    discordMessageId: string | null
+  ): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO dispatched_events (
+           guild_id, channel_id, match_dedup_key, event_type, discord_message_id, sent_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        guildId,
+        channelId,
+        matchDedupKey,
+        eventType,
+        discordMessageId,
+        new Date().toISOString()
+      );
+
+    return result.changes > 0;
+  }
+}
