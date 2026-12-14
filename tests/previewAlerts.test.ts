@@ -11,11 +11,20 @@ describe('previewAlerts CLI helpers', () => {
   it('parses league and dry-run flags while preserving send-by-default behavior', () => {
     expect(parsePreviewArgs(['nba'])).toEqual({ league: 'nba', dryRun: false });
     expect(parsePreviewArgs(['epl', 'send'])).toEqual({ league: 'epl', dryRun: false });
+    expect(parsePreviewArgs(['lol'])).toEqual({ league: 'lol', dryRun: false });
     expect(parsePreviewArgs(['nba', 'dry-run'])).toEqual({ league: 'nba', dryRun: true });
     expect(parsePreviewArgs(['--league', 'epl', '--dry-run'])).toEqual({
       league: 'epl',
       dryRun: true,
     });
+  });
+
+  it('builds spoiler-safe LoL preview embeds from Riot fixtures', async () => {
+    const { preGameEmbed, finalEmbed } = await buildSampleEmbeds('lol');
+    expect(preGameEmbed.toJSON().title).toContain('T1 vs Gen.G Esports');
+    expect(finalEmbed.toJSON().description).toContain(
+      '||Winner: KIWOOM DRX — HANJIN BRION 1 - 2 KIWOOM DRX||'
+    );
   });
 
   it('posts both pre-game and spoiler-safe final embeds via stateless Discord REST', async () => {

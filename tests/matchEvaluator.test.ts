@@ -200,4 +200,78 @@ describe('MatchEvaluator lifecycle, 2-poll settle, and deduplication', () => {
 
     db.close();
   });
+
+  it('dispatches LoL expected active rosters at T-30m and BO3 spoiler-safe final results', async () => {
+    const { db, subRepo, sent, evaluator } = await createHarness();
+    subRepo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'lol',
+      externalTeamId: 't1',
+      canonicalName: 'T1',
+      addedById: 'u1',
+      addedByName: 'Justin',
+    });
+
+    const baseMatch: CanonicalMatch = {
+      leagueCode: 'lol',
+      source: 'lol-riot',
+      externalMatchId: '115548128962971999',
+      dedupKey: 'lol:geng_vs_t1:83236',
+      tournamentName: 'LCK (BO3)',
+      homeTeamId: 't1',
+      awayTeamId: 'geng',
+      homeName: 'T1',
+      awayName: 'Gen.G Esports',
+      scheduledStartUtc: '2026-12-15T08:00:00Z',
+      status: 'SCHEDULED',
+    };
+
+    let current = baseMatch;
+    const provider: LeagueProvider = {
+      name: 'lol-riot',
+      leagueCode: 'lol',
+      fetchSchedule: async () => [baseMatch],
+      fetchActiveMatches: async () => [current],
+      fetchPreGameRoster: async () => ({
+        quality: 'expected',
+        home: { teamId: 't1', teamName: 'T1', players: [{ name: 'Faker', position: 'MID' }] },
+        away: {
+          teamId: 'geng',
+          teamName: 'Gen.G Esports',
+          players: [{ name: 'Chovy', position: 'MID' }],
+        },
+        note: 'Expected active squad',
+      }),
+    };
+
+    await evaluator.syncSchedule(provider, 7, new Date('2026-12-15T00:00:00Z'));
+
+    // At T-45m -> waits
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T07:15:00Z'));
+    expect(sent).toHaveLength(0);
+
+    // At T-25m (inside T-30m LoL expected window) -> sends Pre-Game expected roster
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T07:35:00Z'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.description).toContain('Expected / Active Roster');
+
+    // Two polls of FINAL -> sends BO3 spoiler-safe result
+    current = {
+      ...baseMatch,
+      status: 'FINAL',
+      result: {
+        homeScore: 2,
+        awayScore: 1,
+        winnerTeamId: 't1',
+        winnerName: 'T1',
+        isDraw: false,
+      },
+    };
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T10:05:00Z'));
+    await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T10:08:00Z'));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.description).toContain('||Winner: T1 — T1 2 - 1 Gen.G Esports||');
+
+    db.close();
+  });
 });

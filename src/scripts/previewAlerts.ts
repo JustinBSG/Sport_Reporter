@@ -13,6 +13,7 @@ import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
 import type { LeagueCode, TrackedMatchRecord } from '../domain/types.js';
 import { createEspnEplProvider, createEspnNbaProvider } from '../providers/espn/espnProvider.js';
+import { createLolRiotProvider } from '../providers/lol/riotProvider.js';
 
 function readFixture(fileName: string): unknown {
   const filePath = path.resolve(process.cwd(), 'tests', 'fixtures', fileName);
@@ -29,22 +30,35 @@ export function parsePreviewArgs(argv: string[]): { league: LeagueCode; dryRun: 
 }
 
 export async function buildSampleEmbeds(league: LeagueCode) {
-  if (league !== 'nba' && league !== 'epl') {
-    throw new Error(`Preview fixtures for league '${league}' are not wired yet.`);
+  let provider;
+  if (league === 'lol') {
+    const leagues = readFixture('lol-riot-leagues.json');
+    const schedule = readFixture('lol-riot-schedule.json');
+    const teamsMap = readFixture('lol-riot-teams.json') as Record<string, unknown>;
+    provider = createLolRiotProvider({
+      fetcher: async (url: string) => {
+        if (url.includes('getLeagues')) return leagues;
+        if (url.includes('getTeams') && url.includes('id=t1')) return teamsMap['t1'];
+        if (url.includes('getTeams') && url.includes('id=gen-g')) return teamsMap['gen-g'];
+        if (url.includes('leagueId=98767991310872058')) return schedule;
+        return { data: { schedule: { events: [] } } };
+      },
+      nowProvider: () => new Date('2026-12-15T00:00:00Z'),
+    });
+  } else {
+    const scoreboardFile =
+      league === 'nba' ? 'espn-nba-scoreboard.json' : 'espn-epl-scoreboard.json';
+    const summaryFile = league === 'nba' ? 'espn-nba-summary.json' : 'espn-epl-summary.json';
+
+    const scoreboard = readFixture(scoreboardFile);
+    const summary = readFixture(summaryFile);
+    const fetcher = async (url: string) => (url.includes('summary') ? summary : scoreboard);
+    const nowFn = () => new Date('2026-12-15T00:00:00Z');
+    provider =
+      league === 'nba'
+        ? createEspnNbaProvider(fetcher, nowFn)
+        : createEspnEplProvider(fetcher, nowFn);
   }
-
-  const scoreboardFile =
-    league === 'nba' ? 'espn-nba-scoreboard.json' : 'espn-epl-scoreboard.json';
-  const summaryFile = league === 'nba' ? 'espn-nba-summary.json' : 'espn-epl-summary.json';
-
-  const scoreboard = readFixture(scoreboardFile);
-  const summary = readFixture(summaryFile);
-  const fetcher = async (url: string) => (url.includes('summary') ? summary : scoreboard);
-  const nowFn = () => new Date('2026-12-15T00:00:00Z');
-  const provider =
-    league === 'nba'
-      ? createEspnNbaProvider(fetcher, nowFn)
-      : createEspnEplProvider(fetcher, nowFn);
 
   const matches = await provider.fetchSchedule(1);
   const scheduled = matches.find((m) => m.status === 'SCHEDULED') ?? matches[0];

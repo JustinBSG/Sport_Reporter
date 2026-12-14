@@ -20,6 +20,7 @@ export interface EmbedSender {
 }
 
 const PRE_GAME_WINDOW_MS = 75 * 60 * 1000;
+const LOL_EXPECTED_ROSTER_WINDOW_MS = 30 * 60 * 1000;
 const FALLBACK_ROSTER_WINDOW_MS = 15 * 60 * 1000;
 const STARTUP_SKIP_CUTOFF_MS = 2 * 60 * 60 * 1000;
 const OVERRUN_TIMEOUT_MS = 6 * 60 * 60 * 1000;
@@ -244,7 +245,11 @@ export class MatchEvaluator {
     }
 
     const roster = await provider.fetchPreGameRoster(tracked);
-    const inFallbackWindow = nowMs >= startMs - FALLBACK_ROSTER_WINDOW_MS;
+    const expectedWindowMs =
+      provider.leagueCode === 'lol' && roster.quality === 'expected'
+        ? LOL_EXPECTED_ROSTER_WINDOW_MS
+        : FALLBACK_ROSTER_WINDOW_MS;
+    const inFallbackWindow = nowMs >= startMs - expectedWindowMs;
 
     if (roster.quality !== 'confirmed' && !inFallbackWindow) {
       return false;
