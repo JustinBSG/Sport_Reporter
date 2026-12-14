@@ -101,17 +101,17 @@ Rebuild and start the bot (`npm run build` then `npm start`) so it syncs the 60 
 
 You can test the exact Discord alert formatting **immediately** (even when no NBA game is currently tipping off) and also run live polling:
 
-1. **Offline Embed & Spoiler-Guard Check:**
+1. **Visual Discord Check (Desktop & Mobile):**
+   Make sure the bot (`npm start`) has run at least once so a default channel is saved in `./data/sport_reporter.db`, then run in another terminal (works cleanly even while `npm start` is running):
    ```powershell
    npm run preview:nba
    ```
-   Confirms `SpoilerSafeFormatter` builds the pre-game Starting 5 card and spoiler-hidden final result card (`||Winner: ...||`) with zero leaks outside spoiler bars.
-2. **Visual Discord Check (Desktop & Mobile):**
-   Make sure the bot has run at least once so a default channel is saved in `./data/sport_reporter.db`, then post two sample NBA cards to your server:
+   This prints the embed JSON, checks `SpoilerSafeFormatter`, and posts both sample NBA cards (Starting 5 + spoiler-hidden final result) directly to your configured NBA/default channel. Check both **Discord Desktop** and **Discord Mobile** to verify the card title/color stay neutral and the score stays hidden until tapped.
+2. **Offline Dry-Run Check (No Discord Post):**
    ```powershell
-   npm run preview:nba send
+   npm run preview:nba dry-run
    ```
-   Check both **Discord Desktop** and **Discord Mobile** to verify the card title/color stay neutral and the score stays hidden behind the spoiler bar until tapped.
+   Confirms `SpoilerSafeFormatter` and `assertNoSpoilerLeak` without posting to Discord.
 3. **Live NBA Match Tracking:**
    * Follow at least one NBA team playing today (`/team add league:NBA team:Lakers`).
    * Start the bot (`npm run build` then `npm start`). Logs show `"Synced upcoming league schedule"` on startup, then poll every 2.5 minutes only inside active game windows (`T-75m` through match end).
@@ -119,16 +119,16 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
 
 ### 8. Verify Feature 4: English Premier League Reporting (Starting XI & Draw-Safe Results)
 
-1. **Offline Embed & Spoiler-Guard Check:**
+1. **Visual Discord Check (Desktop & Mobile):**
    ```powershell
    npm run preview:epl
    ```
-   Confirms `SpoilerSafeFormatter` builds the Starting XI card (with team formations such as `4-3-3` / `4-2-3-1`) and a spoiler-hidden draw/win result card (`||Draw — ...||`) with zero leaks outside spoiler bars.
-2. **Visual Discord Check (Desktop & Mobile):**
+   Posts sample Starting XI (with formations such as `4-3-3` / `4-2-3-1`) and draw final result (`||Draw — ...||`) cards directly to your configured EPL/default channel (even while `npm start` is running). Inspect both on Desktop and Mobile.
+2. **Offline Dry-Run Check (No Discord Post):**
    ```powershell
-   npm run preview:epl send
+   npm run preview:epl dry-run
    ```
-   Posts sample Starting XI and draw final result cards to your configured EPL/default channel so you can inspect both on Desktop and Mobile.
+   Confirms `SpoilerSafeFormatter` and `assertNoSpoilerLeak` without posting to Discord.
 3. **Live Premier League Matchday Tracking:**
    * Follow one or more Premier League clubs (`/team add league:English Premier League team:Arsenal`).
    * Start the bot (`npm run build` then `npm start`). The bot polls inside active match windows (`T-75m` to full time), posts the Confirmed Starting XI ~60–75 minutes before kickoff (or a `T-15m` fallback reminder if unavailable), ignores halftime/stoppage time, and sends the spoiler-hidden final score within 5–10 minutes after `STATUS_FULL_TIME` settles across 2 polls.

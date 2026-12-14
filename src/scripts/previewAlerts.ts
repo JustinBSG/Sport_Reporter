@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Client, GatewayIntentBits } from 'discord.js';
+import { pathToFileURL } from 'node:url';
+import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
 import {
   assertNoSpoilerLeak,
@@ -18,16 +19,16 @@ function readFixture(fileName: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
 }
 
-function parseArgs(argv: string[]): { league: LeagueCode; send: boolean } {
+export function parsePreviewArgs(argv: string[]): { league: LeagueCode; dryRun: boolean } {
   const leagueIdx = argv.indexOf('--league');
   const positionalLeague = argv.find((arg) => arg === 'nba' || arg === 'epl' || arg === 'lol');
-  const rawLeague = leagueIdx >= 0 ? argv[leagueIdx + 1] : positionalLeague ?? 'nba';
+  const rawLeague = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positionalLeague ?? 'nba');
   const league: LeagueCode = rawLeague === 'epl' || rawLeague === 'lol' ? rawLeague : 'nba';
-  const send = argv.includes('--send') || argv.includes('send');
-  return { league, send };
+  const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
+  return { league, dryRun };
 }
 
-async function buildSampleEmbeds(league: LeagueCode) {
+export async function buildSampleEmbeds(league: LeagueCode) {
   if (league !== 'nba' && league !== 'epl') {
     throw new Error(`Preview fixtures for league '${league}' are not wired yet.`);
   }
@@ -79,8 +80,23 @@ async function buildSampleEmbeds(league: LeagueCode) {
   return { preGameEmbed, finalEmbed };
 }
 
+export interface RestPoster {
+  post(fullRoute: `/${string}`, options: { body: unknown }): Promise<unknown>;
+}
+
+export async function sendPreviewEmbeds(
+  rest: RestPoster,
+  channelId: string,
+  preGameEmbed: EmbedBuilder,
+  finalEmbed: EmbedBuilder
+): Promise<void> {
+  const route = Routes.channelMessages(channelId);
+  await rest.post(route, { body: { embeds: [preGameEmbed.toJSON()] } });
+  await rest.post(route, { body: { embeds: [finalEmbed.toJSON()] } });
+}
+
 async function run(): Promise<void> {
-  const { league, send } = parseArgs(process.argv.slice(2));
+  const { league, dryRun } = parsePreviewArgs(process.argv.slice(2));
   const { preGameEmbed, finalEmbed } = await buildSampleEmbeds(league);
 
   process.stdout.write(
@@ -95,7 +111,8 @@ async function run(): Promise<void> {
     )}\n`
   );
 
-  if (!send) {
+  if (dryRun) {
+    process.stdout.write('Dry run only — skipped posting to Discord.\n');
     return;
   }
 
@@ -116,26 +133,23 @@ async function run(): Promise<void> {
       );
     }
 
-    const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-    await client.login(config.discordBotToken);
-    try {
-      const channel = await client.channels.fetch(channelId);
-      if (!channel || !channel.isSendable()) {
-        throw new Error(`Channel ${channelId} is missing or not sendable.`);
-      }
-      await channel.send({ embeds: [preGameEmbed] });
-      await channel.send({ embeds: [finalEmbed] });
-      process.stdout.write(`Sent ${league.toUpperCase()} preview cards to channel ${channelId}.\n`);
-    } finally {
-      client.destroy();
-    }
+    const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
+    await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);
+    process.stdout.write(
+      `Sent ${league.toUpperCase()} preview cards to Discord channel ${channelId}.\n`
+    );
   } finally {
     db.close();
   }
 }
 
-run().catch((err: unknown) => {
-  const msg = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`Preview error: ${msg}\n`);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  run().catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`Preview error: ${msg}\n`);
+    process.exit(1);
+  });
+}
