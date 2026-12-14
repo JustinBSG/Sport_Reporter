@@ -151,6 +151,24 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    * Follow LCK teams (`/team add league:LoL Esports team:T1`, `GEN`, `HLE`, `KRX`, `DNS`, `BRO`, etc.).
    * Start the bot (`npm run build` then `npm start`). The bot automatically discovers **LCK**, **First Stand**, **MSI**, and **Worlds**, posts the Expected Active Squad at `T-30m`, and posts the spoiler-hidden series score after 2 consecutive `completed` polls.
 
+### 10. Verify Feature 6: Third-Party LoL Tournaments & Automatic Failover
+
+1. **API Key Setup (Nothing Required — Optional Bot Login Only):**
+   * **No API key or signup is required.** Leaguepedia's public MediaWiki Cargo API (`lol.fandom.com/api.php`) is free and unauthenticated, and the bot paces Cargo calls serially (`>= 1.5s` apart).
+   * Leave `LEAGUEPEDIA_BOT_USER=` and `LEAGUEPEDIA_BOT_PASS=` blank in `.env` (and Railway Variables).
+   * **Only if you encounter `HTTP 429` rate limits** during heavy tournament days:
+     1. Register a free Fandom account and open `https://lol.fandom.com/wiki/Special:BotPasswords`.
+     2. Create a read-only bot password (`Username@BotName` + generated password).
+     3. Paste them into `LEAGUEPEDIA_BOT_USER=` and `LEAGUEPEDIA_BOT_PASS=` in `.env` (local) or Railway's **Variables** tab.
+2. **Visual Discord Check (Desktop & Mobile):**
+   ```powershell
+   npm run preview:ewc
+   ```
+   Posts sample **Esports World Cup 2026 — Semifinals (BO3)** `T1 vs G2 Esports` pre-game roster and spoiler-hidden final result cards to your configured LoL/default Discord channel (use `npm run preview:ewc dry-run` for offline JSON output without Discord).
+3. **Automatic Cross-Source Deduplication & Riot Failover:**
+   * The `lol-hybrid` provider polls both official Riot (`lol-riot`) and Leaguepedia (`lol-leaguepedia`), prioritizing Riot on overlapping official LCK/First Stand/MSI/Worlds matches while adding third-party events (EWC, KeSPA Cup, Red Bull, etc.).
+   * If Riot fails `3` consecutive polls, LoL coverage automatically fails over to Leaguepedia (schedules, active matches, and `TournamentRosters`), and resumes dual-source priority automatically once Riot recovers.
+
 ---
 
 ## Development & Verification Commands
