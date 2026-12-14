@@ -169,6 +169,22 @@ You can test the exact Discord alert formatting **immediately** against live ESP
    * The `lol-hybrid` provider polls both official Riot (`lol-riot`) and Leaguepedia (`lol-leaguepedia`), prioritizing Riot on overlapping official LCK/First Stand/MSI/Worlds matches while adding third-party events (EWC, KeSPA Cup, Red Bull, etc.).
    * If Riot fails `3` consecutive polls, LoL coverage automatically fails over to Leaguepedia (schedules, active matches, and `TournamentRosters`), and resumes dual-source priority automatically once Riot recovers.
 
+### 11. Verify Feature 7: Feed Health Watchdog & `/bot-status`
+
+1. **Configure a dedicated health alert channel (recommended):**
+   * Run `/channel health channel:#bot-health` in Discord. The bot checks `View Channel`, `Send Messages`, and `Embed Links` permissions before saving and posts a confirmation notice.
+   * Run `/channel show` to confirm both your **Default Channel** and **Health Alert Channel** are set.
+   * If you skip `/channel health` (or the channel loses permissions later), the bot automatically falls back to DMing `OWNER_DISCORD_ID` when an upstream feed breaks.
+2. **Check live bot diagnostics via `/bot-status`:**
+   * Run `/bot-status` to see:
+     * Process uptime
+     * Tracked teams grouped by league
+     * Default & health channel routing
+     * Per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`) with last successful poll time or consecutive error details
+     * Up to 5 upcoming/active tracked match windows
+3. **Failure escalation rules:**
+   * Generic upstream errors trigger a diagnostic alert after `3` consecutive failures; `HTTP 401`, `403`, or `429` bursts trigger after `2` consecutive failures, with a 12-hour per-provider cooldown to prevent spam.
+
 ---
 
 ## Development & Verification Commands
