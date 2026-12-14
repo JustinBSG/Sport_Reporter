@@ -8,7 +8,7 @@
 Following favorite teams across different sports and esports currently forces friends to juggle separate apps (NBA app, football trackers, Instagram, esports sites). **Sport Reporter** is a private Discord bot built for a **single server of ~10 friends** so everyone can track their teams in one shared place without spoiling match outcomes for people watching replays.
 
 * **Stage 1 (Launch):** Covers **NBA** (basketball), **LCK** (League of Legends esports), and **English Premier League** (football/soccer). Any friend in the server can add or remove unlimited teams within those leagues and pick where alerts go. The bot posts a **pre-game roster/match alert** before kickoff and a **spoiler-hidden final result** within **5–10 minutes** after the match ends.
-* **Stage 2 (Later Expansion):** Adds tighter **near-instant end-of-match reporting** (optimizing down from the 5–10 minute Stage 1 buffer as close to match end as free feeds allow), sport-specific mid-game alerts (each game of a LoL Best-of-3/Best-of-5, football halftime, basketball quarters), additional leagues (other LoL regions plus Valorant and CS2), and scheduled team news via free RSS feeds.
+* **Stage 2 (Later Expansion):** Adds tighter **near-instant end-of-match reporting** (optimizing down from the 5–10 minute Stage 1 buffer as close to match end as free feeds allow), sport-specific mid-game alerts (each game of a LoL Best-of-3/Best-of-5, football halftime, basketball quarters), richer sport-specific competition data and visual graphs (box-score splits, match timelines, gold/lead charts), additional leagues (other LoL regions plus Valorant and CS2), and scheduled team news via free RSS feeds.
 * **Budget & Maintenance Target:** **$0–$5/month target** (**$10/month hard cap**) across hosting and data, running on free public/unofficial sports feeds with clear step-by-step hosting instructions and minimal routine upkeep.
 
 ---
@@ -105,6 +105,16 @@ RSS ("Really Simple Syndication") is a free, stripped-down news list published b
 #### Stage 2 Low-Latency Optimization Boundary
 Stage 1 intentionally keeps a **5–10 minute buffer** (2–5 minute polling + 2-poll `FINAL` confirmation) for simplicity and zero rate-limit risk. Stage 2 can tighten end-of-match polling (for example, polling every 20–30 seconds strictly during the closing minutes of a live game) to report results much closer to the final whistle. **Realistic boundary:** Free unofficial feeds still carry their own upstream publication lag (~15–60 seconds after match end, occasionally longer on Leaguepedia), whereas true sub-5-second push alerts require paid commercial WebSocket feeds well above the $10/month ceiling.
 
+#### Stage 2+ Rich Match Data & Visual Graphs (Sport-Specific)
+For later releases after Stage 1 stabilizes, final results and mid-game updates can include deeper sport-specific statistics and generated visual charts pulled from free endpoints:
+* **NBA (Basketball):** Quarter-by-quarter linescores, team shooting splits (`FG%`, `3P%`, `FT%`), rebounds/assists/turnovers, top player box-score leaders, and point-differential / lead-change graphs (sourced from free ESPN `summary` data).
+* **English Premier League (Football):** Goal, card, and substitution timelines, possession percentage, shots and shots on target, corners/fouls, expected goals (`xG` where available), stat comparison bars, and a 90-minute pitch-formation / event timeline (sourced from free ESPN `summary` data).
+* **LoL Esports:** Draft picks and bans, game durations, K/D/A, gold, towers, dragons, and Barons, top damage dealers, per-game BO3/BO5 series breakdowns, plus gold-difference timeline and player damage bar charts (sourced from Riot live/match-details endpoints and Leaguepedia Cargo `ScoreboardGames` & `ScoreboardPlayers`).
+* **Future Esports (Valorant / CS2):** Map scores, half splits, ACS/ADR, K/D/A, and round-history timelines when those leagues are evaluated for Stage 2.
+* **Spoiler-Safe & Low-RAM Design Guardrails:**
+  * *Zero visual spoilers:* Generated chart images can expose winners visually before text is expanded. Every graph must upload with Discord's `SPOILER_*.png` filename prefix (blurring the image until tapped) or stay hidden behind an on-demand **"Reveal Stats & Graphs"** Discord button that responds privately (*ephemeral*).
+  * *Cloud budget friendly:* Generate charts strictly **in memory** using a lightweight SVG-to-PNG renderer (no headless Chromium/Puppeteer) and send them directly as Discord attachments—keeping Railway Hobby RAM under budget and avoiding binary bloat on the 1 GB `/data` Persistent Volume.
+
 ---
 
 ### 3. Inventive Contradictions & Ideal Final Result (IFR)
@@ -144,6 +154,7 @@ Instead of accepting common trade-offs as inevitable, the architecture resolves 
 **Stage 2 (Deferred Until Stage 1 Runs Smoothly for ~1 Month):**
 * Tighter **near-instant end-of-match reporting** (faster polling during the closing minutes of live matches, within free-feed upstream update speed).
 * Sport-specific mid-game milestone alerts (LoL BO3/BO5 per-game results showing game number with hidden result, football halftime, NBA quarter breaks).
+* Richer sport-specific competition statistics and spoiler-safe visual graphs (rendered on demand via a Reveal button or as `SPOILER_*.png` attachments using lightweight in-memory SVG-to-PNG generation).
 * Additional leagues: other LoL regions (LEC, LPL, international) first, then evaluating Valorant and CS2 based on available free/low-cost APIs.
 * Scheduled team news digest using free RSS/JSON feeds (with deduplication and 24-hour post-match spoiler shield), or an off-the-shelf free RSS bot.
 

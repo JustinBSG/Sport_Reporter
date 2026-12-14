@@ -10,7 +10,7 @@
 
 **Sport Reporter** is a private Discord bot built for a single server of ~10 friends who follow teams across multiple sports and esports leagues. Rather than checking separate mobile apps, social feeds, and esports sites, everyone tracks subscribed teams from one shared Discord server.
 
-Stage 1 covers three tracks—**NBA** (basketball, including NBA Cup and Playoffs), **League of Legends esports for subscribed LCK teams across all year-round pro tournaments** (official Riot events like LCK, LCK Cup, First Stand, MSI, and Worlds, plus major third-party tournaments like EWC and KeSPA Cup), and **English Premier League** (football/soccer)—using free public/unofficial sports feeds. Any member in the server can add or remove unlimited teams within those tracks and choose which channel receives updates. For every tracked match, the bot posts a **pre-game roster alert** on each sport's natural announcement schedule and a **spoiler-hidden final result** within **5–10 minutes** after the match ends. The entire bot runs as one lightweight TypeScript program with an embedded SQLite file on a **Railway Hobby ($5/month)** server, keeping total operating costs inside a **$5–$10/month** ceiling while staying cleanly extensible for Stage 2 features (mid-game alerts, tighter end-of-match polling, more leagues/esports, and free RSS team news).
+Stage 1 covers three tracks—**NBA** (basketball, including NBA Cup and Playoffs), **League of Legends esports for subscribed LCK teams across all year-round pro tournaments** (official Riot events like LCK, LCK Cup, First Stand, MSI, and Worlds, plus major third-party tournaments like EWC and KeSPA Cup), and **English Premier League** (football/soccer)—using free public/unofficial sports feeds. Any member in the server can add or remove unlimited teams within those tracks and choose which channel receives updates. For every tracked match, the bot posts a **pre-game roster alert** on each sport's natural announcement schedule and a **spoiler-hidden final result** within **5–10 minutes** after the match ends. The entire bot runs as one lightweight TypeScript program with an embedded SQLite file on a **Railway Hobby ($5/month)** server, keeping total operating costs inside a **$5–$10/month** ceiling while staying cleanly extensible for Stage 2 features (mid-game alerts, tighter end-of-match polling, sport-specific match statistics and spoiler-safe visual graphs, more leagues/esports, and free RSS team news).
 
 ## The Problem
 
@@ -32,16 +32,28 @@ Existing off-the-shelf Discord bots do not solve this cleanly either:
 *   **Frictionless 10-Friend Self-Service & Safe Onboarding:** Automatically create `#sport-reporter` on server join (when `Manage Channels` is granted and no matching channel exists; otherwise guide setup cleanly). Allow any server member to manage teams via guild-scoped slash commands with autocomplete and configure either the default updates channel or optional per-league channels, with immediate permission checks and visible in-channel audit notices.
 *   **Loud Failure Visibility on Unofficial Feeds:** Detect repeated upstream HTTP errors or changed JSON structures and alert a `#bot-health` channel (or owner DM) with diagnostic details, plus expose a `/bot-status` command so feed breakage never goes unnoticed.
 *   **Strict Cost & Operational Simplicity:** Stay inside **$5/month** on Railway Hobby (hard cap **$10/month**, $0 data cost) using one process and one SQLite database file on a 1 GB Persistent Volume, with clear step-by-step Discord setup, Railway hosting, and safe update/rollback instructions.
-*   **Stage 2 Schema Extensibility:** Model alert history and league adapters from Day 1 so Stage 2 (mid-game alerts, tighter end-of-match polling, additional leagues, and RSS news) can be added without breaking existing Stage 1 subscriptions or rewriting the SQLite database.
+*   **Stage 2 Schema Extensibility:** Model alert history and league adapters from Day 1 so Stage 2 (mid-game alerts, tighter end-of-match polling, sport-specific match statistics and spoiler-safe visual graphs, additional leagues, and RSS news) can be added without breaking existing Stage 1 subscriptions or rewriting the SQLite database.
 
 ## Non-Goals
 
-*   **Stage 2 Features (Deferred Until Stage 1 Runs Smoothly):** Mid-game milestone alerts (LoL BO3/BO5 per-game scores, football halftime, NBA quarter breaks), near-instant (<1 min) end-of-match polling optimizations, additional regional LoL leagues (LEC, LPL teams), other esports (Valorant, CS2), additional football cup competitions (UEFA Champions League, FA Cup), and scheduled team news via RSS are explicitly out of Stage 1 build scope.
+*   **Stage 2 Features (Deferred Until Stage 1 Runs Smoothly):** Mid-game milestone alerts (LoL BO3/BO5 per-game scores, football halftime, NBA quarter breaks), near-instant (<1 min) end-of-match polling optimizations, rich post-match/mid-game competition statistics and generated visual graphs, additional regional LoL leagues (LEC, LPL teams), other esports (Valorant, CS2), additional football cup competitions (UEFA Champions League, FA Cup), and scheduled team news via RSS are explicitly out of Stage 1 build scope.
 *   **Paid Commercial Sports/Esports APIs:** Integrating paid providers (e.g., Sportradar, API-Sports Pro, `balldontlie` paid tiers, PandaScore Live Pro) is out of scope.
 *   **Separate Backend Server or External Cloud Database:** Running a separate web API, public dashboard, or hosted Postgres/Supabase instance is out of scope; Stage 1 stays strictly outbound-only with one embedded SQLite file.
 *   **Consumer Grok Automation:** Scraping or wiring consumer Grok subscriptions into a backend pipeline is permanently excluded.
 *   **Multi-Server Public Hosting (SaaS):** The bot targets 1 private server (~10 friends), not public multi-tenant scaling across hundreds of servers.
 *   **Automatic `@everyone` or Role Pings:** Alerts post silently by default so members are not spammed with push notifications.
+
+### Planned Stage 2+ Expansion: Sport-Specific Match Data & Visual Graphs
+
+Later releases will enrich final-result and milestone cards with sport-tailored statistics and generated visual charts while preserving strict spoiler safety and low resource usage:
+
+*   **Per-Sport Metrics & Charts (Free Upstream Sources):**
+    *   **NBA (`espn` summary):** Quarter-by-quarter linescores, shooting splits (`FG%`, `3P%`, `FT%`), rebounds/assists/turnovers, box-score leaders, and point-differential / lead-change charts.
+    *   **English Premier League (`espn` summary):** Goal/card/sub event timelines, possession %, shots and shots on target, corners/fouls, `xG` (when provided), stat comparison bars, and 90-minute match event timelines.
+    *   **LoL Esports (Riot match details + Leaguepedia Cargo `ScoreboardGames` / `ScoreboardPlayers`):** Draft picks/bans, game durations, K/D/A, gold/towers/dragons/Barons, per-game BO3/BO5 summaries, gold-difference timeline curves, and player damage bar charts.
+    *   **Future Esports (Valorant / CS2):** Map scores, half splits, ACS/ADR, K/D/A, and round-history graphs if added in Stage 2.
+*   **Lightweight In-Memory Rendering:** Render charts transiently in memory (e.g., SVG-to-PNG without headless Chromium) and discard after Discord upload so Railway Hobby RAM stays low and the 1 GB `/data` volume stores zero image bloat.
+*   **Mandatory Spoiler Protection:** Never expose unblurred winners or lead curves inline; attach generated graphs as `SPOILER_*.png` (Discord native image blur) or serve them on demand via an ephemeral **"Reveal Stats & Graphs"** button.
 
 ## Open Questions
 
