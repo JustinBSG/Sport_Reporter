@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "tsx src/scripts/previewAlerts.ts",
-    "preview:nba": "tsx src/scripts/previewAlerts.ts nba"
+    "preview:nba": "tsx src/scripts/previewAlerts.ts nba",
+    "preview:epl": "tsx src/scripts/previewAlerts.ts epl"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

@@ -11,7 +11,7 @@ import {
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
 import type { LeagueCode, TrackedMatchRecord } from '../domain/types.js';
-import { createEspnNbaProvider } from '../providers/espn/espnProvider.js';
+import { createEspnEplProvider, createEspnNbaProvider } from '../providers/espn/espnProvider.js';
 
 function readFixture(fileName: string): unknown {
   const filePath = path.resolve(process.cwd(), 'tests', 'fixtures', fileName);
@@ -28,23 +28,29 @@ function parseArgs(argv: string[]): { league: LeagueCode; send: boolean } {
 }
 
 async function buildSampleEmbeds(league: LeagueCode) {
-  if (league !== 'nba') {
+  if (league !== 'nba' && league !== 'epl') {
     throw new Error(`Preview fixtures for league '${league}' are not wired yet.`);
   }
 
-  const scoreboard = readFixture('espn-nba-scoreboard.json');
-  const summary = readFixture('espn-nba-summary.json');
-  const provider = createEspnNbaProvider(
-    async (url) => (url.includes('summary') ? summary : scoreboard),
-    () => new Date('2026-12-15T00:00:00Z')
-  );
+  const scoreboardFile =
+    league === 'nba' ? 'espn-nba-scoreboard.json' : 'espn-epl-scoreboard.json';
+  const summaryFile = league === 'nba' ? 'espn-nba-summary.json' : 'espn-epl-summary.json';
+
+  const scoreboard = readFixture(scoreboardFile);
+  const summary = readFixture(summaryFile);
+  const fetcher = async (url: string) => (url.includes('summary') ? summary : scoreboard);
+  const nowFn = () => new Date('2026-12-15T00:00:00Z');
+  const provider =
+    league === 'nba'
+      ? createEspnNbaProvider(fetcher, nowFn)
+      : createEspnEplProvider(fetcher, nowFn);
 
   const matches = await provider.fetchSchedule(1);
   const scheduled = matches.find((m) => m.status === 'SCHEDULED') ?? matches[0];
   const finished = matches.find((m) => m.status === 'FINAL' && m.result);
 
   if (!scheduled || !finished || !finished.result) {
-    throw new Error('NBA preview fixtures missing scheduled or final match');
+    throw new Error(`${league.toUpperCase()} preview fixtures missing scheduled or final match`);
   }
 
   const tracked: TrackedMatchRecord = {

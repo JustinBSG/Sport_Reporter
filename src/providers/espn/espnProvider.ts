@@ -353,3 +353,20 @@ export function createEspnNbaProvider(
     nowProvider
   );
 }
+
+export function createEspnEplProvider(
+  fetcher: JsonFetcher = fetchJson,
+  nowProvider: () => Date = () => new Date()
+): LeagueProvider {
+  return createEspnProvider(
+    {
+      name: 'espn-epl',
+      leagueCode: 'epl',
+      sportPath: 'soccer/eng.1',
+      defaultTournamentName: 'English Premier League',
+      rosterMode: 'epl',
+    },
+    fetcher,
+    nowProvider
+  );
+}
