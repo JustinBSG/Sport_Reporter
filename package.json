@@ -13,7 +13,9 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "preview": "tsx src/scripts/previewAlerts.ts",
+    "preview:nba": "tsx src/scripts/previewAlerts.ts nba"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

@@ -97,6 +97,26 @@ Rebuild and start the bot (`npm run build` then `npm start`) so it syncs the 60 
    * *(Optional two-user test)* Have a friend in the server run `/team remove` on a team *you* added → the bot should show private **Confirm Remove** / **Cancel** buttons first before deleting, then post a public notice if confirmed.
 5. **Test persistence across restarts:** Press `Ctrl+C`, run `npm start` again, and run `/team list`—your followed teams remain saved in `./data/sport_reporter.db`.
 
+### 7. Verify Feature 3: NBA Match Reporting (Pre-Game Roster & Spoiler-Safe Result)
+
+You can test the exact Discord alert formatting **immediately** (even when no NBA game is currently tipping off) and also run live polling:
+
+1. **Offline Embed & Spoiler-Guard Check:**
+   ```powershell
+   npm run preview:nba
+   ```
+   Confirms `SpoilerSafeFormatter` builds the pre-game Starting 5 card and spoiler-hidden final result card (`||Winner: ...||`) with zero leaks outside spoiler bars.
+2. **Visual Discord Check (Desktop & Mobile):**
+   Make sure the bot has run at least once so a default channel is saved in `./data/sport_reporter.db`, then post two sample NBA cards to your server:
+   ```powershell
+   npm run preview:nba send
+   ```
+   Check both **Discord Desktop** and **Discord Mobile** to verify the card title/color stay neutral and the score stays hidden behind the spoiler bar until tapped.
+3. **Live NBA Match Tracking:**
+   * Follow at least one NBA team playing today (`/team add league:NBA team:Lakers`).
+   * Start the bot (`npm run build` then `npm start`). Logs show `"Synced upcoming league schedule"` on startup, then poll every 2.5 minutes only inside active game windows (`T-75m` through match end).
+   * You receive a Starting 5 pre-game alert (or an *Expected / Active Roster* fallback at `T-15m` if ESPN has not confirmed starters yet) and a spoiler-hidden final result within 5–10 minutes after `STATUS_FINAL` settles across 2 polls.
+
 ---
 
 ## Development & Verification Commands
