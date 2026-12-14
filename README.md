@@ -79,6 +79,24 @@ You should see structured JSON logs confirming `"Connected to Discord"`, `"Synce
 5. **Test persistence across restarts:** Stop the bot with `Ctrl+C`, start it again (`npm start`), and run `/channel show`. Your saved channel settings should still be there (stored in `./data/sport_reporter.db`).
 6. **Test reset:** Run `/channel reset league:NBA` to route NBA back to `#sport-reporter`.
 
+### 6. Verify Feature 2: Team Subscriptions Inside Your Discord Server
+
+Rebuild and start the bot (`npm run build` then `npm start`) so it syncs the 60 seeded teams (30 NBA, 20 English Premier League, 10 LCK) and registers the `/team` slash commands:
+
+1. **Test `/team add` with autocomplete aliases:**
+   * Type `/team add league:NBA team:LAL` → pick **Los Angeles Lakers** from the autocomplete list.
+   * Type `/team add league:English Premier League team:Man Utd` → pick **Manchester United**.
+   * Type `/team add league:LoL Esports team:T1` → pick **T1** (also works with `HLE`, `GEN`, `Arsenal`, etc.).
+   * Confirm the bot posts a visible notice in the channel naming you after each addition.
+2. **Test duplicate protection:** Run `/team add league:LoL Esports team:T1` again. The bot should reply privately (*ephemeral*) stating T1 is already followed and who originally added it.
+3. **Test `/team list`:**
+   * Run `/team list` with no filter → confirms all followed teams grouped by league, showing who added each team and which Discord channel receives updates.
+   * Run `/team list league:NBA` → filters down to NBA teams only.
+4. **Test `/team remove` (self-removal & cross-user safeguard):**
+   * Remove a team you added yourself (e.g., `/team remove league:NBA team:Lakers`) → removes immediately with a public notice.
+   * *(Optional two-user test)* Have a friend in the server run `/team remove` on a team *you* added → the bot should show private **Confirm Remove** / **Cancel** buttons first before deleting, then post a public notice if confirmed.
+5. **Test persistence across restarts:** Press `Ctrl+C`, run `npm start` again, and run `/team list`—your followed teams remain saved in `./data/sport_reporter.db`.
+
 ---
 
 ## Development & Verification Commands
