@@ -1,0 +1,101 @@
+# Sport Reporter Discord Bot
+
+A private Discord bot for a small server (~10 friends) that tracks **NBA**, **English Premier League**, and **LoL Esports (LCK and year-round pro tournaments)** with pre-game roster alerts and spoiler-hidden final results.
+
+---
+
+## Step-by-Step: Add the Bot to Your Private Discord Server (Feature 1)
+
+Follow these steps in order to create your bot account in Discord, invite it to your private server, and verify Feature 1 locally.
+
+### 1. Create the Bot in the Discord Developer Portal
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and sign in.
+2. Click **New Application** (top right), name it `Sport Reporter`, accept the terms, and click **Create**.
+3. On **General Information**, find **Application ID**, click **Copy**, and save it—this is your `DISCORD_CLIENT_ID`.
+4. In the left sidebar, click **Bot**:
+   * (Optional) Upload an avatar and uncheck **Public Bot** so nobody outside your account can invite it to other servers.
+   * Under **Token**, click **Reset Token** (confirm if asked), click **Copy**, and save it somewhere private—this is your `DISCORD_BOT_TOKEN`. **Never share or commit this token to Git.**
+   * Scroll down to **Privileged Gateway Intents** (`Presence Intent`, `Server Members Intent`, `Message Content Intent`). Leave **all three turned OFF**—Sport Reporter only uses slash commands and never reads your private chat messages.
+   * Click **Save Changes** if prompted.
+
+### 2. Copy Your Private Server ID (and Your User ID)
+
+1. Open the Discord desktop or web app.
+2. Go to **User Settings** (gear icon) → **Advanced** → turn **Developer Mode** **ON**.
+3. Close settings. Right-click your private Discord server's icon in the left sidebar → click **Copy Server ID** → save this as `DISCORD_GUILD_ID`.
+4. (Optional) Right-click your own username/profile → click **Copy User ID** → save this as `OWNER_DISCORD_ID`.
+
+### 3. Invite the Bot to Your Private Server
+
+1. Back in the [Discord Developer Portal](https://discord.com/developers/applications), open your **Sport Reporter** app.
+2. In the left sidebar, click **OAuth2** → **URL Generator**.
+3. Under **Scopes**, check both:
+   * `bot`
+   * `applications.commands` *(required so `/channel` slash commands appear)*
+4. Under **Bot Permissions** (appears below once `bot` is checked), select:
+   * `View Channels`
+   * `Send Messages`
+   * `Embed Links`
+   * `Manage Channels` *(recommended so the bot can automatically create `#sport-reporter` on join; if you skip this, create or pick a channel yourself and run `/channel set`)*
+5. Scroll to the bottom, copy the **Generated URL**, paste it into your browser, select your private Discord server, and click **Authorize**.
+
+### 4. Configure `.env` and Run Feature 1 Locally
+
+In PowerShell inside the project folder (`f:\Program\Sport_Reporter`):
+
+1. Install dependencies (skip if already installed):
+   ```powershell
+   npm install
+   ```
+2. Create your local `.env` file from the template:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+3. Open `.env` and fill in the values from Steps 1 and 2:
+   ```dotenv
+   DISCORD_BOT_TOKEN=paste_your_bot_token_here
+   DISCORD_CLIENT_ID=paste_your_application_id_here
+   DISCORD_GUILD_ID=paste_your_server_id_here
+   OWNER_DISCORD_ID=paste_your_user_id_here
+   DATA_DIR=./data
+   LOG_LEVEL=info
+   ```
+4. Build and start the bot:
+   ```powershell
+   npm run build
+   npm start
+   ```
+   *(Or run `npm run dev` while testing.)*
+
+You should see structured JSON logs confirming `"Connected to Discord"`, `"Synced guild slash commands"`, and `"Created #sport-reporter channel"` (or `"Linked existing #sport-reporter channel"`).
+
+### 5. Verify Feature 1 Inside Your Discord Server
+
+1. **Check auto-onboarding:** Open your server—you should see `#sport-reporter` with a welcome card listing the commands.
+2. **Check current routes:** Run `/channel show` in any channel.
+3. **Test per-league routing:** Create or pick another channel (for example `#nba`), ensure the bot can view/post there, and run `/channel set channel:#nba league:NBA`. Confirm the bot posts an audit confirmation naming you.
+4. **Test permission safety:** Try `/channel set` pointing to a private channel where the bot has no `Send Messages` permission—the bot should refuse cleanly with an error listing the missing permission without changing saved settings.
+5. **Test persistence across restarts:** Stop the bot with `Ctrl+C`, start it again (`npm start`), and run `/channel show`. Your saved channel settings should still be there (stored in `./data/sport_reporter.db`).
+6. **Test reset:** Run `/channel reset league:NBA` to route NBA back to `#sport-reporter`.
+
+---
+
+## Development & Verification Commands
+
+```powershell
+npm run typecheck   # Strict TypeScript check
+npm run lint        # ESLint check
+npm run build       # Compile src/ -> dist/
+npm test            # Run automated Vitest tests
+```
+
+---
+
+## Preview: 24/7 Hosting on Railway Hobby (Finalized in Feature 8)
+
+When all Release 1 features are ready for 24/7 cloud hosting on **Railway Hobby (\$5/month)**:
+* Connect your GitHub repository in Railway (`railway.json` + `Dockerfile` are already included).
+* Attach a **1 GB Persistent Volume** mounted at `/data` and set `DATA_DIR=/data` (or `NODE_ENV=production`) so `sport_reporter.db` survives redeploys.
+* Keep **Sleep on Idle** disabled and set a hard monthly spending cap in Railway's billing settings.
+* Paste `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, and `OWNER_DISCORD_ID` into Railway's **Variables** tab (never commit `.env`).
