@@ -26,14 +26,31 @@ interface EspnLeagueConfig {
 
 const ESPN_BASE_URL = 'https://site.api.espn.com/apis/site/v2/sports';
 
-function formatEspnDate(date: Date): string {
+const ESPN_LEAGUE_CONFIGS: Record<'nba' | 'epl', EspnLeagueConfig> = {
+  nba: {
+    name: 'espn-nba',
+    leagueCode: 'nba',
+    sportPath: 'basketball/nba',
+    defaultTournamentName: 'NBA',
+    rosterMode: 'nba',
+  },
+  epl: {
+    name: 'espn-epl',
+    leagueCode: 'epl',
+    sportPath: 'soccer/eng.1',
+    defaultTournamentName: 'English Premier League',
+    rosterMode: 'epl',
+  },
+};
+
+export function formatEspnDate(date: Date): string {
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
   const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}${month}${day}`;
 }
 
-function addUtcDays(base: Date, days: number): Date {
+export function addUtcDays(base: Date, days: number): Date {
   return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
@@ -337,36 +354,36 @@ export function createEspnProvider(
   };
 }
 
+export async function fetchEspnScoreboardByDate(
+  leagueCode: 'nba' | 'epl',
+  dateKey: string,
+  fetcher: JsonFetcher = fetchJson
+): Promise<CanonicalMatch[]> {
+  const config = ESPN_LEAGUE_CONFIGS[leagueCode];
+  const url = `${ESPN_BASE_URL}/${config.sportPath}/scoreboard?dates=${dateKey}`;
+  const raw = await fetcher(url);
+  const parsed = espnScoreboardSchema.parse(raw);
+
+  const results: CanonicalMatch[] = [];
+  for (const event of parsed.events) {
+    const normalized = normalizeEvent(event, config);
+    if (normalized) {
+      results.push(normalized);
+    }
+  }
+  return results;
+}
+
 export function createEspnNbaProvider(
   fetcher: JsonFetcher = fetchJson,
   nowProvider: () => Date = () => new Date()
 ): LeagueProvider {
-  return createEspnProvider(
-    {
-      name: 'espn-nba',
-      leagueCode: 'nba',
-      sportPath: 'basketball/nba',
-      defaultTournamentName: 'NBA',
-      rosterMode: 'nba',
-    },
-    fetcher,
-    nowProvider
-  );
+  return createEspnProvider(ESPN_LEAGUE_CONFIGS.nba, fetcher, nowProvider);
 }
 
 export function createEspnEplProvider(
   fetcher: JsonFetcher = fetchJson,
   nowProvider: () => Date = () => new Date()
 ): LeagueProvider {
-  return createEspnProvider(
-    {
-      name: 'espn-epl',
-      leagueCode: 'epl',
-      sportPath: 'soccer/eng.1',
-      defaultTournamentName: 'English Premier League',
-      rosterMode: 'epl',
-    },
-    fetcher,
-    nowProvider
-  );
+  return createEspnProvider(ESPN_LEAGUE_CONFIGS.epl, fetcher, nowProvider);
 }

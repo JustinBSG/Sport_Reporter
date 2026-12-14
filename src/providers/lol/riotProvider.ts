@@ -194,8 +194,7 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
       return cachedLeagues;
     }
 
-    const url = `${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`;
-    const raw = await fetcher(url, { headers });
+    const raw = await fetcher(`${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`, { headers });
     const parsed = riotLeaguesResponseSchema.parse(raw);
 
     const slugSet = new Set<string>(OFFICIAL_RIOT_LEAGUE_SLUGS);
@@ -203,8 +202,7 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
     return cachedLeagues;
   }
 
-  async function fetchAllOfficialMatches(): Promise<CanonicalMatch[]> {
-    const leagues = await getTrackedLeagues();
+  async function fetchMatchesForLeagues(leagues: RiotLeague[]): Promise<CanonicalMatch[]> {
     const deduped = new Map<string, CanonicalMatch>();
 
     for (const league of leagues) {
@@ -223,6 +221,11 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
     return Array.from(deduped.values()).sort((a, b) =>
       a.scheduledStartUtc.localeCompare(b.scheduledStartUtc)
     );
+  }
+
+  async function fetchAllOfficialMatches(): Promise<CanonicalMatch[]> {
+    const leagues = await getTrackedLeagues();
+    return fetchMatchesForLeagues(leagues);
   }
 
   async function fetchTeamRoster(canonicalTeamId: string, teamName: string): Promise<TeamLineup> {
@@ -290,4 +293,41 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
       };
     },
   };
+}
+
+export async function fetchRiotLeagueMatches(
+  leagueSlug: string,
+  options: LolRiotProviderOptions = {}
+): Promise<CanonicalMatch[]> {
+  const apiKey = options.apiKey ?? DEFAULT_LOL_ESPORTS_API_KEY;
+  const fetcher = options.fetcher ?? fetchJson;
+  const headers = { 'x-api-key': apiKey };
+
+  const leaguesRaw = await fetcher(`${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`, { headers });
+  const parsedLeagues = riotLeaguesResponseSchema.parse(leaguesRaw);
+  const targetSlug = leagueSlug.trim().toLowerCase();
+  const league = parsedLeagues.data.leagues.find(
+    (entry) => entry.slug.toLowerCase() === targetSlug
+  );
+  if (!league) {
+    return [];
+  }
+
+  const scheduleRaw = await fetcher(
+    `${RIOT_ESPORTS_BASE_URL}/getSchedule?hl=en-US&leagueId=${encodeURIComponent(league.id)}`,
+    { headers }
+  );
+  const parsedSchedule = riotScheduleResponseSchema.parse(scheduleRaw);
+  const deduped = new Map<string, CanonicalMatch>();
+
+  for (const event of parsedSchedule.data.schedule.events) {
+    const normalized = normalizeRiotEvent(event, league);
+    if (normalized) {
+      deduped.set(normalized.dedupKey, normalized);
+    }
+  }
+
+  return Array.from(deduped.values()).sort((a, b) =>
+    a.scheduledStartUtc.localeCompare(b.scheduledStartUtc)
+  );
 }

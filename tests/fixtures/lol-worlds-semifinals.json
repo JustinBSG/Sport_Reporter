@@ -3,47 +3,24 @@
     "schedule": {
       "events": [
         {
-          "startTime": "2026-10-31T13:00:00Z",
-          "state": "unstarted",
-          "type": "match",
-          "blockName": "Semifinals",
-          "league": { "name": "Worlds", "slug": "worlds" },
-          "match": {
-            "id": "116000000000000001",
-            "strategy": { "type": "bestOf", "count": 5 },
-            "teams": [
-              {
-                "name": "Bilibili Gaming",
-                "code": "BLG",
-                "result": { "outcome": null, "gameWins": 0 }
-              },
-              {
-                "name": "T1",
-                "code": "T1",
-                "result": { "outcome": null, "gameWins": 0 }
-              }
-            ]
-          }
-        },
-        {
-          "startTime": "2026-10-31T13:00:00Z",
+          "startTime": "2026-11-08T22:00:00Z",
           "state": "completed",
           "type": "match",
           "blockName": "Semifinals",
           "league": { "name": "Worlds", "slug": "worlds" },
           "match": {
-            "id": "116000000000000002",
+            "id": "115660540726095121",
             "strategy": { "type": "bestOf", "count": 5 },
             "teams": [
               {
-                "name": "Bilibili Gaming",
+                "name": "BILIBILI GAMING",
                 "code": "BLG",
-                "result": { "outcome": "loss", "gameWins": 2 }
+                "result": { "outcome": "win", "gameWins": 3 }
               },
               {
                 "name": "T1",
                 "code": "T1",
-                "result": { "outcome": "win", "gameWins": 3 }
+                "result": { "outcome": "loss", "gameWins": 1 }
               }
             ]
           }

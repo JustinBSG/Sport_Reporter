@@ -99,19 +99,19 @@ Rebuild and start the bot (`npm run build` then `npm start`) so it syncs the 60 
 
 ### 7. Verify Feature 3: NBA Match Reporting (Pre-Game Roster & Spoiler-Safe Result)
 
-You can test the exact Discord alert formatting **immediately** (even when no NBA game is currently tipping off) and also run live polling:
+You can test the exact Discord alert formatting **immediately** against live ESPN API data and also run live polling:
 
 1. **Visual Discord Check (Desktop & Mobile):**
    Make sure the bot (`npm start`) has run at least once so a default channel is saved in `./data/sport_reporter.db`, then run in another terminal (works cleanly even while `npm start` is running):
    ```powershell
    npm run preview:nba
    ```
-   This prints the embed JSON, checks `SpoilerSafeFormatter`, and posts both sample NBA cards (Starting 5 + spoiler-hidden final result) directly to your configured NBA/default channel. Check both **Discord Desktop** and **Discord Mobile** to verify the card title/color stay neutral and the score stays hidden until tapped.
-2. **Offline Dry-Run Check (No Discord Post):**
+   This fetches the latest live NBA game data from ESPN, prints the embed JSON, checks `SpoilerSafeFormatter`, and posts both NBA cards (Starting 5 + spoiler-hidden final result) directly to your configured NBA/default channel. Check both **Discord Desktop** and **Discord Mobile** to verify the card title/color stay neutral and the score stays hidden until tapped.
+2. **Offline / No-Discord Dry-Run Check (Live API Fetch, No Discord Post):**
    ```powershell
    npm run preview:nba dry-run
    ```
-   Confirms `SpoilerSafeFormatter` and `assertNoSpoilerLeak` without posting to Discord.
+   Fetches live ESPN NBA data and confirms `SpoilerSafeFormatter` + `assertNoSpoilerLeak` without posting to Discord.
 3. **Live NBA Match Tracking:**
    * Follow at least one NBA team playing today (`/team add league:NBA team:Lakers`).
    * Start the bot (`npm run build` then `npm start`). Logs show `"Synced upcoming league schedule"` on startup, then poll every 2.5 minutes only inside active game windows (`T-75m` through match end).
@@ -123,8 +123,8 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    ```powershell
    npm run preview:epl
    ```
-   Posts sample Starting XI (with formations such as `4-3-3` / `4-2-3-1`) and draw final result (`||Draw — ...||`) cards directly to your configured EPL/default channel (even while `npm start` is running). Inspect both on Desktop and Mobile.
-2. **Offline Dry-Run Check (No Discord Post):**
+   Fetches live English Premier League match/lineup data from ESPN and posts Starting XI (with formations such as `4-3-3` / `4-2-3-1`) and spoiler-hidden final result (`||Draw — ...||` / `||Winner: ...||`) cards directly to your configured EPL/default channel (even while `npm start` is running). Inspect both on Desktop and Mobile.
+2. **No-Discord Dry-Run Check (Live API Fetch, No Discord Post):**
    ```powershell
    npm run preview:epl dry-run
    ```
@@ -146,7 +146,7 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    ```powershell
    npm run preview:lol
    ```
-   Posts sample Expected Active Squad (5-role LCK lineup) and BO3 spoiler-safe final result (`||Winner: ...||`) cards directly to your configured LoL/default channel (even while `npm start` runs). Use `npm run preview:lol dry-run` for offline JSON output only, or `npm run preview:worlds` (`npm run preview:worlds dry-run`) to preview the 2026 Worlds Semifinals (BO5) BLG vs T1 cards.
+   Fetches live Riot LoL Esports schedule/results (and Leaguepedia tournament rosters) and posts LCK pre-game lineup and BO3/BO5 spoiler-safe final result (`||Winner: ...||`) cards directly to your configured LoL/default channel (even while `npm start` runs). Use `npm run preview:lol dry-run` to inspect JSON output without posting to Discord, or `npm run preview:worlds` (`npm run preview:worlds dry-run`) to preview live 2026 Worlds Semifinals cards (`BILIBILI GAMING 3 - 1 T1`).
 3. **Live LoL Match Tracking:**
    * Follow LCK teams (`/team add league:LoL Esports team:T1`, `GEN`, `HLE`, `KRX`, `DNS`, `BRO`, etc.).
    * Start the bot (`npm run build` then `npm start`). The bot automatically discovers **LCK**, **First Stand**, **MSI**, and **Worlds**, posts the Expected Active Squad at `T-30m`, and posts the spoiler-hidden series score after 2 consecutive `completed` polls.
@@ -164,7 +164,7 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    ```powershell
    npm run preview:ewc
    ```
-   Posts sample **Esports World Cup 2026 — Semifinals (BO3)** `T1 vs G2 Esports` pre-game roster and spoiler-hidden final result cards to your configured LoL/default Discord channel (use `npm run preview:ewc dry-run` for offline JSON output without Discord).
+   Fetches live **Esports World Cup** match/roster data from Leaguepedia and posts the pre-game roster and spoiler-hidden final result cards to your configured LoL/default Discord channel (use `npm run preview:ewc dry-run` for JSON output without Discord).
 3. **Automatic Cross-Source Deduplication & Riot Failover:**
    * The `lol-hybrid` provider polls both official Riot (`lol-riot`) and Leaguepedia (`lol-leaguepedia`), prioritizing Riot on overlapping official LCK/First Stand/MSI/Worlds matches while adding third-party events (EWC, KeSPA Cup, Red Bull, etc.).
    * If Riot fails `3` consecutive polls, LoL coverage automatically fails over to Leaguepedia (schedules, active matches, and `TournamentRosters`), and resumes dual-source priority automatically once Riot recovers.

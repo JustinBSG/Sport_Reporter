@@ -230,4 +230,115 @@ describe('Leaguepedia Cargo provider', () => {
       })
     );
   });
+
+  it('prefers main-event Worlds and EWC TournamentRosters over qualifiers when overviewPage is not cached', async () => {
+    const multiEventRosters = {
+      cargoquery: [
+        {
+          title: {
+            Team: 'T1',
+            OverviewPage: 'Esports World Cup 2026/Online Qualifiers/Korea',
+            RosterLinks: 'WrongQualPlayer;;Oner;;Faker;;Peyz;;Keria',
+            Roles: 'Top;;Jungle;;Mid;;Bot;;Support',
+          },
+        },
+        {
+          title: {
+            Team: 'T1',
+            OverviewPage: 'Esports World Cup 2026',
+            RosterLinks: 'Doran (Choi Hyeon-jun);;Oner;;Faker;;Peyz;;Keria',
+            Roles: 'Top;;Jungle;;Mid;;Bot;;Support',
+          },
+        },
+        {
+          title: {
+            Team: 'T1',
+            OverviewPage: '2025 Season World Championship/Main Event',
+            RosterLinks: 'Zeus;;Oner;;Faker;;Gumayusi;;Keria',
+            Roles: 'Top;;Jungle;;Mid;;Bot;;Support',
+          },
+        },
+        {
+          title: {
+            Team: 'T1',
+            OverviewPage: '2026 Season World Championship/Main Event',
+            RosterLinks: 'Doran (Choi Hyeon-jun);;Oner;;Faker;;Peyz;;Keria',
+            Roles: 'Top;;Jungle;;Mid;;Bot;;Support',
+          },
+        },
+        {
+          title: {
+            Team: 'Bilibili Gaming',
+            OverviewPage: '2026 Season World Championship/Main Event',
+            RosterLinks: 'Bin (Chen Ze-Bin);;Xun;;Knight (Zhuo Ding);;Viper (Park Do-hyeon);;ON',
+            Roles: 'Top;;Jungle;;Mid;;Bot;;Support',
+          },
+        },
+      ],
+    };
+
+    const fetcher = vi.fn(async () => multiEventRosters);
+    const provider = createLolLeaguepediaProvider({
+      fetcher,
+      minIntervalMs: 0,
+    });
+
+    const worldsTracked: TrackedMatchRecord = {
+      id: 1,
+      leagueCode: 'lol',
+      source: 'lol-riot',
+      externalMatchId: '115660540726095121',
+      dedupKey: 'lol:blg_vs_t1:83000',
+      tournamentName: 'Worlds — Semifinals (BO5)',
+      homeTeamId: 'blg',
+      awayTeamId: 't1',
+      homeName: 'BILIBILI GAMING',
+      awayName: 'T1',
+      scheduledStartUtc: '2026-11-08T22:00:00Z',
+      status: 'FINAL',
+      finalConfirmCount: 2,
+      lastPayloadJson: '{}',
+      updatedAt: '2026-11-08T22:00:00Z',
+    };
+
+    const worldsRoster = await provider.fetchPreGameRoster(worldsTracked);
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining('2026'),
+      expect.any(Object)
+    );
+    expect(worldsRoster.home.players.map((p) => p.name)).toEqual([
+      'Bin',
+      'Xun',
+      'Knight',
+      'Viper',
+      'ON',
+    ]);
+    expect(worldsRoster.away.players.map((p) => p.name)).toEqual([
+      'Doran',
+      'Oner',
+      'Faker',
+      'Peyz',
+      'Keria',
+    ]);
+
+    const ewcTracked: TrackedMatchRecord = {
+      ...worldsTracked,
+      source: 'lol-leaguepedia',
+      tournamentName: 'Esports World Cup 2026 — Semifinals (BO3)',
+      homeTeamId: 't1',
+      awayTeamId: 'geng',
+      homeName: 'T1',
+      awayName: 'Gen.G',
+      scheduledStartUtc: '2026-07-18T11:00:00Z',
+    };
+
+    const ewcRoster = await provider.fetchPreGameRoster(ewcTracked);
+    expect(ewcRoster.home.players.map((p) => p.name)).toEqual([
+      'Doran',
+      'Oner',
+      'Faker',
+      'Peyz',
+      'Keria',
+    ]);
+  });
 });

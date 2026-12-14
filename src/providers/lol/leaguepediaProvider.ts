@@ -302,11 +302,45 @@ function mergeCookies(existing: Map<string, string>, pairs: string[]): string | 
     .join('; ');
 }
 
+function expandTournamentKeywords(tournamentName: string): string[] {
+  const base = tournamentName
+    .split('—')[0]
+    ?.replace(/\(BO\d+\)/gi, '')
+    .trim()
+    .toLowerCase();
+
+  const keywords = new Set<string>();
+  if (base) {
+    keywords.add(base);
+  }
+
+  if (base?.includes('worlds') || base?.includes('world championship')) {
+    keywords.add('world championship');
+    keywords.add('worlds');
+  }
+  if (base?.includes('msi') || base?.includes('mid-season invitational')) {
+    keywords.add('mid-season invitational');
+    keywords.add('msi');
+  }
+  if (base?.includes('first stand')) {
+    keywords.add('first stand');
+  }
+  if (base?.includes('ewc') || base?.includes('esports world cup')) {
+    keywords.add('esports world cup');
+  }
+  if (base?.includes('lck')) {
+    keywords.add('lck');
+  }
+
+  return Array.from(keywords);
+}
+
 function selectBestRosterRow(
   rows: LeaguepediaRosterRow[],
   canonicalTeamId: string,
   preferredOverviewPage: string | undefined,
-  tournamentName: string
+  tournamentName: string,
+  matchYear?: string
 ): LeaguepediaRosterRow | undefined {
   const matchingTeamRows = rows.filter((row) => {
     const team = row.Team?.trim();
@@ -321,31 +355,64 @@ function selectBestRosterRow(
   }
 
   if (preferredOverviewPage) {
-    const exactPage = matchingTeamRows.find(
-      (row) => row.OverviewPage?.trim() === preferredOverviewPage
-    );
+    const normalizedPreferred = preferredOverviewPage.replace(/_/g, ' ').trim().toLowerCase();
+    const exactPage = matchingTeamRows.find((row) => {
+      const page = row.OverviewPage?.trim() ?? '';
+      return (
+        page === preferredOverviewPage ||
+        page.replace(/_/g, ' ').trim().toLowerCase() === normalizedPreferred
+      );
+    });
     if (exactPage) {
       return exactPage;
     }
   }
 
-  const normalizedTournament = tournamentName.split('—')[0]?.replace(/\(BO\d+\)/gi, '').trim().toLowerCase();
-  if (normalizedTournament) {
-    const fuzzyPage = matchingTeamRows.find((row) => {
-      const page = (row.OverviewPage ?? '').replace(/_/g, ' ').toLowerCase();
-      return page.includes(normalizedTournament) || normalizedTournament.includes(page);
-    });
-    if (fuzzyPage) {
-      return fuzzyPage;
+  const keywords = expandTournamentKeywords(tournamentName);
+  let bestRow = matchingTeamRows[0];
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (const row of matchingTeamRows) {
+    const page = (row.OverviewPage ?? '').replace(/_/g, ' ').trim().toLowerCase();
+    let score = 0;
+
+    let matchedKeyword = false;
+    for (const kw of keywords) {
+      if (page.includes(kw)) {
+        matchedKeyword = true;
+        score += 100 + kw.length;
+      }
+    }
+
+    if (matchYear && page.includes(matchYear)) {
+      score += 50;
+    } else if (matchYear && /\b20\d{2}\b/.test(page)) {
+      score -= 60;
+    }
+
+    if (matchedKeyword) {
+      if (page.includes('main event') || !page.includes('/')) {
+        score += 20;
+      }
+      if (
+        page.includes('qualifier') ||
+        page.includes('play-in') ||
+        page.includes('regional finals')
+      ) {
+        score -= 40;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestRow = row;
     }
   }
 
-  return matchingTeamRows[0];
+  return bestRow;
 }
 
-export function createLolLeaguepediaProvider(
-  options: LolLeaguepediaProviderOptions = {}
-): LeagueProvider {
+function createLeaguepediaClient(options: LolLeaguepediaProviderOptions = {}) {
   const fetcher = options.fetcher ?? fetchJson;
   const fetchImpl = options.fetchImpl ?? fetch;
   const minIntervalMs = options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
@@ -550,17 +617,10 @@ export function createLolLeaguepediaProvider(
     };
   }
 
-  async function queryMatchesWindow(
-    startDate: Date,
-    endDate: Date,
-    teamNames: readonly string[]
+  async function queryMatchesByWhere(
+    where: string,
+    rowFilter?: (row: LeaguepediaMatchRow) => boolean
   ): Promise<CanonicalMatch[]> {
-    const teamSqlList = formatSqlInList(teamNames);
-    if (!teamSqlList) {
-      return [];
-    }
-
-    const where = `(MS.Team1 IN (${teamSqlList}) OR MS.Team2 IN (${teamSqlList})) AND MS.DateTime_UTC >= '${formatUtcForCargo(startDate)}' AND MS.DateTime_UTC <= '${formatUtcForCargo(endDate)}'`;
     const raw = await cargoQuery({
       tables: 'MatchSchedule=MS',
       fields:
@@ -578,22 +638,99 @@ export function createLolLeaguepediaProvider(
 
     const nowMs = nowProvider().getTime();
     return parsed.cargoquery
-      .map((entry) => mapMatchRow(entry.title, nowMs))
+      .map((entry) => entry.title)
+      .filter((row) => (rowFilter ? rowFilter(row) : true))
+      .map((row) => mapMatchRow(row, nowMs))
       .filter((match): match is CanonicalMatch => match !== null);
   }
+
+  async function queryMatchesWindow(
+    startDate: Date,
+    endDate: Date,
+    teamNames: readonly string[]
+  ): Promise<CanonicalMatch[]> {
+    const teamSqlList = formatSqlInList(teamNames);
+    if (!teamSqlList) {
+      return [];
+    }
+
+    const where = `(MS.Team1 IN (${teamSqlList}) OR MS.Team2 IN (${teamSqlList})) AND MS.DateTime_UTC >= '${formatUtcForCargo(startDate)}' AND MS.DateTime_UTC <= '${formatUtcForCargo(endDate)}'`;
+    return queryMatchesByWhere(where);
+  }
+
+  async function queryTournamentMatches(overviewKeyword: string): Promise<CanonicalMatch[]> {
+    const teamSqlList = formatSqlInList(trackedTeamNames);
+    if (!teamSqlList) {
+      return [];
+    }
+
+    const cleanKeyword = overviewKeyword.replace(/_/g, ' ').trim();
+    const normalizedLower = cleanKeyword.toLowerCase();
+    const where = `MS.OverviewPage LIKE '%${escapeSqlLiteral(cleanKeyword)}%' AND (MS.Team1 IN (${teamSqlList}) OR MS.Team2 IN (${teamSqlList}))`;
+    return queryMatchesByWhere(where, (row) => {
+      const overview = (row.OverviewPage ?? '').replace(/_/g, ' ').toLowerCase();
+      const shown = (row.ShownName ?? '').replace(/_/g, ' ').toLowerCase();
+      return overview.includes(normalizedLower) || shown.includes(normalizedLower);
+    });
+  }
+
+  async function queryRosterRows(where: string): Promise<LeaguepediaRosterRow[]> {
+    const raw = await cargoQuery({
+      tables: 'TournamentRosters=TR',
+      fields: 'TR.Team,TR.OverviewPage,TR.RosterLinks,TR.Roles',
+      where,
+      order_by: 'TR.OverviewPage DESC',
+    });
+
+    const parsed = leaguepediaRosterCargoResponseSchema.parse(raw);
+    if (parsed.error) {
+      throw new Error(
+        `Leaguepedia Cargo error (${parsed.error.code}): ${parsed.error.info}`
+      );
+    }
+
+    return parsed.cargoquery.map((entry) => entry.title);
+  }
+
+  return {
+    nowProvider,
+    trackedTeamNames,
+    dedupKeyToOverviewPage,
+    queryMatchesWindow,
+    queryTournamentMatches,
+    queryRosterRows,
+  };
+}
+
+export async function fetchLeaguepediaTournamentMatches(
+  overviewKeyword: string,
+  options: LolLeaguepediaProviderOptions = {}
+): Promise<CanonicalMatch[]> {
+  const client = createLeaguepediaClient(options);
+  return client.queryTournamentMatches(overviewKeyword);
+}
+
+export function createLolLeaguepediaProvider(
+  options: LolLeaguepediaProviderOptions = {}
+): LeagueProvider {
+  const client = createLeaguepediaClient(options);
 
   return {
     name: 'lol-leaguepedia',
     leagueCode: 'lol',
 
     async fetchSchedule(daysAhead: number): Promise<CanonicalMatch[]> {
-      const nowMs = nowProvider().getTime();
+      const nowMs = client.nowProvider().getTime();
       const lookbackMs = 24 * 60 * 60 * 1000;
       const horizonMs = Math.max(1, daysAhead) * 24 * 60 * 60 * 1000;
       const windowStart = new Date(nowMs - lookbackMs);
       const windowEnd = new Date(nowMs + horizonMs);
 
-      const matches = await queryMatchesWindow(windowStart, windowEnd, trackedTeamNames);
+      const matches = await client.queryMatchesWindow(
+        windowStart,
+        windowEnd,
+        client.trackedTeamNames
+      );
       return matches.filter((match) => {
         const startMs = Date.parse(match.scheduledStartUtc);
         return (
@@ -613,13 +750,13 @@ export function createLolLeaguepediaProvider(
         .map((m) => Date.parse(m.scheduledStartUtc))
         .filter((ms) => !Number.isNaN(ms));
 
-      const nowMs = nowProvider().getTime();
+      const nowMs = client.nowProvider().getTime();
       const minStart = timestamps.length > 0 ? Math.min(...timestamps) : nowMs;
       const maxStart = timestamps.length > 0 ? Math.max(...timestamps) : nowMs;
       const windowStart = new Date(minStart - 6 * 60 * 60 * 1000);
       const windowEnd = new Date(maxStart + 24 * 60 * 60 * 1000);
 
-      const dynamicTeams = new Set<string>(trackedTeamNames);
+      const dynamicTeams = new Set<string>(client.trackedTeamNames);
       for (const match of matches) {
         for (const name of getLeaguepediaTeamNames(match.homeTeamId)) {
           dynamicTeams.add(name);
@@ -632,7 +769,11 @@ export function createLolLeaguepediaProvider(
       }
 
       const wantedKeys = new Set(matches.map((m) => m.dedupKey));
-      const fetched = await queryMatchesWindow(windowStart, windowEnd, Array.from(dynamicTeams));
+      const fetched = await client.queryMatchesWindow(
+        windowStart,
+        windowEnd,
+        Array.from(dynamicTeams)
+      );
       return fetched.filter((match) => wantedKeys.has(match.dedupKey));
     },
 
@@ -644,39 +785,40 @@ export function createLolLeaguepediaProvider(
         match.awayName,
       ];
       const teamSqlList = formatSqlInList(teamQueryNames);
-      const preferredOverviewPage = dedupKeyToOverviewPage.get(match.dedupKey);
+      const preferredOverviewPage = client.dedupKeyToOverviewPage.get(match.dedupKey);
+      const yearMatch = /\b(20\d{2})\b/.exec(match.scheduledStartUtc);
+      const matchYear = yearMatch?.[1];
 
       try {
-        const where = preferredOverviewPage
-          ? `TR.OverviewPage = '${escapeSqlLiteral(preferredOverviewPage)}' AND TR.Team IN (${teamSqlList})`
-          : `TR.Team IN (${teamSqlList})`;
-
-        const raw = await cargoQuery({
-          tables: 'TournamentRosters=TR',
-          fields: 'TR.Team,TR.OverviewPage,TR.RosterLinks,TR.Roles',
-          where,
-          order_by: 'TR.OverviewPage DESC',
-        });
-
-        const parsed = leaguepediaRosterCargoResponseSchema.parse(raw);
-        if (parsed.error) {
-          throw new Error(
-            `Leaguepedia Cargo error (${parsed.error.code}): ${parsed.error.info}`
+        let rows: LeaguepediaRosterRow[];
+        if (preferredOverviewPage) {
+          rows = await client.queryRosterRows(
+            `TR.OverviewPage = '${escapeSqlLiteral(preferredOverviewPage)}' AND TR.Team IN (${teamSqlList})`
           );
+        } else if (matchYear) {
+          rows = await client.queryRosterRows(
+            `TR.Team IN (${teamSqlList}) AND TR.OverviewPage LIKE '%${escapeSqlLiteral(matchYear)}%'`
+          );
+          if (rows.length === 0) {
+            rows = await client.queryRosterRows(`TR.Team IN (${teamSqlList})`);
+          }
+        } else {
+          rows = await client.queryRosterRows(`TR.Team IN (${teamSqlList})`);
         }
 
-        const rows = parsed.cargoquery.map((entry) => entry.title);
         const homeRow = selectBestRosterRow(
           rows,
           match.homeTeamId,
           preferredOverviewPage,
-          match.tournamentName
+          match.tournamentName,
+          matchYear
         );
         const awayRow = selectBestRosterRow(
           rows,
           match.awayTeamId,
           preferredOverviewPage,
-          match.tournamentName
+          match.tournamentName,
+          matchYear
         );
 
         const home: TeamLineup = homeRow
