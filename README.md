@@ -117,6 +117,22 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    * Start the bot (`npm run build` then `npm start`). Logs show `"Synced upcoming league schedule"` on startup, then poll every 2.5 minutes only inside active game windows (`T-75m` through match end).
    * You receive a Starting 5 pre-game alert (or an *Expected / Active Roster* fallback at `T-15m` if ESPN has not confirmed starters yet) and a spoiler-hidden final result within 5–10 minutes after `STATUS_FINAL` settles across 2 polls.
 
+### 8. Verify Feature 4: English Premier League Reporting (Starting XI & Draw-Safe Results)
+
+1. **Offline Embed & Spoiler-Guard Check:**
+   ```powershell
+   npm run preview:epl
+   ```
+   Confirms `SpoilerSafeFormatter` builds the Starting XI card (with team formations such as `4-3-3` / `4-2-3-1`) and a spoiler-hidden draw/win result card (`||Draw — ...||`) with zero leaks outside spoiler bars.
+2. **Visual Discord Check (Desktop & Mobile):**
+   ```powershell
+   npm run preview:epl send
+   ```
+   Posts sample Starting XI and draw final result cards to your configured EPL/default channel so you can inspect both on Desktop and Mobile.
+3. **Live Premier League Matchday Tracking:**
+   * Follow one or more Premier League clubs (`/team add league:English Premier League team:Arsenal`).
+   * Start the bot (`npm run build` then `npm start`). The bot polls inside active match windows (`T-75m` to full time), posts the Confirmed Starting XI ~60–75 minutes before kickoff (or a `T-15m` fallback reminder if unavailable), ignores halftime/stoppage time, and sends the spoiler-hidden final score within 5–10 minutes after `STATUS_FULL_TIME` settles across 2 polls.
+
 ---
 
 ## Development & Verification Commands
