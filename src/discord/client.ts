@@ -9,16 +9,29 @@ import {
 import type { AppConfig } from '../config/env.js';
 import type { AppLogger } from '../core/logger.js';
 import type { SettingsRepository } from '../db/repositories.js';
+import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   channelCommandData,
   handleChannelCommand,
   type ChannelCommandInteraction,
 } from './commands/channel.js';
+import {
+  TEAM_REMOVE_CANCEL_PREFIX,
+  TEAM_REMOVE_CONFIRM_PREFIX,
+  handleTeamAutocomplete,
+  handleTeamButton,
+  handleTeamCommand,
+  teamCommandData,
+  type TeamAutocompleteInteraction,
+  type TeamButtonInteraction,
+  type TeamCommandInteraction,
+} from './commands/team.js';
 import { ensureOnboardingChannel, type OnboardingGuild } from './onboarding.js';
 
 export interface DiscordBotOptions {
   config: AppConfig;
   repo: SettingsRepository;
+  subRepo: SubscriptionRepository;
   logger: AppLogger;
 }
 
@@ -29,12 +42,12 @@ export interface DiscordBotHandle {
 }
 
 export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
-  const { config, repo, logger } = options;
+  const { config, repo, subRepo, logger } = options;
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
   });
 
-  const commandPayload = [channelCommandData.toJSON()];
+  const commandPayload = [channelCommandData.toJSON(), teamCommandData.toJSON()];
 
   async function registerGuildCommands(): Promise<void> {
     const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
@@ -82,6 +95,49 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.isAutocomplete()) {
+      if (interaction.commandName === 'team') {
+        try {
+          await handleTeamAutocomplete(
+            interaction as unknown as TeamAutocompleteInteraction,
+            subRepo
+          );
+        } catch (err) {
+          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+          await interaction.respond([]).catch(() => undefined);
+        }
+      }
+      return;
+    }
+
+    if (interaction.isButton()) {
+      if (
+        interaction.customId.startsWith(TEAM_REMOVE_CONFIRM_PREFIX) ||
+        interaction.customId.startsWith(TEAM_REMOVE_CANCEL_PREFIX)
+      ) {
+        try {
+          await handleTeamButton(
+            interaction as unknown as TeamButtonInteraction,
+            subRepo,
+            repo,
+            logger
+          );
+        } catch (err) {
+          logger.error({ err, customId: interaction.customId }, 'Button handler failed');
+          const errorReply = {
+            content: 'Something went wrong while processing that confirmation.',
+            flags: MessageFlags.Ephemeral,
+          } as const;
+          if (interaction.replied || interaction.deferred) {
+            await interaction.followUp(errorReply).catch(() => undefined);
+          } else {
+            await interaction.reply(errorReply).catch(() => undefined);
+          }
+        }
+      }
+      return;
+    }
+
     if (!interaction.isChatInputCommand()) {
       return;
     }
@@ -90,6 +146,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       if (interaction.commandName === 'channel') {
         await handleChannelCommand(
           interaction as unknown as ChannelCommandInteraction,
+          repo,
+          logger
+        );
+        return;
+      }
+
+      if (interaction.commandName === 'team') {
+        await handleTeamCommand(
+          interaction as unknown as TeamCommandInteraction,
+          subRepo,
           repo,
           logger
         );

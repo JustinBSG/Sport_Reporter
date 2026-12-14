@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
+import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
 import { initDatabase } from './db/database.js';
 import { SettingsRepository } from './db/repositories.js';
+import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
 
 export async function main(): Promise<void> {
@@ -22,7 +24,11 @@ export async function main(): Promise<void> {
   });
 
   const repo = new SettingsRepository(db);
-  const bot = createDiscordBot({ config, repo, logger });
+  const subRepo = new SubscriptionRepository(db);
+  const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
+  logger.info({ seededCount }, 'Synced default team catalog');
+
+  const bot = createDiscordBot({ config, repo, subRepo, logger });
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
