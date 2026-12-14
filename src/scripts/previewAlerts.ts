@@ -13,9 +13,10 @@ import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
 import type { LeagueCode, TrackedMatchRecord } from '../domain/types.js';
 import { createEspnEplProvider, createEspnNbaProvider } from '../providers/espn/espnProvider.js';
+import { createLolLeaguepediaProvider } from '../providers/lol/leaguepediaProvider.js';
 import { createLolRiotProvider } from '../providers/lol/riotProvider.js';
 
-export type PreviewTarget = 'nba' | 'epl' | 'lol' | 'worlds';
+export type PreviewTarget = 'nba' | 'epl' | 'lol' | 'worlds' | 'ewc';
 
 function readFixture(fileName: string): unknown {
   const filePath = path.resolve(process.cwd(), 'tests', 'fixtures', fileName);
@@ -23,7 +24,13 @@ function readFixture(fileName: string): unknown {
 }
 
 function isPreviewTarget(value: string | undefined): value is PreviewTarget {
-  return value === 'nba' || value === 'epl' || value === 'lol' || value === 'worlds';
+  return (
+    value === 'nba' ||
+    value === 'epl' ||
+    value === 'lol' ||
+    value === 'worlds' ||
+    value === 'ewc'
+  );
 }
 
 export function parsePreviewArgs(argv: string[]): {
@@ -35,7 +42,7 @@ export function parsePreviewArgs(argv: string[]): {
   const positional = argv.find((arg) => isPreviewTarget(arg));
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
-  const league: LeagueCode = target === 'worlds' ? 'lol' : target;
+  const league: LeagueCode = target === 'worlds' || target === 'ewc' ? 'lol' : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
   return { target, league, dryRun };
 }
@@ -44,6 +51,51 @@ export async function buildSampleEmbeds(target: PreviewTarget) {
   let provider;
   let nowDate = new Date('2026-12-15T00:00:00Z');
   let targetLeagueId = '98767991310872058';
+
+  if (target === 'ewc') {
+    const matchFixture = readFixture('lol-leaguepedia-matches.json');
+    const rosterFixture = readFixture('lol-leaguepedia-rosters.json');
+    const ewcProvider = createLolLeaguepediaProvider({
+      fetcher: async (url: string) =>
+        url.includes('TournamentRosters') ? rosterFixture : matchFixture,
+      minIntervalMs: 0,
+      nowProvider: () => nowDate,
+    });
+
+    const matches = (await ewcProvider.fetchSchedule(3)).filter((m) =>
+      m.tournamentName.includes('Esports World Cup 2026')
+    );
+    const scheduled = matches.find((m) => m.status === 'SCHEDULED');
+    const finished = matches.find((m) => m.status === 'FINAL' && m.result);
+
+    if (!scheduled || !finished || !finished.result) {
+      throw new Error('EWC preview fixtures missing scheduled or final match');
+    }
+
+    const tracked: TrackedMatchRecord = {
+      id: 1,
+      leagueCode: scheduled.leagueCode,
+      source: scheduled.source,
+      externalMatchId: scheduled.externalMatchId,
+      dedupKey: scheduled.dedupKey,
+      tournamentName: scheduled.tournamentName,
+      homeTeamId: scheduled.homeTeamId,
+      awayTeamId: scheduled.awayTeamId,
+      homeName: scheduled.homeName,
+      awayName: scheduled.awayName,
+      scheduledStartUtc: scheduled.scheduledStartUtc,
+      status: 'SCHEDULED',
+      finalConfirmCount: 0,
+      lastPayloadJson: '{}',
+      updatedAt: new Date().toISOString(),
+    };
+
+    const roster = await ewcProvider.fetchPreGameRoster(tracked);
+    const preGameEmbed = formatPreGameEmbed(scheduled, roster);
+    const finalEmbed = formatFinalResultEmbed(finished, finished.result);
+    assertNoSpoilerLeak(finalEmbed);
+    return { preGameEmbed, finalEmbed };
+  }
 
   if (target === 'worlds') {
     const leagues = readFixture('lol-riot-leagues.json');

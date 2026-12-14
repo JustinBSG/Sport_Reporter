@@ -18,7 +18,8 @@
     "preview:nba": "tsx src/scripts/previewAlerts.ts nba",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
-    "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds"
+    "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
+    "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

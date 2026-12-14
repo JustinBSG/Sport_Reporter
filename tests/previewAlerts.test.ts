@@ -13,6 +13,7 @@ describe('previewAlerts CLI helpers', () => {
     expect(parsePreviewArgs(['epl', 'send'])).toEqual({ target: 'epl', league: 'epl', dryRun: false });
     expect(parsePreviewArgs(['lol'])).toEqual({ target: 'lol', league: 'lol', dryRun: false });
     expect(parsePreviewArgs(['worlds'])).toEqual({ target: 'worlds', league: 'lol', dryRun: false });
+    expect(parsePreviewArgs(['ewc'])).toEqual({ target: 'ewc', league: 'lol', dryRun: false });
     expect(parsePreviewArgs(['nba', 'dry-run'])).toEqual({
       target: 'nba',
       league: 'nba',
@@ -41,6 +42,17 @@ describe('previewAlerts CLI helpers', () => {
     );
     expect(worlds.finalEmbed.toJSON().description).toContain(
       '||Winner: T1 — Bilibili Gaming 2 - 3 T1||'
+    );
+
+    const ewc = await buildSampleEmbeds('ewc');
+    expect(ewc.preGameEmbed.toJSON().title).toBe(
+      '[Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Pre-Game'
+    );
+    expect(ewc.finalEmbed.toJSON().title).toBe(
+      '[Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Final Result'
+    );
+    expect(ewc.finalEmbed.toJSON().description).toContain(
+      '||Winner: T1 — T1 2 - 1 G2 Esports||'
     );
   });
 

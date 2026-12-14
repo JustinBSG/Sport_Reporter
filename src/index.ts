@@ -12,6 +12,8 @@ import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
 import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
+import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
+import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
 
 export async function main(): Promise<void> {
@@ -46,14 +48,20 @@ export async function main(): Promise<void> {
     },
   });
 
+  const lolProvider = createLolHybridProvider({
+    riotProvider: createLolRiotProvider({ apiKey: config.lolEsportsApiKey }),
+    leaguepediaProvider: createLolLeaguepediaProvider({
+      botUser: config.leaguepediaBotUser,
+      botPass: config.leaguepediaBotPass,
+      logger,
+    }),
+    logger,
+  });
+
   const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
-    providers: [
-      createEspnNbaProvider(),
-      createEspnEplProvider(),
-      createLolRiotProvider({ apiKey: config.lolEsportsApiKey }),
-    ],
+    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
     evaluator,
     logger,
   });
