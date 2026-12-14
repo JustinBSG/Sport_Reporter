@@ -1,44 +1,58 @@
 import 'dotenv/config';
-import { pathToFileURL } from 'node:url';
-import Database from 'better-sqlite3';
-import { version as discordJsVersion } from 'discord.js';
-import pino from 'pino';
-import { z } from 'zod';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadEnv } from './config/env.js';
+import { createLogger } from './core/logger.js';
+import { initDatabase } from './db/database.js';
+import { SettingsRepository } from './db/repositories.js';
+import { createDiscordBot } from './discord/client.js';
 
-const greetingSchema = z.object({
-  message: z.string().min(1),
-  discordJsVersion: z.string().min(1),
-  sqliteVersion: z.string().min(1),
-});
+export async function main(): Promise<void> {
+  const config = loadEnv();
+  const logger = createLogger(config.logLevel);
 
-export type HelloWorldPayload = z.infer<typeof greetingSchema>;
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const migrationsDir = path.resolve(currentDir, '..', 'migrations');
 
-export function getHelloWorld(): HelloWorldPayload {
-  const db = new Database(':memory:');
-  try {
-    const row = db.prepare('SELECT sqlite_version() AS version').get() as { version: string };
-    return greetingSchema.parse({
-      message: 'Hello World from Sport Reporter!',
-      discordJsVersion,
-      sqliteVersion: row.version,
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export function main(): void {
-  const logger = pino({
-    level: process.env.LOG_LEVEL ?? 'info',
+  const db = await initDatabase({
+    dbPath: config.dbPath,
+    migrationsDir,
+    backupsDir: config.backupsDir,
+    logger,
   });
 
-  const payload = getHelloWorld();
-  logger.info(payload, payload.message);
+  const repo = new SettingsRepository(db);
+  const bot = createDiscordBot({ config, repo, logger });
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    logger.info({ signal }, 'Shutting down Sport Reporter');
+    await bot.stop();
+    db.close();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  await bot.start();
 }
 
 const isDirectRun =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectRun) {
-  main();
+  main().catch((err: unknown) => {
+    const logger = createLogger(process.env.LOG_LEVEL ?? 'info');
+    logger.fatal({ err }, 'Fatal error during Sport Reporter startup');
+    process.exit(1);
+  });
 }

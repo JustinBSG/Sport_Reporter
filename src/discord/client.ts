@@ -1,0 +1,127 @@
+import {
+  Client,
+  Events,
+  GatewayIntentBits,
+  MessageFlags,
+  REST,
+  Routes,
+} from 'discord.js';
+import type { AppConfig } from '../config/env.js';
+import type { AppLogger } from '../core/logger.js';
+import type { SettingsRepository } from '../db/repositories.js';
+import {
+  channelCommandData,
+  handleChannelCommand,
+  type ChannelCommandInteraction,
+} from './commands/channel.js';
+import { ensureOnboardingChannel, type OnboardingGuild } from './onboarding.js';
+
+export interface DiscordBotOptions {
+  config: AppConfig;
+  repo: SettingsRepository;
+  logger: AppLogger;
+}
+
+export interface DiscordBotHandle {
+  client: Client;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
+  const { config, repo, logger } = options;
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds],
+  });
+
+  const commandPayload = [channelCommandData.toJSON()];
+
+  async function registerGuildCommands(): Promise<void> {
+    const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
+    await rest.put(
+      Routes.applicationGuildCommands(config.discordClientId, config.discordGuildId),
+      { body: commandPayload }
+    );
+    logger.info({ guildId: config.discordGuildId }, 'Synced guild slash commands');
+  }
+
+  client.once(Events.ClientReady, async (readyClient) => {
+    logger.info({ botUser: readyClient.user.tag }, 'Connected to Discord');
+
+    try {
+      await registerGuildCommands();
+    } catch (err) {
+      logger.error({ err }, 'Failed to register guild slash commands');
+    }
+
+    try {
+      const guild = await readyClient.guilds.fetch(config.discordGuildId);
+      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+    } catch (err) {
+      logger.error(
+        { err, guildId: config.discordGuildId },
+        'Failed to inspect or onboard target guild on startup'
+      );
+    }
+  });
+
+  client.on(Events.GuildCreate, async (guild) => {
+    if (guild.id !== config.discordGuildId) {
+      logger.warn(
+        { joinedGuildId: guild.id, expectedGuildId: config.discordGuildId },
+        'Joined unexpected guild; skipping onboarding'
+      );
+      return;
+    }
+
+    try {
+      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+    } catch (err) {
+      logger.error({ err, guildId: guild.id }, 'Failed to onboard newly joined guild');
+    }
+  });
+
+  client.on(Events.InteractionCreate, async (interaction) => {
+    if (!interaction.isChatInputCommand()) {
+      return;
+    }
+
+    try {
+      if (interaction.commandName === 'channel') {
+        await handleChannelCommand(
+          interaction as unknown as ChannelCommandInteraction,
+          repo,
+          logger
+        );
+        return;
+      }
+
+      await interaction.reply({
+        content: `Unknown command: /${interaction.commandName}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    } catch (err) {
+      logger.error({ err, commandName: interaction.commandName }, 'Slash command handler failed');
+      const errorReply = {
+        content: 'Something went wrong while running that command. Please try again.',
+        flags: MessageFlags.Ephemeral,
+      } as const;
+
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(errorReply).catch(() => undefined);
+      } else {
+        await interaction.reply(errorReply).catch(() => undefined);
+      }
+    }
+  });
+
+  return {
+    client,
+    async start(): Promise<void> {
+      await client.login(config.discordBotToken);
+    },
+    async stop(): Promise<void> {
+      client.destroy();
+    },
+  };
+}
