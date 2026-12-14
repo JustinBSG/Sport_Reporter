@@ -9,18 +9,23 @@ export interface SchedulerOptions {
   evaluator: MatchEvaluator;
   logger: AppLogger;
   watchdog?: HealthWatchdog;
+  onDailyBackup?: () => Promise<void>;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
+  dailyBackupIntervalMs?: number;
 }
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWO_AND_HALF_MINUTES_MS = 150 * 1000;
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export class AdaptiveScheduler {
   private syncTimer: NodeJS.Timeout | undefined;
   private pollTimer: NodeJS.Timeout | undefined;
+  private backupTimer: NodeJS.Timeout | undefined;
   private syncing = false;
   private polling = false;
+  private backingUp = false;
   private stopped = false;
 
   constructor(private readonly options: SchedulerOptions) {}
@@ -29,6 +34,7 @@ export class AdaptiveScheduler {
     this.stopped = false;
     const syncMs = this.options.scheduleSyncIntervalMs ?? SIX_HOURS_MS;
     const pollMs = this.options.activePollIntervalMs ?? TWO_AND_HALF_MINUTES_MS;
+    const backupMs = this.options.dailyBackupIntervalMs ?? TWENTY_FOUR_HOURS_MS;
 
     void this.runScheduleSync().then(() => {
       if (!this.stopped) {
@@ -36,6 +42,13 @@ export class AdaptiveScheduler {
       }
       return undefined;
     });
+
+    if (this.options.onDailyBackup) {
+      void this.runDailyBackupTask();
+      this.backupTimer = setInterval(() => {
+        void this.runDailyBackupTask();
+      }, backupMs);
+    }
 
     this.syncTimer = setInterval(() => {
       void this.runScheduleSync();
@@ -55,6 +68,24 @@ export class AdaptiveScheduler {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = undefined;
+    }
+    if (this.backupTimer) {
+      clearInterval(this.backupTimer);
+      this.backupTimer = undefined;
+    }
+  }
+
+  async runDailyBackupTask(): Promise<void> {
+    if (!this.options.onDailyBackup || this.backingUp || this.stopped) {
+      return;
+    }
+    this.backingUp = true;
+    try {
+      await this.options.onDailyBackup();
+    } catch (err) {
+      this.options.logger.error({ err }, 'Failed daily SQLite backup task');
+    } finally {
+      this.backingUp = false;
     }
   }
 
