@@ -1,0 +1,20 @@
+{
+  "cargoquery": [
+    {
+      "title": {
+        "Team": "T1",
+        "OverviewPage": "Esports_World_Cup/2026",
+        "RosterLinks": "Doran (Choi Hyeon-jun);;Oner (Mun Hyeon-jun);;Faker (Lee Sang-hyeok);;Peyz (Kim Su-hwan);;Keria (Ryu Min-seok);;kkOma (Kim Jeong-gyun);;Tom (Im Jae-hyeon)",
+        "Roles": "Top;;Jungle;;Mid;;Bot;;Support;;Head Coach;;Coach"
+      }
+    },
+    {
+      "title": {
+        "Team": "G2 Esports",
+        "OverviewPage": "Esports_World_Cup/2026",
+        "RosterLinks": "BrokenBlade (Sergen Çelik);;SkewMond (Rudy Semaan);;Caps (Rasmus Winther);;Hans Sama (Steven Liv);;Labrov (Labros Papoutsakis);;Dylan Falco",
+        "Roles": "Top;;Jungle;;Mid;;Bot;;Support;;Coach"
+      }
+    }
+  ]
+}

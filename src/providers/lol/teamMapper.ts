@@ -13,6 +13,8 @@ const CODE_TO_CANONICAL_ID: Record<string, string> = {
   DNF: 'dnf',
   KDF: 'dnf',
   BRO: 'bro',
+  BLG: 'blg',
+  G2: 'g2',
 };
 
 const NAME_TO_CANONICAL_ID: Record<string, string> = {
@@ -36,6 +38,10 @@ const NAME_TO_CANONICAL_ID: Record<string, string> = {
   'hanjin brion': 'bro',
   'oksavingsbank brion': 'bro',
   brion: 'bro',
+  'bilibili gaming': 'blg',
+  blg: 'blg',
+  'g2 esports': 'g2',
+  g2: 'g2',
 };
 
 const CANONICAL_TO_RIOT_SLUG: Record<string, string> = {
@@ -50,7 +56,40 @@ const CANONICAL_TO_RIOT_SLUG: Record<string, string> = {
   dnf: 'dn-soopers',
   bro: 'brion',
   blg: 'bilibili-gaming',
+  g2: 'g2-esports',
 };
+
+const CANONICAL_TO_LEAGUEPEDIA_NAMES: Record<string, readonly string[]> = {
+  t1: ['T1'],
+  geng: ['Gen.G', 'Gen.G Esports'],
+  hle: ['Hanwha Life Esports'],
+  dk: ['Dplus KIA'],
+  kt: ['KT Rolster'],
+  bfx: ['BNK FEARX', 'FEARX'],
+  ns: ['Nongshim RedForce'],
+  drx: ['DRX'],
+  dnf: ['DN SOOPers', 'DN Freecs', 'Kwangdong Freecs'],
+  bro: ['BRION', 'OKSavingsBank BRION', 'Hanjin BRION'],
+  blg: ['Bilibili Gaming'],
+  g2: ['G2 Esports'],
+};
+
+const LCK_CANONICAL_IDS = [
+  't1',
+  'geng',
+  'hle',
+  'dk',
+  'kt',
+  'bfx',
+  'ns',
+  'drx',
+  'dnf',
+  'bro',
+] as const;
+
+export const LCK_LEAGUEPEDIA_TEAM_NAMES: readonly string[] = LCK_CANONICAL_IDS.flatMap(
+  (id) => CANONICAL_TO_LEAGUEPEDIA_NAMES[id] ?? []
+);
 
 export function resolveLolTeamId(code: string, name: string): string {
   const codeKey = code.trim().toUpperCase();
@@ -73,6 +112,12 @@ export function resolveLolTeamId(code: string, name: string): string {
 export function getRiotTeamSlug(canonicalTeamId: string): string {
   const key = canonicalTeamId.trim().toLowerCase();
   return CANONICAL_TO_RIOT_SLUG[key] ?? key;
+}
+
+export function getLeaguepediaTeamNames(canonicalTeamId: string): string[] {
+  const key = canonicalTeamId.trim().toLowerCase();
+  const mapped = CANONICAL_TO_LEAGUEPEDIA_NAMES[key];
+  return mapped ? [...mapped] : [canonicalTeamId];
 }
 
 export function buildLolDedupKey(
