@@ -1,0 +1,104 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_TEAM_CATALOG } from '../src/data/seedCatalog.js';
+import { initDatabase } from '../src/db/database.js';
+import { SubscriptionRepository } from '../src/db/subscriptions.js';
+
+const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+
+describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('seeds all 60 NBA, EPL, and LCK teams idempotently and matches aliases', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SubscriptionRepository(db);
+
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(60);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(60);
+
+    expect(repo.listCatalogByLeague('nba')).toHaveLength(30);
+    expect(repo.listCatalogByLeague('epl')).toHaveLength(20);
+    expect(repo.listCatalogByLeague('lol')).toHaveLength(10);
+
+    // Search capping at Discord's 25-option autocomplete limit
+    expect(repo.searchCatalog('nba', '', 100)).toHaveLength(25);
+
+    // Alias lookups across all 3 leagues
+    expect(repo.findCatalogTeamByQuery('nba', 'LAL')?.displayName).toBe('Los Angeles Lakers');
+    expect(repo.findCatalogTeamByQuery('nba', 'GSW')?.displayName).toBe('Golden State Warriors');
+    expect(repo.findCatalogTeamByQuery('epl', 'Man Utd')?.displayName).toBe('Manchester United');
+    expect(repo.findCatalogTeamByQuery('epl', 'Spurs')?.displayName).toBe('Tottenham Hotspur');
+    expect(repo.findCatalogTeamByQuery('lol', 'HLE')?.displayName).toBe('Hanwha Life Esports');
+    expect(repo.findCatalogTeamByQuery('lol', 'GEN')?.displayName).toBe('Gen.G');
+    expect(repo.findCatalogTeamByQuery('lol', 'T1')?.displayName).toBe('T1');
+
+    db.close();
+  });
+
+  it('adds, prevents duplicates, searches, lists, removes, and persists subscriptions across restarts', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sport-reporter-subs-'));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, 'sport_reporter.db');
+
+    const db = await initDatabase({ dbPath, migrationsDir: MIGRATIONS_DIR });
+    const repo = new SubscriptionRepository(db);
+    repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
+
+    const first = repo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'lol',
+      externalTeamId: 't1',
+      canonicalName: 'T1',
+      addedById: 'user-1',
+      addedByName: 'Justin',
+    });
+    expect(first.created).toBe(true);
+    expect(first.subscription.canonicalName).toBe('T1');
+
+    const duplicate = repo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'lol',
+      externalTeamId: 't1',
+      canonicalName: 'T1',
+      addedById: 'user-2',
+      addedByName: 'Alex',
+    });
+    expect(duplicate.created).toBe(false);
+    expect(duplicate.subscription.addedByName).toBe('Justin');
+
+    repo.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'nba',
+      externalTeamId: '13',
+      canonicalName: 'Los Angeles Lakers',
+      addedById: 'user-2',
+      addedByName: 'Alex',
+    });
+
+    expect(repo.listSubscriptions('guild-1')).toHaveLength(2);
+    expect(repo.listSubscriptions('guild-1', 'lol')).toHaveLength(1);
+    expect(repo.searchSubscriptions('guild-1', 'nba', 'LAL')).toHaveLength(1);
+
+    db.close();
+
+    // Re-open DB and confirm persistence + removal
+    const reopened = await initDatabase({ dbPath, migrationsDir: MIGRATIONS_DIR });
+    const reopenedRepo = new SubscriptionRepository(reopened);
+
+    expect(reopenedRepo.listSubscriptions('guild-1')).toHaveLength(2);
+    const removed = reopenedRepo.removeSubscription('guild-1', 'nba', '13');
+    expect(removed?.canonicalName).toBe('Los Angeles Lakers');
+    expect(reopenedRepo.removeSubscription('guild-1', 'nba', '13')).toBeNull();
+    expect(reopenedRepo.listSubscriptions('guild-1')).toHaveLength(1);
+
+    reopened.close();
+  });
+});

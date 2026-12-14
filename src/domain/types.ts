@@ -33,3 +33,22 @@ export interface ConfigAuditEntry {
   details: string;
   createdAt: string;
 }
+
+export interface TeamCatalogEntry {
+  leagueCode: LeagueCode;
+  externalTeamId: string;
+  displayName: string;
+  aliases: string[];
+  updatedAt?: string;
+}
+
+export interface TeamSubscription {
+  id: number;
+  guildId: string;
+  leagueCode: LeagueCode;
+  externalTeamId: string;
+  canonicalName: string;
+  addedById: string;
+  addedByName: string;
+  createdAt: string;
+}

@@ -3,8 +3,8 @@ node_modules/
 .npm/
 
 # Build & TypeScript outputs
-dist/
-build/
+/dist/
+/build/
 *.tsbuildinfo
 
 # Test & coverage outputs
@@ -18,8 +18,8 @@ test-results/
 !.env.example
 
 # SQLite databases, WAL/journal files, local data & backups
-data/
-backups/
+/data/
+/backups/
 *.db
 *.db-wal
 *.db-shm
@@ -30,7 +30,7 @@ backups/
 *.sqlite-shm
 
 # Logs, caches & temporary files
-logs/
+/logs/
 *.log
 npm-debug.log*
 tmp/
