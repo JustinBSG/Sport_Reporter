@@ -68,6 +68,22 @@ export class SettingsRepository {
     return this.getServerSettings(guildId)!;
   }
 
+  setHealthChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
+         VALUES (?, NULL, ?, ?, ?)
+         ON CONFLICT(guild_id) DO UPDATE SET
+           health_channel_id = excluded.health_channel_id,
+           updated_by = excluded.updated_by,
+           updated_at = excluded.updated_at`
+      )
+      .run(guildId, channelId, updatedBy, now);
+
+    return this.getServerSettings(guildId)!;
+  }
+
   setLeagueChannelRoute(
     guildId: string,
     leagueCode: LeagueCode,

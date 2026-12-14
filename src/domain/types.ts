@@ -132,3 +132,13 @@ export interface LeagueProvider {
   fetchActiveMatches(matches: TrackedMatchRecord[]): Promise<CanonicalMatch[]>;
   fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster>;
 }
+
+export interface ProviderHealthRecord {
+  providerName: string;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  consecutiveFailures: number;
+  lastHttpStatus: number | null;
+  lastErrorSnippet: string | null;
+  lastAlertSentAt: string | null;
+}

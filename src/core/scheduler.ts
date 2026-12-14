@@ -1,3 +1,4 @@
+import type { HealthWatchdog } from './healthWatchdog.js';
 import type { AppLogger } from './logger.js';
 import type { MatchEvaluator } from './matchEvaluator.js';
 import type { LeagueProvider } from '../domain/types.js';
@@ -7,6 +8,7 @@ export interface SchedulerOptions {
   providers: LeagueProvider[];
   evaluator: MatchEvaluator;
   logger: AppLogger;
+  watchdog?: HealthWatchdog;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
 }
@@ -65,6 +67,7 @@ export class AdaptiveScheduler {
       for (const provider of this.options.providers) {
         try {
           const syncedCount = await this.options.evaluator.syncSchedule(provider);
+          this.options.watchdog?.recordSuccess(provider.name);
           this.options.logger.info(
             { provider: provider.name, league: provider.leagueCode, syncedCount },
             'Synced upcoming league schedule'
@@ -74,6 +77,7 @@ export class AdaptiveScheduler {
             { err, provider: provider.name, league: provider.leagueCode },
             'Failed to sync league schedule'
           );
+          await this.options.watchdog?.recordFailure(provider.name, err);
         }
       }
     } finally {
@@ -90,11 +94,13 @@ export class AdaptiveScheduler {
       for (const provider of this.options.providers) {
         try {
           await this.options.evaluator.evaluateActiveMatches(this.options.guildId, provider);
+          this.options.watchdog?.recordSuccess(provider.name);
         } catch (err) {
           this.options.logger.error(
             { err, provider: provider.name, league: provider.leagueCode },
             'Failed active match poll'
           );
+          await this.options.watchdog?.recordFailure(provider.name, err);
         }
       }
     } finally {

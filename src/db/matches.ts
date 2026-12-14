@@ -205,6 +205,32 @@ export class MatchRepository {
     });
   }
 
+  listUpcomingTrackedMatchesForGuild(
+    guildId: string,
+    limit: number = 5,
+    now: Date = new Date()
+  ): TrackedMatchRecord[] {
+    const lookbackIso = new Date(now.getTime() - 6 * 60 * 60 * 1000).toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key, tm.tournament_name,
+                tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name, tm.scheduled_start_utc,
+                tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
+         FROM tracked_matches tm
+         INNER JOIN subscriptions s
+           ON s.guild_id = ?
+           AND s.league_code = tm.league_code
+           AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
+         WHERE tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
+           AND (tm.status IN ('IN_PROGRESS', 'FINAL_PENDING') OR tm.scheduled_start_utc >= ?)
+         ORDER BY tm.scheduled_start_utc ASC
+         LIMIT ?`
+      )
+      .all(guildId, lookbackIso, limit) as TrackedMatchRow[];
+
+    return rows.map(mapTrackedMatchRow);
+  }
+
   hasDispatchedEvent(
     guildId: string,
     channelId: string,
