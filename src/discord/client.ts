@@ -8,8 +8,10 @@ import {
   Routes,
 } from 'discord.js';
 import type { AppConfig } from '../config/env.js';
+import type { AlertDispatcher } from '../core/healthWatchdog.js';
 import type { AppLogger } from '../core/logger.js';
-import type { EmbedSender } from '../core/matchEvaluator.js';
+import type { HealthRepository } from '../db/health.js';
+import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
@@ -17,6 +19,11 @@ import {
   handleChannelCommand,
   type ChannelCommandInteraction,
 } from './commands/channel.js';
+import {
+  handleStatusCommand,
+  statusCommandData,
+  type StatusCommandInteraction,
+} from './commands/status.js';
 import {
   TEAM_REMOVE_CANCEL_PREFIX,
   TEAM_REMOVE_CONFIRM_PREFIX,
@@ -34,23 +41,32 @@ export interface DiscordBotOptions {
   config: AppConfig;
   repo: SettingsRepository;
   subRepo: SubscriptionRepository;
+  healthRepo: HealthRepository;
+  matchRepo: MatchRepository;
   logger: AppLogger;
+  startedAtMs?: number;
+  providerNames?: readonly string[];
   onReady?: () => void;
 }
 
-export interface DiscordBotHandle extends EmbedSender {
+export interface DiscordBotHandle extends AlertDispatcher {
   client: Client;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
 export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
-  const { config, repo, subRepo, logger, onReady } = options;
+  const { config, repo, subRepo, healthRepo, matchRepo, logger, onReady } = options;
+  const startedAtMs = options.startedAtMs ?? Date.now();
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
   });
 
-  const commandPayload = [channelCommandData.toJSON(), teamCommandData.toJSON()];
+  const commandPayload = [
+    channelCommandData.toJSON(),
+    teamCommandData.toJSON(),
+    statusCommandData.toJSON(),
+  ];
 
   async function registerGuildCommands(): Promise<void> {
     const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
@@ -167,6 +183,18 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         return;
       }
 
+      if (interaction.commandName === 'bot-status') {
+        await handleStatusCommand(interaction as unknown as StatusCommandInteraction, {
+          settingsRepo: repo,
+          subRepo,
+          healthRepo,
+          matchRepo,
+          startedAtMs,
+          providerNames: options.providerNames,
+        });
+        return;
+      }
+
       await interaction.reply({
         content: `Unknown command: /${interaction.commandName}`,
         flags: MessageFlags.Ephemeral,
@@ -194,6 +222,12 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         throw new Error(`Discord channel ${channelId} is missing or not sendable`);
       }
       const message = await channel.send({ embeds: [embed] });
+      return message.id;
+    },
+    async sendOwnerDm(userId: string, embed: EmbedBuilder): Promise<string | null> {
+      const user = await client.users.fetch(userId);
+      const dmChannel = await user.createDM();
+      const message = await dmChannel.send({ embeds: [embed] });
       return message.id;
     },
     async start(): Promise<void> {

@@ -149,4 +149,52 @@ describe('/channel slash commands', () => {
     expect(audits).toHaveLength(3);
     db.close();
   });
+
+  it('validates and sets health alert channel via /channel health without overwriting default channel', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    const defaultChannel = makeTextChannel('chan-default', 'sport-reporter', fullPerms);
+    const restrictedChannel = makeTextChannel('chan-bad', 'locked', [
+      PermissionFlagsBits.ViewChannel,
+    ]);
+    const healthChannel = makeTextChannel('chan-health', 'bot-health', fullPerms);
+
+    const setDefault = makeInteraction({
+      subcommand: 'set',
+      channel: defaultChannel,
+      actorName: 'Justin',
+    });
+    await handleChannelCommand(setDefault.interaction, repo, createLogger('silent'));
+
+    const badHealth = makeInteraction({
+      subcommand: 'health',
+      channel: restrictedChannel,
+      actorName: 'Justin',
+    });
+    await handleChannelCommand(badHealth.interaction, repo, createLogger('silent'));
+    expect(badHealth.replies[0]?.flags).toBe(MessageFlags.Ephemeral);
+    expect(repo.getServerSettings('guild-1')?.healthChannelId).toBeNull();
+
+    const goodHealth = makeInteraction({
+      subcommand: 'health',
+      channel: healthChannel,
+      actorName: 'Justin',
+    });
+    await handleChannelCommand(goodHealth.interaction, repo, createLogger('silent'));
+    expect(goodHealth.replies[0]?.flags).toBeUndefined();
+    expect(goodHealth.replies[0]?.content).toContain('<#chan-health>');
+
+    const saved = repo.getServerSettings('guild-1');
+    expect(saved?.defaultChannelId).toBe('chan-default');
+    expect(saved?.healthChannelId).toBe('chan-health');
+
+    const show = makeInteraction({ subcommand: 'show' });
+    await handleChannelCommand(show.interaction, repo, createLogger('silent'));
+    const embedJson = (show.replies[0]?.embeds?.[0] as { toJSON: () => { fields?: Array<{ name: string; value: string }> } }).toJSON();
+    expect(embedJson.fields?.find((f) => f.name === 'Health Alert Channel')?.value).toContain(
+      '<#chan-health>'
+    );
+
+    db.close();
+  });
 });

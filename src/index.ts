@@ -2,11 +2,13 @@ import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
+import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
 import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
 import { initDatabase } from './db/database.js';
+import { HealthRepository } from './db/health.js';
 import { MatchRepository } from './db/matches.js';
 import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
@@ -33,6 +35,8 @@ export async function main(): Promise<void> {
   const repo = new SettingsRepository(db);
   const subRepo = new SubscriptionRepository(db);
   const matchRepo = new MatchRepository(db);
+  const healthRepo = new HealthRepository(db);
+  const startedAtMs = Date.now();
   const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
   logger.info({ seededCount }, 'Synced default team catalog');
 
@@ -42,6 +46,9 @@ export async function main(): Promise<void> {
     config,
     repo,
     subRepo,
+    healthRepo,
+    matchRepo,
+    startedAtMs,
     logger,
     onReady: () => {
       schedulerRef.current?.start();
@@ -58,11 +65,21 @@ export async function main(): Promise<void> {
     logger,
   });
 
+  const watchdog = new HealthWatchdog({
+    guildId: config.discordGuildId,
+    ownerDiscordId: config.ownerDiscordId,
+    healthRepo,
+    settingsRepo: repo,
+    dispatcher: bot,
+    logger,
+  });
+
   const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
     evaluator,
+    watchdog,
     logger,
   });
   schedulerRef.current = scheduler;

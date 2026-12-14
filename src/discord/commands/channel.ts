@@ -59,6 +59,18 @@ export const channelCommandData = new SlashCommandBuilder()
     sub
       .setName('show')
       .setDescription('Show the current default channel and per-league channel routes')
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('health')
+      .setDescription('Set the channel for feed health warnings and diagnostic alerts')
+      .addChannelOption((opt) =>
+        opt
+          .setName('channel')
+          .setDescription('Target text channel for #bot-health alerts')
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true)
+      )
   );
 
 export interface PermissionCheckChannel {
@@ -118,6 +130,45 @@ function isLeagueCode(value: string): value is LeagueCode {
   return (LEAGUE_CODES as readonly string[]).includes(value);
 }
 
+async function validateTextChannelAndPermissions(
+  interaction: ChannelCommandInteraction,
+  targetChannel: PermissionCheckChannel | null,
+  commandHint: string
+): Promise<PermissionCheckChannel | null> {
+  if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
+    await interaction.reply({
+      content: 'Please choose a standard server text channel.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return null;
+  }
+
+  const botMember =
+    interaction.guild!.members.me ??
+    (interaction.guild!.members.fetchMe
+      ? await interaction.guild!.members.fetchMe().catch(() => null)
+      : null);
+
+  if (!botMember) {
+    await interaction.reply({
+      content: 'Could not verify my permissions in this server. Please try again in a moment.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return null;
+  }
+
+  const missing = getMissingChannelPermissions(targetChannel, botMember);
+  if (missing.length > 0) {
+    await interaction.reply({
+      content: `Cannot use <#${targetChannel.id}> because I am missing permission(s): **${missing.join(', ')}**. Update that channel's permissions and run \`${commandHint}\` again.`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return null;
+  }
+
+  return targetChannel;
+}
+
 export async function handleChannelCommand(
   interaction: ChannelCommandInteraction,
   repo: SettingsRepository,
@@ -136,15 +187,7 @@ export async function handleChannelCommand(
   const actorName = getActorDisplayName(interaction);
 
   if (subcommand === 'set') {
-    const targetChannel = interaction.options.getChannel('channel', true);
-    if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
-      await interaction.reply({
-        content: 'Please choose a standard server text channel.',
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
+    const rawChannel = interaction.options.getChannel('channel', true);
     const leagueRaw = interaction.options.getString('league', false);
     if (leagueRaw !== null && !isLeagueCode(leagueRaw)) {
       await interaction.reply({
@@ -154,26 +197,12 @@ export async function handleChannelCommand(
       return;
     }
 
-    const botMember =
-      interaction.guild.members.me ??
-      (interaction.guild.members.fetchMe
-        ? await interaction.guild.members.fetchMe().catch(() => null)
-        : null);
-
-    if (!botMember) {
-      await interaction.reply({
-        content: 'Could not verify my permissions in this server. Please try again in a moment.',
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
-    const missing = getMissingChannelPermissions(targetChannel, botMember);
-    if (missing.length > 0) {
-      await interaction.reply({
-        content: `Cannot use <#${targetChannel.id}> because I am missing permission(s): **${missing.join(', ')}**. Update that channel's permissions and run \`/channel set\` again.`,
-        flags: MessageFlags.Ephemeral,
-      });
+    const targetChannel = await validateTextChannelAndPermissions(
+      interaction,
+      rawChannel,
+      '/channel set'
+    );
+    if (!targetChannel) {
       return;
     }
 
@@ -253,6 +282,36 @@ export async function handleChannelCommand(
     return;
   }
 
+  if (subcommand === 'health') {
+    const rawChannel = interaction.options.getChannel('channel', true);
+    const targetChannel = await validateTextChannelAndPermissions(
+      interaction,
+      rawChannel,
+      '/channel health'
+    );
+    if (!targetChannel) {
+      return;
+    }
+
+    repo.setHealthChannel(guildId, targetChannel.id, actorName);
+    repo.recordAudit(
+      guildId,
+      interaction.user.id,
+      actorName,
+      'channel_set_health',
+      `Health -> #${targetChannel.name ?? targetChannel.id} (${targetChannel.id})`
+    );
+    logger.info(
+      { guildId, channelId: targetChannel.id, actor: actorName },
+      'Updated feed health alert channel'
+    );
+
+    await interaction.reply({
+      content: `**${actorName}** set the feed health alert channel to <#${targetChannel.id}>.`,
+    });
+    return;
+  }
+
   if (subcommand === 'show') {
     const settings = repo.getServerSettings(guildId);
     const routes = repo.getLeagueChannelRoutes(guildId);
@@ -261,6 +320,9 @@ export async function handleChannelCommand(
     const defaultText = settings?.defaultChannelId
       ? `<#${settings.defaultChannelId}>`
       : 'Not configured yet — run `/channel set`';
+    const healthText = settings?.healthChannelId
+      ? `<#${settings.healthChannelId}>`
+      : 'Not configured (falls back to owner DM if configured)';
 
     const leagueLines = LEAGUE_CODES.map((code) => {
       const overrideId = routeByLeague.get(code);
@@ -278,6 +340,7 @@ export async function handleChannelCommand(
       .setTitle('Sport Reporter — Channel Routing')
       .addFields(
         { name: 'Default Channel', value: defaultText },
+        { name: 'Health Alert Channel', value: healthText },
         { name: 'League Routes', value: leagueLines.join('\n') }
       );
 
