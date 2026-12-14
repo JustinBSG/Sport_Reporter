@@ -1,6 +1,9 @@
 import path from 'node:path';
 import { z } from 'zod';
 
+export const DEFAULT_LOL_ESPORTS_API_KEY =
+  '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z';
+
 const optionalNonEmpty = z
   .string()
   .optional()
@@ -16,6 +19,7 @@ const envSchema = z.object({
   DISCORD_GUILD_ID: z.string().trim().min(1, 'DISCORD_GUILD_ID is required'),
   OWNER_DISCORD_ID: optionalNonEmpty,
   DATA_DIR: optionalNonEmpty,
+  LOL_ESPORTS_API_KEY: optionalNonEmpty,
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
     .default('info'),
@@ -30,6 +34,7 @@ export interface AppConfig {
   dataDir: string;
   dbPath: string;
   backupsDir: string;
+  lolEsportsApiKey: string;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 }
 
@@ -57,6 +62,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     dataDir,
     dbPath: path.join(dataDir, 'sport_reporter.db'),
     backupsDir: path.join(dataDir, 'backups'),
+    lolEsportsApiKey: parsed.data.LOL_ESPORTS_API_KEY ?? DEFAULT_LOL_ESPORTS_API_KEY,
     logLevel: parsed.data.LOG_LEVEL,
   };
 }

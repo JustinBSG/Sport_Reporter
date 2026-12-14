@@ -1,0 +1,279 @@
+import { DEFAULT_LOL_ESPORTS_API_KEY } from '../../config/env.js';
+import type {
+  CanonicalMatch,
+  CanonicalResult,
+  CanonicalRoster,
+  LeagueProvider,
+  MatchStatus,
+  TeamLineup,
+  TrackedMatchRecord,
+} from '../../domain/types.js';
+import { fetchJson, type JsonFetcher } from '../http.js';
+import {
+  riotLeaguesResponseSchema,
+  riotScheduleResponseSchema,
+  riotTeamsResponseSchema,
+  type RiotLeague,
+  type RiotScheduleEvent,
+} from './riotSchemas.js';
+import { buildLolDedupKey, getRiotTeamSlug, resolveLolTeamId } from './teamMapper.js';
+
+const RIOT_ESPORTS_BASE_URL = 'https://esports-api.lolesports.com/persisted/gw';
+
+export const OFFICIAL_RIOT_LEAGUE_SLUGS = ['lck', 'first_stand', 'msi', 'worlds'] as const;
+
+const ROLE_ORDER = ['top', 'jungle', 'mid', 'bottom', 'support'] as const;
+
+export interface LolRiotProviderOptions {
+  apiKey?: string;
+  fetcher?: JsonFetcher;
+  nowProvider?: () => Date;
+}
+
+function mapRiotState(state: 'unstarted' | 'inProgress' | 'completed'): MatchStatus {
+  if (state === 'inProgress') {
+    return 'IN_PROGRESS';
+  }
+  if (state === 'completed') {
+    return 'FINAL';
+  }
+  return 'SCHEDULED';
+}
+
+function isTbdTeam(code: string, name: string): boolean {
+  return code.trim().toUpperCase() === 'TBD' || name.trim().toUpperCase() === 'TBD';
+}
+
+function formatTournamentLabel(leagueName: string, bestOfCount?: number): string {
+  if (bestOfCount && bestOfCount > 1) {
+    return `${leagueName} (BO${bestOfCount})`;
+  }
+  return leagueName;
+}
+
+function mapRiotResult(
+  homeTeamId: string,
+  awayTeamId: string,
+  homeName: string,
+  awayName: string,
+  homeWins: number,
+  awayWins: number,
+  homeOutcome: string | null | undefined,
+  awayOutcome: string | null | undefined
+): CanonicalResult {
+  const homeWon =
+    homeOutcome === 'win' || (awayOutcome !== 'win' && homeWins > awayWins);
+  const awayWon =
+    awayOutcome === 'win' || (homeOutcome !== 'win' && awayWins > homeWins);
+
+  if (!homeWon && !awayWon) {
+    return {
+      homeScore: homeWins,
+      awayScore: awayWins,
+      winnerTeamId: null,
+      winnerName: null,
+      isDraw: true,
+    };
+  }
+
+  return {
+    homeScore: homeWins,
+    awayScore: awayWins,
+    winnerTeamId: homeWon ? homeTeamId : awayTeamId,
+    winnerName: homeWon ? homeName : awayName,
+    isDraw: false,
+  };
+}
+
+function normalizeRiotEvent(
+  event: RiotScheduleEvent,
+  league: RiotLeague
+): CanonicalMatch | null {
+  if (event.type !== 'match' || !event.match || event.match.teams.length < 2) {
+    return null;
+  }
+
+  const teamA = event.match.teams[0];
+  const teamB = event.match.teams[1];
+  if (!teamA || !teamB) {
+    return null;
+  }
+
+  if (isTbdTeam(teamA.code, teamA.name) || isTbdTeam(teamB.code, teamB.name)) {
+    return null;
+  }
+
+  const homeTeamId = resolveLolTeamId(teamA.code, teamA.name);
+  const awayTeamId = resolveLolTeamId(teamB.code, teamB.name);
+  const startIso = new Date(event.startTime).toISOString();
+  const status = mapRiotState(event.state);
+  const leagueName = event.league?.name ?? league.name;
+
+  const result =
+    status === 'FINAL'
+      ? mapRiotResult(
+          homeTeamId,
+          awayTeamId,
+          teamA.name,
+          teamB.name,
+          teamA.result?.gameWins ?? 0,
+          teamB.result?.gameWins ?? 0,
+          teamA.result?.outcome,
+          teamB.result?.outcome
+        )
+      : undefined;
+
+  return {
+    leagueCode: 'lol',
+    source: 'lol-riot',
+    externalMatchId: event.match.id,
+    dedupKey: buildLolDedupKey(homeTeamId, awayTeamId, startIso),
+    tournamentName: formatTournamentLabel(leagueName, event.match.strategy?.count),
+    homeTeamId,
+    awayTeamId,
+    homeName: teamA.name,
+    awayName: teamB.name,
+    scheduledStartUtc: startIso,
+    status,
+    result,
+  };
+}
+
+function selectPrimaryFivePlayers(
+  rawPlayers: Array<{ summonerName: string; role?: string | null }>
+): Array<{ name: string; position?: string }> {
+  const byRole = new Map<string, { name: string; position?: string }>();
+  for (const player of rawPlayers) {
+    const roleKey = player.role?.trim().toLowerCase();
+    if (roleKey && (ROLE_ORDER as readonly string[]).includes(roleKey) && !byRole.has(roleKey)) {
+      byRole.set(roleKey, {
+        name: player.summonerName,
+        position: roleKey.toUpperCase(),
+      });
+    }
+  }
+
+  const ordered = ROLE_ORDER.map((role) => byRole.get(role)).filter(
+    (item): item is { name: string; position?: string } => item !== undefined
+  );
+
+  if (ordered.length > 0) {
+    return ordered;
+  }
+
+  return rawPlayers.slice(0, 5).map((player) => ({
+    name: player.summonerName,
+    position: player.role ? player.role.toUpperCase() : undefined,
+  }));
+}
+
+export function createLolRiotProvider(options: LolRiotProviderOptions = {}): LeagueProvider {
+  const apiKey = options.apiKey ?? DEFAULT_LOL_ESPORTS_API_KEY;
+  const fetcher = options.fetcher ?? fetchJson;
+  const nowProvider = options.nowProvider ?? (() => new Date());
+  const headers = { 'x-api-key': apiKey };
+
+  let cachedLeagues: RiotLeague[] | null = null;
+
+  async function getTrackedLeagues(): Promise<RiotLeague[]> {
+    if (cachedLeagues) {
+      return cachedLeagues;
+    }
+
+    const url = `${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`;
+    const raw = await fetcher(url, { headers });
+    const parsed = riotLeaguesResponseSchema.parse(raw);
+
+    const slugSet = new Set<string>(OFFICIAL_RIOT_LEAGUE_SLUGS);
+    cachedLeagues = parsed.data.leagues.filter((league) => slugSet.has(league.slug));
+    return cachedLeagues;
+  }
+
+  async function fetchAllOfficialMatches(): Promise<CanonicalMatch[]> {
+    const leagues = await getTrackedLeagues();
+    const deduped = new Map<string, CanonicalMatch>();
+
+    for (const league of leagues) {
+      const url = `${RIOT_ESPORTS_BASE_URL}/getSchedule?hl=en-US&leagueId=${encodeURIComponent(league.id)}`;
+      const raw = await fetcher(url, { headers });
+      const parsed = riotScheduleResponseSchema.parse(raw);
+
+      for (const event of parsed.data.schedule.events) {
+        const normalized = normalizeRiotEvent(event, league);
+        if (normalized) {
+          deduped.set(normalized.dedupKey, normalized);
+        }
+      }
+    }
+
+    return Array.from(deduped.values()).sort((a, b) =>
+      a.scheduledStartUtc.localeCompare(b.scheduledStartUtc)
+    );
+  }
+
+  async function fetchTeamRoster(canonicalTeamId: string, teamName: string): Promise<TeamLineup> {
+    const slug = getRiotTeamSlug(canonicalTeamId);
+    const url = `${RIOT_ESPORTS_BASE_URL}/getTeams?hl=en-US&id=${encodeURIComponent(slug)}`;
+
+    try {
+      const raw = await fetcher(url, { headers });
+      const parsed = riotTeamsResponseSchema.parse(raw);
+      const team = parsed.data.teams[0];
+      if (!team) {
+        return { teamId: canonicalTeamId, teamName, players: [] };
+      }
+
+      return {
+        teamId: canonicalTeamId,
+        teamName,
+        players: selectPrimaryFivePlayers(team.players),
+      };
+    } catch {
+      return { teamId: canonicalTeamId, teamName, players: [] };
+    }
+  }
+
+  return {
+    name: 'lol-riot',
+    leagueCode: 'lol',
+
+    async fetchSchedule(daysAhead: number): Promise<CanonicalMatch[]> {
+      const allMatches = await fetchAllOfficialMatches();
+      const nowMs = nowProvider().getTime();
+      const lookbackMs = 24 * 60 * 60 * 1000;
+      const horizonMs = Math.max(1, daysAhead) * 24 * 60 * 60 * 1000;
+
+      return allMatches.filter((match) => {
+        const startMs = Date.parse(match.scheduledStartUtc);
+        return !Number.isNaN(startMs) && startMs >= nowMs - lookbackMs && startMs <= nowMs + horizonMs;
+      });
+    },
+
+    async fetchActiveMatches(matches: TrackedMatchRecord[]): Promise<CanonicalMatch[]> {
+      if (matches.length === 0) {
+        return [];
+      }
+
+      const wantedKeys = new Set(matches.map((m) => m.dedupKey));
+      const allMatches = await fetchAllOfficialMatches();
+      return allMatches.filter((match) => wantedKeys.has(match.dedupKey));
+    },
+
+    async fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster> {
+      const [home, away] = await Promise.all([
+        fetchTeamRoster(match.homeTeamId, match.homeName),
+        fetchTeamRoster(match.awayTeamId, match.awayName),
+      ]);
+
+      const hasAnyPlayers = home.players.length > 0 || away.players.length > 0;
+      return {
+        quality: hasAnyPlayers ? 'expected' : 'unavailable',
+        home,
+        away,
+        note: hasAnyPlayers
+          ? 'Expected active squad (match-day draft and subs lock at game start).'
+          : 'Registered squad unavailable from Riot API.',
+      };
+    },
+  };
+}

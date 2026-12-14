@@ -1,0 +1,92 @@
+{
+  "data": {
+    "schedule": {
+      "events": [
+        {
+          "startTime": "2026-12-15T08:00:00Z",
+          "state": "unstarted",
+          "type": "match",
+          "blockName": "Week 1",
+          "league": { "name": "LCK", "slug": "lck" },
+          "match": {
+            "id": "115548128962971999",
+            "strategy": { "type": "bestOf", "count": 3 },
+            "teams": [
+              {
+                "name": "T1",
+                "code": "T1",
+                "result": { "outcome": null, "gameWins": 0 }
+              },
+              {
+                "name": "Gen.G Esports",
+                "code": "GEN",
+                "result": { "outcome": null, "gameWins": 0 }
+              }
+            ]
+          }
+        },
+        {
+          "startTime": "2026-12-14T10:00:00Z",
+          "state": "completed",
+          "type": "match",
+          "blockName": "Week 1",
+          "league": { "name": "LCK", "slug": "lck" },
+          "match": {
+            "id": "115548128962971871",
+            "strategy": { "type": "bestOf", "count": 3 },
+            "teams": [
+              {
+                "name": "kt Rolster",
+                "code": "KT",
+                "result": { "outcome": "win", "gameWins": 2 }
+              },
+              {
+                "name": "Hanwha Life Esports",
+                "code": "HLE",
+                "result": { "outcome": "loss", "gameWins": 1 }
+              }
+            ]
+          }
+        },
+        {
+          "startTime": "2026-12-14T08:00:00Z",
+          "state": "completed",
+          "type": "match",
+          "blockName": "Week 1",
+          "league": { "name": "LCK", "slug": "lck" },
+          "match": {
+            "id": "115548128963037519",
+            "strategy": { "type": "bestOf", "count": 3 },
+            "teams": [
+              {
+                "name": "HANJIN BRION",
+                "code": "BRO",
+                "result": { "outcome": "loss", "gameWins": 1 }
+              },
+              {
+                "name": "KIWOOM DRX",
+                "code": "KRX",
+                "result": { "outcome": "win", "gameWins": 2 }
+              }
+            ]
+          }
+        },
+        {
+          "startTime": "2026-12-16T08:00:00Z",
+          "state": "unstarted",
+          "type": "match",
+          "blockName": "Semifinals",
+          "league": { "name": "LCK", "slug": "lck" },
+          "match": {
+            "id": "115548128963037999",
+            "strategy": { "type": "bestOf", "count": 5 },
+            "teams": [
+              { "name": "TBD", "code": "TBD", "result": null },
+              { "name": "TBD", "code": "TBD", "result": null }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

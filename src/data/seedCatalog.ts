@@ -55,15 +55,15 @@ export const DEFAULT_TEAM_CATALOG: TeamCatalogEntry[] = [
   { leagueCode: 'epl', externalTeamId: '366', displayName: 'Sunderland', aliases: ['SUN'] },
   { leagueCode: 'epl', externalTeamId: '367', displayName: 'Tottenham Hotspur', aliases: ['TOT', 'Spurs', 'Tottenham'] },
 
-  // LCK / LoL Esports (10 active LCK teams — canonical slugs + Riot & Leaguepedia aliases)
+  // LCK / LoL Esports (10 active LCK teams — canonical slugs + 2026 Riot & Leaguepedia aliases)
   { leagueCode: 'lol', externalTeamId: 't1', displayName: 'T1', aliases: ['T1', 'SKT', 'SK Telecom T1'] },
   { leagueCode: 'lol', externalTeamId: 'geng', displayName: 'Gen.G', aliases: ['GEN', 'Gen.G Esports', 'GenG'] },
   { leagueCode: 'lol', externalTeamId: 'hle', displayName: 'Hanwha Life Esports', aliases: ['HLE', 'Hanwha Life'] },
   { leagueCode: 'lol', externalTeamId: 'dk', displayName: 'Dplus KIA', aliases: ['DK', 'DWG KIA', 'DAMWON'] },
-  { leagueCode: 'lol', externalTeamId: 'kt', displayName: 'KT Rolster', aliases: ['KT'] },
+  { leagueCode: 'lol', externalTeamId: 'kt', displayName: 'KT Rolster', aliases: ['KT', 'kt Rolster'] },
   { leagueCode: 'lol', externalTeamId: 'bfx', displayName: 'BNK FEARX', aliases: ['BFX', 'FOX', 'FEARX', 'Liiv SANDBOX'] },
-  { leagueCode: 'lol', externalTeamId: 'ns', displayName: 'Nongshim RedForce', aliases: ['NS', 'Nongshim'] },
-  { leagueCode: 'lol', externalTeamId: 'drx', displayName: 'DRX', aliases: ['DRX'] },
-  { leagueCode: 'lol', externalTeamId: 'dnf', displayName: 'DN Freecs', aliases: ['DNF', 'KDF', 'Kwangdong Freecs'] },
-  { leagueCode: 'lol', externalTeamId: 'bro', displayName: 'OKSavingsBank BRION', aliases: ['BRO', 'BRION', 'Fredit BRION'] },
+  { leagueCode: 'lol', externalTeamId: 'ns', displayName: 'Nongshim RedForce', aliases: ['NS', 'NONGSHIM RED FORCE', 'Nongshim'] },
+  { leagueCode: 'lol', externalTeamId: 'drx', displayName: 'KIWOOM DRX', aliases: ['KRX', 'KIWOOM DRX', 'DRX'] },
+  { leagueCode: 'lol', externalTeamId: 'dnf', displayName: 'DN SOOPers', aliases: ['DNS', 'DN SOOPers', 'DNF', 'DN Freecs', 'KDF', 'Kwangdong Freecs'] },
+  { leagueCode: 'lol', externalTeamId: 'bro', displayName: 'HANJIN BRION', aliases: ['BRO', 'HANJIN BRION', 'BRION', 'OKSavingsBank BRION'] },
 ];
