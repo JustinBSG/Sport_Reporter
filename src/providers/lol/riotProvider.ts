@@ -44,11 +44,21 @@ function isTbdTeam(code: string, name: string): boolean {
   return code.trim().toUpperCase() === 'TBD' || name.trim().toUpperCase() === 'TBD';
 }
 
-function formatTournamentLabel(leagueName: string, bestOfCount?: number): string {
+function formatTournamentLabel(
+  leagueName: string,
+  blockName?: string | null,
+  bestOfCount?: number
+): string {
+  const stage = blockName?.trim();
+  const base =
+    stage && stage.length > 0 && stage.toLowerCase() !== leagueName.trim().toLowerCase()
+      ? `${leagueName} — ${stage}`
+      : leagueName;
+
   if (bestOfCount && bestOfCount > 1) {
-    return `${leagueName} (BO${bestOfCount})`;
+    return `${base} (BO${bestOfCount})`;
   }
-  return leagueName;
+  return base;
 }
 
 function mapRiotResult(
@@ -128,7 +138,11 @@ function normalizeRiotEvent(
     source: 'lol-riot',
     externalMatchId: event.match.id,
     dedupKey: buildLolDedupKey(homeTeamId, awayTeamId, startIso),
-    tournamentName: formatTournamentLabel(leagueName, event.match.strategy?.count),
+    tournamentName: formatTournamentLabel(
+      leagueName,
+      event.blockName,
+      event.match.strategy?.count
+    ),
     homeTeamId,
     awayTeamId,
     homeName: teamA.name,

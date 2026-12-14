@@ -49,6 +49,7 @@ const CANONICAL_TO_RIOT_SLUG: Record<string, string> = {
   drx: 'drx',
   dnf: 'dn-soopers',
   bro: 'brion',
+  blg: 'bilibili-gaming',
 };
 
 export function resolveLolTeamId(code: string, name: string): string {

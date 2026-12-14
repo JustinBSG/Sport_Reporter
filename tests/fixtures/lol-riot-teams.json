@@ -38,5 +38,24 @@
         }
       ]
     }
+  },
+  "bilibili-gaming": {
+    "data": {
+      "teams": [
+        {
+          "id": "107561144123456789",
+          "slug": "bilibili-gaming",
+          "code": "BLG",
+          "name": "Bilibili Gaming",
+          "players": [
+            { "summonerName": "Bin", "role": "top" },
+            { "summonerName": "Wei", "role": "jungle" },
+            { "summonerName": "knight", "role": "mid" },
+            { "summonerName": "Elk", "role": "bottom" },
+            { "summonerName": "ON", "role": "support" }
+          ]
+        }
+      ]
+    }
   }
 }

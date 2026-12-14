@@ -146,7 +146,7 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    ```powershell
    npm run preview:lol
    ```
-   Posts sample Expected Active Squad (5-role LCK lineup) and BO3 spoiler-safe final result (`||Winner: ...||`) cards directly to your configured LoL/default channel (even while `npm start` runs). Use `npm run preview:lol dry-run` for offline JSON output only.
+   Posts sample Expected Active Squad (5-role LCK lineup) and BO3 spoiler-safe final result (`||Winner: ...||`) cards directly to your configured LoL/default channel (even while `npm start` runs). Use `npm run preview:lol dry-run` for offline JSON output only, or `npm run preview:worlds` (`npm run preview:worlds dry-run`) to preview the 2026 Worlds Semifinals (BO5) BLG vs T1 cards.
 3. **Live LoL Match Tracking:**
    * Follow LCK teams (`/team add league:LoL Esports team:T1`, `GEN`, `HLE`, `KRX`, `DNS`, `BRO`, etc.).
    * Start the bot (`npm run build` then `npm start`). The bot automatically discovers **LCK**, **First Stand**, **MSI**, and **Worlds**, posts the Expected Active Squad at `T-30m`, and posts the spoiler-hidden series score after 2 consecutive `completed` polls.

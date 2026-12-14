@@ -86,7 +86,7 @@ describe('Riot LoL Esports provider', () => {
     expect(matches).toHaveLength(3);
 
     const upcoming = matches.find((m) => m.externalMatchId === '115548128962971999');
-    expect(upcoming?.tournamentName).toBe('LCK (BO3)');
+    expect(upcoming?.tournamentName).toBe('LCK — Week 1 (BO3)');
     expect(upcoming?.homeTeamId).toBe('t1');
     expect(upcoming?.awayTeamId).toBe('geng');
     expect(upcoming?.status).toBe('SCHEDULED');

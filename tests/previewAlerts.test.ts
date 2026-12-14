@@ -9,11 +9,17 @@ import {
 
 describe('previewAlerts CLI helpers', () => {
   it('parses league and dry-run flags while preserving send-by-default behavior', () => {
-    expect(parsePreviewArgs(['nba'])).toEqual({ league: 'nba', dryRun: false });
-    expect(parsePreviewArgs(['epl', 'send'])).toEqual({ league: 'epl', dryRun: false });
-    expect(parsePreviewArgs(['lol'])).toEqual({ league: 'lol', dryRun: false });
-    expect(parsePreviewArgs(['nba', 'dry-run'])).toEqual({ league: 'nba', dryRun: true });
+    expect(parsePreviewArgs(['nba'])).toEqual({ target: 'nba', league: 'nba', dryRun: false });
+    expect(parsePreviewArgs(['epl', 'send'])).toEqual({ target: 'epl', league: 'epl', dryRun: false });
+    expect(parsePreviewArgs(['lol'])).toEqual({ target: 'lol', league: 'lol', dryRun: false });
+    expect(parsePreviewArgs(['worlds'])).toEqual({ target: 'worlds', league: 'lol', dryRun: false });
+    expect(parsePreviewArgs(['nba', 'dry-run'])).toEqual({
+      target: 'nba',
+      league: 'nba',
+      dryRun: true,
+    });
     expect(parsePreviewArgs(['--league', 'epl', '--dry-run'])).toEqual({
+      target: 'epl',
       league: 'epl',
       dryRun: true,
     });
@@ -24,6 +30,17 @@ describe('previewAlerts CLI helpers', () => {
     expect(preGameEmbed.toJSON().title).toContain('T1 vs Gen.G Esports');
     expect(finalEmbed.toJSON().description).toContain(
       '||Winner: KIWOOM DRX — HANJIN BRION 1 - 2 KIWOOM DRX||'
+    );
+
+    const worlds = await buildSampleEmbeds('worlds');
+    expect(worlds.preGameEmbed.toJSON().title).toBe(
+      '[Worlds — Semifinals (BO5)] Bilibili Gaming vs T1 — Pre-Game'
+    );
+    expect(worlds.finalEmbed.toJSON().title).toBe(
+      '[Worlds — Semifinals (BO5)] Bilibili Gaming vs T1 — Final Result'
+    );
+    expect(worlds.finalEmbed.toJSON().description).toContain(
+      '||Winner: T1 — Bilibili Gaming 2 - 3 T1||'
     );
   });
 
