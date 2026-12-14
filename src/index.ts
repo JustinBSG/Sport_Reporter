@@ -7,6 +7,7 @@ import { createLogger } from './core/logger.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
 import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
+import { runDailyBackup } from './db/backup.js';
 import { initDatabase } from './db/database.js';
 import { HealthRepository } from './db/health.js';
 import { MatchRepository } from './db/matches.js';
@@ -44,6 +45,7 @@ export async function main(): Promise<void> {
 
   const bot = createDiscordBot({
     config,
+    db,
     repo,
     subRepo,
     healthRepo,
@@ -80,6 +82,9 @@ export async function main(): Promise<void> {
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
     evaluator,
     watchdog,
+    onDailyBackup: async () => {
+      await runDailyBackup(db, config.backupsDir, { logger });
+    },
     logger,
   });
   schedulerRef.current = scheduler;

@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import {
   Client,
   EmbedBuilder,
@@ -20,6 +21,11 @@ import {
   type ChannelCommandInteraction,
 } from './commands/channel.js';
 import {
+  configCommandData,
+  handleConfigCommand,
+  type ConfigCommandInteraction,
+} from './commands/config.js';
+import {
   handleStatusCommand,
   statusCommandData,
   type StatusCommandInteraction,
@@ -39,6 +45,7 @@ import { ensureOnboardingChannel, type OnboardingGuild } from './onboarding.js';
 
 export interface DiscordBotOptions {
   config: AppConfig;
+  db: Database.Database;
   repo: SettingsRepository;
   subRepo: SubscriptionRepository;
   healthRepo: HealthRepository;
@@ -56,7 +63,7 @@ export interface DiscordBotHandle extends AlertDispatcher {
 }
 
 export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
-  const { config, repo, subRepo, healthRepo, matchRepo, logger, onReady } = options;
+  const { config, db, repo, subRepo, healthRepo, matchRepo, logger, onReady } = options;
   const startedAtMs = options.startedAtMs ?? Date.now();
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
@@ -66,6 +73,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     channelCommandData.toJSON(),
     teamCommandData.toJSON(),
     statusCommandData.toJSON(),
+    configCommandData.toJSON(),
   ];
 
   async function registerGuildCommands(): Promise<void> {
@@ -191,6 +199,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           matchRepo,
           startedAtMs,
           providerNames: options.providerNames,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'config') {
+        await handleConfigCommand(interaction as unknown as ConfigCommandInteraction, {
+          db,
+          settingsRepo: repo,
+          subRepo,
+          logger,
         });
         return;
       }
