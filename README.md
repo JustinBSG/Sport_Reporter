@@ -185,6 +185,14 @@ You can test the exact Discord alert formatting **immediately** against live ESP
 3. **Failure escalation rules:**
    * Generic upstream errors trigger a diagnostic alert after `3` consecutive failures; `HTTP 401`, `403`, or `429` bursts trigger after `2` consecutive failures, with a 12-hour per-provider cooldown to prevent spam.
 
+### 12. Verify Feature 8: Rolling Backups & `/config export` / `/config import`
+
+1. **Daily SQLite Backups:**
+   * On startup and every 24 hours, the scheduler writes an online snapshot via SQLite `.backup()` to `<DATA_DIR>/backups/sport_reporter_YYYY-MM-DD.db` (`./data/backups/` locally, `/data/backups/` on Railway) and prunes daily snapshots older than `7` days.
+2. **Export & Restore Settings in Discord:**
+   * Run `/config export` → the bot replies privately (*ephemeral*) with a `sport_reporter_config_YYYY-MM-DD.json` file containing your server's default channel, health channel, league overrides, and followed teams.
+   * Run `/config import file:<your-json-file>` → the bot validates the JSON schema strictly and restores settings/routes/teams atomically, posting an in-channel audit notice. Invalid/malformed files are rejected without altering existing data.
+
 ---
 
 ## Development & Verification Commands
@@ -198,10 +206,63 @@ npm test            # Run automated Vitest tests
 
 ---
 
-## Preview: 24/7 Hosting on Railway Hobby (Finalized in Feature 8)
+## 24/7 Hosting on Railway Hobby (\$5/month)
 
-When all Release 1 features are ready for 24/7 cloud hosting on **Railway Hobby (\$5/month)**:
-* Connect your GitHub repository in Railway (`railway.json` + `Dockerfile` are already included).
-* Attach a **1 GB Persistent Volume** mounted at `/data` and set `DATA_DIR=/data` (or `NODE_ENV=production`) so `sport_reporter.db` survives redeploys.
-* Keep **Sleep on Idle** disabled and set a hard monthly spending cap in Railway's billing settings.
-* Paste `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, and `OWNER_DISCORD_ID` into Railway's **Variables** tab (never commit `.env`).
+Sport Reporter is configured for 24/7 outbound-only hosting via [Dockerfile](Dockerfile) and [railway.json](railway.json). No public domain, inbound port, or separate database service is needed.
+
+### Step 1: Prepare Railway Account & Monthly Spending Cap
+1. Sign in to [Railway](https://railway.com) with GitHub and subscribe to the **Hobby Plan (\$5/month**, which includes \$5/month usage credit).
+2. Open **Account Settings → Billing / Usage Limits** and set a **Hard Usage Limit** (e.g., **\$5–\$10/month**) so you never get surprised by unexpected charges. *(The bot typically uses ~100 MB RAM and ~\$1.50–\$3/month of your included \$5 credit.)*
+
+### Step 2: Deploy the Bot Service from GitHub
+1. Click **New Project → Deploy from GitHub Repo** and select `JustinBSG/Sport_Reporter`.
+2. Make sure Railway deploys your target branch (`main` after merging `uat` for Release 1, or `uat` if testing pre-release): **Service → Settings → Source → Branch**.
+3. Railway automatically detects `railway.json` (`builder: DOCKERFILE`) and builds `Dockerfile` (`NODE_ENV=production`). Keep **No Public Domain** (do not generate a public HTTP domain).
+
+### Step 3: Attach the Persistent Volume (Critical)
+1. Inside your service dashboard, click **+ New / Add Volume** (or `Ctrl/Cmd + K` → **Create Volume**).
+2. Set the **Mount Path** strictly to:
+   ```text
+   /data
+   ```
+3. A **1 GB Volume** (\$0.15/month) stores SQLite (`sport_reporter.db`), pre-migration snapshots, and 7 days of rolling backups (`/data/backups/`) for years across redeploys.
+
+### Step 4: Configure Required Environment Variables
+Open your service's **Variables** tab and add:
+
+| Variable | Required? | Value / Notes |
+| :--- | :--- | :--- |
+| `DISCORD_BOT_TOKEN` | **Yes** | Your Discord Bot Token from Discord Developer Portal *(never commit to Git)* |
+| `DISCORD_CLIENT_ID` | **Yes** | Your Discord Application ID |
+| `DISCORD_GUILD_ID` | **Yes** | Your private Discord Server ID |
+| `OWNER_DISCORD_ID` | Recommended | Your Discord User ID for DM health alert fallback |
+| `DATA_DIR` | Recommended | Set explicitly to `/data` *(also automatic when `NODE_ENV=production`)* |
+| `LOG_LEVEL` | Optional | `info` |
+| `LOL_ESPORTS_API_KEY` | Leave blank | Built-in Riot web key works automatically; only set if Riot rotates it |
+| `LEAGUEPEDIA_BOT_USER` | Leave blank | Only needed if you ever hit Leaguepedia `HTTP 429` rate limits |
+| `LEAGUEPEDIA_BOT_PASS` | Leave blank | Only needed alongside `LEAGUEPEDIA_BOT_USER` |
+
+### Step 5: Disable Sleep on Idle (Keep Bot Online 24/7)
+1. Go to **Service → Settings → Deploy**.
+2. Confirm **Serverless / App Sleeping** is **OFF** (disabled). A Discord Gateway bot must remain connected 24/7 and does not serve HTTP traffic that would wake it up.
+3. Confirm **Restart Policy** matches `railway.json` (`On Failure`, max retries `10`).
+
+### Step 6: Verify Live Deployment & Persistence
+1. Stop any local `npm start` running on your PC first so two instances don't run at once!
+2. Check **Deployments → View Logs** in Railway for:
+   * `Connected to Discord`
+   * `Synced guild slash commands`
+   * `Synced upcoming league schedule`
+   * `Completed daily SQLite online backup`
+3. In Discord:
+   * Run `/bot-status` → confirm uptime and green/waiting status for `espn-nba`, `espn-epl`, and `lol-hybrid`.
+   * Run `/channel health channel:#bot-health` (if desired) and add teams via `/team add`.
+   * Run `/config export` and save the `.json` backup locally as an extra off-Railway copy.
+4. Click **Redeploy** once in Railway, then run `/team list` in Discord—all followed teams must remain intact on `/data/sport_reporter.db`.
+
+---
+
+## Safe Rollback Runbook
+1. Run `/config export` before major upgrades so you always have a fresh JSON snapshot.
+2. If a deploy misbehaves, go to **Railway → Deployments**, open the previous working deployment's `...` menu, and click **Rollback** (or revert the commit on GitHub).
+3. If a schema migration changed `/data/sport_reporter.db`, restore the auto-created `/data/backups/pre_migration_<version>_*.db` snapshot or import your saved JSON snapshot via `/config import`.
