@@ -1,5 +1,6 @@
 import {
   Client,
+  EmbedBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
@@ -8,6 +9,7 @@ import {
 } from 'discord.js';
 import type { AppConfig } from '../config/env.js';
 import type { AppLogger } from '../core/logger.js';
+import type { EmbedSender } from '../core/matchEvaluator.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
@@ -33,16 +35,17 @@ export interface DiscordBotOptions {
   repo: SettingsRepository;
   subRepo: SubscriptionRepository;
   logger: AppLogger;
+  onReady?: () => void;
 }
 
-export interface DiscordBotHandle {
+export interface DiscordBotHandle extends EmbedSender {
   client: Client;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
 export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
-  const { config, repo, subRepo, logger } = options;
+  const { config, repo, subRepo, logger, onReady } = options;
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
   });
@@ -76,6 +79,8 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         'Failed to inspect or onboard target guild on startup'
       );
     }
+
+    onReady?.();
   });
 
   client.on(Events.GuildCreate, async (guild) => {
@@ -183,6 +188,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
   return {
     client,
+    async sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null> {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel || !channel.isSendable()) {
+        throw new Error(`Discord channel ${channelId} is missing or not sendable`);
+      }
+      const message = await channel.send({ embeds: [embed] });
+      return message.id;
+    },
     async start(): Promise<void> {
       await client.login(config.discordBotToken);
     },

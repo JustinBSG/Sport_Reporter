@@ -3,11 +3,15 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
 import { createLogger } from './core/logger.js';
+import { MatchEvaluator } from './core/matchEvaluator.js';
+import { AdaptiveScheduler } from './core/scheduler.js';
 import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
 import { initDatabase } from './db/database.js';
+import { MatchRepository } from './db/matches.js';
 import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
+import { createEspnNbaProvider } from './providers/espn/espnProvider.js';
 
 export async function main(): Promise<void> {
   const config = loadEnv();
@@ -25,10 +29,30 @@ export async function main(): Promise<void> {
 
   const repo = new SettingsRepository(db);
   const subRepo = new SubscriptionRepository(db);
+  const matchRepo = new MatchRepository(db);
   const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
   logger.info({ seededCount }, 'Synced default team catalog');
 
-  const bot = createDiscordBot({ config, repo, subRepo, logger });
+  const schedulerRef: { current?: AdaptiveScheduler } = {};
+
+  const bot = createDiscordBot({
+    config,
+    repo,
+    subRepo,
+    logger,
+    onReady: () => {
+      schedulerRef.current?.start();
+    },
+  });
+
+  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
+  const scheduler = new AdaptiveScheduler({
+    guildId: config.discordGuildId,
+    providers: [createEspnNbaProvider()],
+    evaluator,
+    logger,
+  });
+  schedulerRef.current = scheduler;
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
@@ -37,6 +61,7 @@ export async function main(): Promise<void> {
     }
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down Sport Reporter');
+    scheduler.stop();
     await bot.stop();
     db.close();
     process.exit(0);

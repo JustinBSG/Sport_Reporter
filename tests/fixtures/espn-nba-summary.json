@@ -1,0 +1,41 @@
+{
+  "boxscore": {
+    "players": [
+      {
+        "team": {
+          "id": "13",
+          "displayName": "Los Angeles Lakers"
+        },
+        "statistics": [
+          {
+            "athletes": [
+              { "starter": true, "athlete": { "displayName": "D'Angelo Russell", "position": { "abbreviation": "G" } } },
+              { "starter": true, "athlete": { "displayName": "Austin Reaves", "position": { "abbreviation": "G" } } },
+              { "starter": true, "athlete": { "displayName": "Rui Hachimura", "position": { "abbreviation": "F" } } },
+              { "starter": true, "athlete": { "displayName": "LeBron James", "position": { "abbreviation": "F" } } },
+              { "starter": true, "athlete": { "displayName": "Anthony Davis", "position": { "abbreviation": "C" } } },
+              { "starter": false, "athlete": { "displayName": "Gabe Vincent", "position": { "abbreviation": "G" } } }
+            ]
+          }
+        ]
+      },
+      {
+        "team": {
+          "id": "2",
+          "displayName": "Boston Celtics"
+        },
+        "statistics": [
+          {
+            "athletes": [
+              { "starter": true, "athlete": { "displayName": "Jrue Holiday", "position": { "abbreviation": "G" } } },
+              { "starter": true, "athlete": { "displayName": "Derrick White", "position": { "abbreviation": "G" } } },
+              { "starter": true, "athlete": { "displayName": "Jaylen Brown", "position": { "abbreviation": "F" } } },
+              { "starter": true, "athlete": { "displayName": "Jayson Tatum", "position": { "abbreviation": "F" } } },
+              { "starter": true, "athlete": { "displayName": "Kristaps Porzingis", "position": { "abbreviation": "C" } } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
