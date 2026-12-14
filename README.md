@@ -133,6 +133,24 @@ You can test the exact Discord alert formatting **immediately** (even when no NB
    * Follow one or more Premier League clubs (`/team add league:English Premier League team:Arsenal`).
    * Start the bot (`npm run build` then `npm start`). The bot polls inside active match windows (`T-75m` to full time), posts the Confirmed Starting XI ~60–75 minutes before kickoff (or a `T-15m` fallback reminder if unavailable), ignores halftime/stoppage time, and sends the spoiler-hidden final score within 5–10 minutes after `STATUS_FULL_TIME` settles across 2 polls.
 
+### 9. Verify Feature 5: Official LoL Esports Reporting (LCK, First Stand, MSI, Worlds)
+
+1. **API Key Setup (`LOL_ESPORTS_API_KEY` — Nothing Required to Start):**
+   * **No Riot Developer signup or paid API key is needed.** Riot's public `lolesports.com` client web key is already built in as a default fallback, so Feature 5 works immediately out of the box.
+   * Leave `LOL_ESPORTS_API_KEY=` blank in `.env` (and Railway Variables) unless Riot rotates the web key later.
+   * **If Riot ever rotates the key** (errors like `HTTP 401`/`403` from `lol-riot`):
+     1. Open `https://lolesports.com/schedule` in Chrome/Edge → press `F12` → **Network** tab → filter by `getLeagues`.
+     2. Click the request → **Headers** → copy the `x-api-key` value.
+     3. Paste it into `LOL_ESPORTS_API_KEY=...` in `.env` (local) or Railway's **Variables** tab and restart—no code edit required.
+2. **Visual Discord Check (Desktop & Mobile):**
+   ```powershell
+   npm run preview:lol
+   ```
+   Posts sample Expected Active Squad (5-role LCK lineup) and BO3 spoiler-safe final result (`||Winner: ...||`) cards directly to your configured LoL/default channel (even while `npm start` runs). Use `npm run preview:lol dry-run` for offline JSON output only.
+3. **Live LoL Match Tracking:**
+   * Follow LCK teams (`/team add league:LoL Esports team:T1`, `GEN`, `HLE`, `KRX`, `DNS`, `BRO`, etc.).
+   * Start the bot (`npm run build` then `npm start`). The bot automatically discovers **LCK**, **First Stand**, **MSI**, and **Worlds**, posts the Expected Active Squad at `T-30m`, and posts the spoiler-hidden series score after 2 consecutive `completed` polls.
+
 ---
 
 ## Development & Verification Commands
