@@ -8,6 +8,7 @@ import {
   DEFAULT_CATEGORY_NAME,
   DEFAULT_CHANNEL_NAME,
   DEFAULT_HEALTH_CHANNEL_NAME,
+  DEFAULT_LEAGUE_CHANNEL_NAMES,
   DEFAULT_NEWS_CHANNEL_NAME,
   ensureAllOnboardingChannels,
   ensureHealthChannel,
@@ -125,12 +126,12 @@ describe('ensureOnboardingChannel', () => {
 });
 
 describe('ensureNewsChannel', () => {
-  it('links existing #sport-reporter-news without overwriting default channel and creates #sport-reporter-news when missing', async () => {
+  it('links existing #nba-news without overwriting default channel and creates #nba-news when missing', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SettingsRepository(db);
     repo.setDefaultChannel('guild-1', 'chan-default', 'Justin');
 
-    expect(DEFAULT_NEWS_CHANNEL_NAME).toBe('sport-reporter-news');
+    expect(DEFAULT_NEWS_CHANNEL_NAME).toBe('nba-news');
     const existingNews: OnboardingTextChannel = {
       id: 'chan-news-1',
       name: DEFAULT_NEWS_CHANNEL_NAME,
@@ -143,7 +144,7 @@ describe('ensureNewsChannel', () => {
     expect(repo.getServerSettings('guild-1')?.defaultChannelId).toBe('chan-default');
     expect(repo.getServerSettings('guild-1')?.newsChannelId).toBe('chan-news-1');
 
-    // Separate guild without #sport-reporter-news creates it automatically when Manage Channels is granted
+    // Separate guild without #nba-news creates it automatically when Manage Channels is granted
     const { guild: freshGuild, sentMessages } = makeGuildMock({ hasManageChannels: true });
     freshGuild.id = 'guild-2';
     const createdResult = await ensureNewsChannel(freshGuild, repo, createLogger('silent'));
@@ -159,12 +160,12 @@ describe('ensureNewsChannel', () => {
 });
 
 describe('ensureHealthChannel', () => {
-  it('links existing #sport-reporter-health and creates #sport-reporter-health with silent welcome flags', async () => {
+  it('links existing #health and creates #health with silent welcome flags', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SettingsRepository(db);
     repo.setDefaultChannel('guild-1', 'chan-default', 'Justin');
 
-    expect(DEFAULT_HEALTH_CHANNEL_NAME).toBe('sport-reporter-health');
+    expect(DEFAULT_HEALTH_CHANNEL_NAME).toBe('health');
     const existingHealth: OnboardingTextChannel = {
       id: 'chan-health-1',
       name: DEFAULT_HEALTH_CHANNEL_NAME,
@@ -196,33 +197,55 @@ describe('ensureHealthChannel', () => {
   });
 });
 
-describe('ensureAllOnboardingChannels (category organization)', () => {
-  it('creates Sport Reporter category and places all 3 bot channels inside it', async () => {
+describe('ensureAllOnboardingChannels (category + per-league layout)', () => {
+  it('creates Sport Reporter category and places #nba-general, #epl-general, #lol-general, #nba-news, and #health inside it', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SettingsRepository(db);
     const { guild, channels } = makeGuildMock({ hasManageChannels: true });
 
+    expect(DEFAULT_LEAGUE_CHANNEL_NAMES).toEqual({
+      nba: 'nba-general',
+      epl: 'epl-general',
+      lol: 'lol-general',
+    });
+
     const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
     expect(res.categoryId).toBe('chan-created-1');
-    expect(res.updates).toEqual({ status: 'created', channelId: 'chan-created-2' });
-    expect(res.news).toEqual({ status: 'created', channelId: 'chan-created-3' });
-    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-4' });
+    expect(res.leagues.nba).toEqual({ status: 'created', channelId: 'chan-created-2' });
+    expect(res.leagues.epl).toEqual({ status: 'created', channelId: 'chan-created-3' });
+    expect(res.leagues.lol).toEqual({ status: 'created', channelId: 'chan-created-4' });
+    expect(res.news).toEqual({ status: 'created', channelId: 'chan-created-5' });
+    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-6' });
 
     const cat = channels.find((c) => c.id === res.categoryId);
     expect(cat?.name).toBe(DEFAULT_CATEGORY_NAME);
     expect(cat?.type).toBe(ChannelType.GuildCategory);
-    expect(channels.find((c) => c.id === 'chan-created-2')?.parentId).toBe(res.categoryId);
-    expect(channels.find((c) => c.id === 'chan-created-3')?.parentId).toBe(res.categoryId);
-    expect(channels.find((c) => c.id === 'chan-created-4')?.parentId).toBe(res.categoryId);
+    for (const id of [
+      'chan-created-2',
+      'chan-created-3',
+      'chan-created-4',
+      'chan-created-5',
+      'chan-created-6',
+    ]) {
+      expect(channels.find((c) => c.id === id)?.parentId).toBe(res.categoryId);
+    }
+
+    expect(repo.resolveChannelForLeague('guild-1', 'nba')).toBe('chan-created-2');
+    expect(repo.resolveChannelForLeague('guild-1', 'epl')).toBe('chan-created-3');
+    expect(repo.resolveChannelForLeague('guild-1', 'lol')).toBe('chan-created-4');
+    expect(repo.getServerSettings('guild-1')?.defaultChannelId).toBe('chan-created-2');
+    expect(repo.resolveNewsChannel('guild-1')).toBe('chan-created-5');
+    expect(repo.getServerSettings('guild-1')?.healthChannelId).toBe('chan-created-6');
     db.close();
   });
 
-  it('reuses existing Sport Report category and moves existing top-level #sport-reporter channels into it', async () => {
+  it('reuses existing Sport Report category, moves existing top-level channels into it, and creates only missing channels', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SettingsRepository(db);
-    repo.setDefaultChannel('guild-1', 'chan-main-old', 'Justin');
+    repo.setDefaultChannel('guild-1', 'chan-nba-old', 'Justin');
+    repo.setLeagueChannelRoute('guild-1', 'nba', 'chan-nba-old', 'Justin');
 
-    const setParentMain = vi.fn(async () => undefined);
+    const setParentNba = vi.fn(async () => undefined);
     const setParentNews = vi.fn(async () => undefined);
     const existingCat: OnboardingTextChannel = {
       id: 'cat-existing',
@@ -230,12 +253,12 @@ describe('ensureAllOnboardingChannels (category organization)', () => {
       type: ChannelType.GuildCategory,
       send: vi.fn(async () => undefined),
     };
-    const existingMain: OnboardingTextChannel = {
-      id: 'chan-main-old',
+    const existingNba: OnboardingTextChannel = {
+      id: 'chan-nba-old',
       name: DEFAULT_CHANNEL_NAME,
       type: ChannelType.GuildText,
       parentId: null,
-      setParent: setParentMain,
+      setParent: setParentNba,
       send: vi.fn(async () => undefined),
     };
     const existingNews: OnboardingTextChannel = {
@@ -248,16 +271,18 @@ describe('ensureAllOnboardingChannels (category organization)', () => {
     };
 
     const { guild } = makeGuildMock({
-      channels: [existingCat, existingMain, existingNews],
+      channels: [existingCat, existingNba, existingNews],
       hasManageChannels: true,
     });
 
     const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
     expect(res.categoryId).toBe('cat-existing');
-    expect(res.updates).toEqual({ status: 'already_configured', channelId: 'chan-main-old' });
+    expect(res.leagues.nba).toEqual({ status: 'already_configured', channelId: 'chan-nba-old' });
+    expect(res.leagues.epl).toEqual({ status: 'created', channelId: 'chan-created-1' });
+    expect(res.leagues.lol).toEqual({ status: 'created', channelId: 'chan-created-2' });
     expect(res.news).toEqual({ status: 'linked_existing', channelId: 'chan-news-old' });
-    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-1' });
-    expect(setParentMain).toHaveBeenCalledWith('cat-existing', {
+    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-3' });
+    expect(setParentNba).toHaveBeenCalledWith('cat-existing', {
       lockPermissions: false,
       reason: 'Organize Sport Reporter channels under category',
     });
@@ -265,7 +290,7 @@ describe('ensureAllOnboardingChannels (category organization)', () => {
       lockPermissions: false,
       reason: 'Organize Sport Reporter channels under category',
     });
-    expect(guild.channels.create).toHaveBeenCalledTimes(1);
+    expect(guild.channels.create).toHaveBeenCalledTimes(3);
     db.close();
   });
 });
