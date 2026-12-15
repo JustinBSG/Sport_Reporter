@@ -75,11 +75,11 @@ export const channelCommandData = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('news')
-      .setDescription('Set the dedicated channel for NBA scheduled news digests')
+      .setDescription('Set the dedicated channel for scheduled sports news digests')
       .addChannelOption((opt) =>
         opt
           .setName('channel')
-          .setDescription('Target text channel for NBA news, trades, and L2M digests')
+          .setDescription('Target text channel for scheduled news digests across all sports')
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )
@@ -345,11 +345,11 @@ export async function handleChannelCommand(
     );
     logger.info(
       { guildId, channelId: targetChannel.id, actor: actorName },
-      'Updated NBA news digest channel'
+      'Updated sports news digest channel'
     );
 
     await interaction.reply({
-      content: `**${actorName}** set the NBA news digest channel to <#${targetChannel.id}>.`,
+      content: `**${actorName}** set the sports news digest channel to <#${targetChannel.id}>.`,
     });
     return;
   }
@@ -358,7 +358,6 @@ export async function handleChannelCommand(
     const settings = repo.getServerSettings(guildId);
     const routes = repo.getLeagueChannelRoutes(guildId);
     const routeByLeague = new Map(routes.map((r) => [r.leagueCode, r.channelId]));
-    const resolvedNbaChannel = repo.resolveChannelForLeague(guildId, 'nba');
 
     const defaultText = settings?.defaultChannelId
       ? `<#${settings.defaultChannelId}>`
@@ -368,8 +367,8 @@ export async function handleChannelCommand(
       : 'Not configured (falls back to owner DM if configured)';
     const newsText = settings?.newsChannelId
       ? `<#${settings.newsChannelId}>`
-      : resolvedNbaChannel
-        ? `<#${resolvedNbaChannel}> *(falls back to NBA/default channel)*`
+      : settings?.defaultChannelId
+        ? `<#${settings.defaultChannelId}> *(falls back to default channel)*`
         : 'Not configured yet — run `/channel news`';
 
     const leagueLines = LEAGUE_CODES.map((code) => {

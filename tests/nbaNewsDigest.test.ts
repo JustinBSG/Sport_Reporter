@@ -76,14 +76,18 @@ describe('NBA News Digest (Feature 12)', () => {
       createLogger('silent')
     );
     expect(repo.resolveNewsChannel('guild-1')).toBe('ch-default');
+    repo.setLeagueChannelRoute('guild-1', 'epl', 'ch-epl', 'Justin');
+    expect(repo.resolveNewsChannel('guild-1', 'epl')).toBe('ch-epl');
+    expect(repo.resolveNewsChannel('guild-1')).toBe('ch-default');
 
     await handleChannelCommand(
-      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'nba-news') })
+      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'sport-news') })
         .interaction,
       repo,
       createLogger('silent')
     );
     expect(repo.resolveNewsChannel('guild-1')).toBe('ch-news');
+    expect(repo.resolveNewsChannel('guild-1', 'epl')).toBe('ch-news');
 
     const show = makeChannelInteraction({ subcommand: 'show' });
     await handleChannelCommand(show.interaction, repo, createLogger('silent'));

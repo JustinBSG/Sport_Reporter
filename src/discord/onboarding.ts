@@ -3,6 +3,7 @@ import type { AppLogger } from '../core/logger.js';
 import type { SettingsRepository } from '../db/repositories.js';
 
 export const DEFAULT_CHANNEL_NAME = 'sport-reporter';
+export const DEFAULT_NEWS_CHANNEL_NAME = 'sport-news';
 export const NEUTRAL_EMBED_COLOR = 0x4f545c;
 
 export interface OnboardingTextChannel {
@@ -62,48 +63,79 @@ export function buildWelcomeEmbed(): EmbedBuilder {
         '• `/channel show` — see where updates currently go',
         '• `/channel set` — change the default channel or pick a separate channel per league',
         '• `/channel reset` — send a league back to the default channel',
+        '• `/channel news` — choose the channel for scheduled sports news digests',
         '• `/help` — show all available commands and options',
       ].join('\n')
     );
 }
 
-export async function ensureOnboardingChannel(
+export function buildNewsWelcomeEmbed(): EmbedBuilder {
+  return new EmbedBuilder()
+    .setColor(NEUTRAL_EMBED_COLOR)
+    .setTitle('Sport Reporter News Channel Ready')
+    .setDescription(
+      [
+        'This shared channel receives scheduled news, trades/transfers, and official reports across all followed sports.',
+        '',
+        'Headlines posted within 24 hours of a match are wrapped in spoiler bars (`||...||`) to protect results.',
+        'Use `/channel news` anytime to move digests to another channel.',
+      ].join('\n')
+    );
+}
+
+interface OnboardingChannelSpec {
+  channelName: string;
+  topic: string;
+  reason: string;
+  linkedAction: string;
+  createdAction: string;
+  auditLabel: string;
+  getSavedId: (guildId: string) => string | null;
+  saveChannelId: (guildId: string, channelId: string) => void;
+  buildEmbed: () => EmbedBuilder;
+}
+
+async function ensureNamedChannel(
   guild: OnboardingGuild,
   repo: SettingsRepository,
-  logger: AppLogger
+  logger: AppLogger,
+  spec: OnboardingChannelSpec
 ): Promise<OnboardingResult> {
-  const existingSettings = repo.getServerSettings(guild.id);
-  if (existingSettings?.defaultChannelId) {
+  const savedId = spec.getSavedId(guild.id);
+  if (savedId) {
     return {
       status: 'already_configured',
-      channelId: existingSettings.defaultChannelId,
+      channelId: savedId,
     };
   }
 
   if (guild.channels.fetch) {
     await guild.channels.fetch().catch((err: unknown) => {
-      logger.warn({ err, guildId: guild.id }, 'Failed to refresh guild channels before onboarding');
+      logger.warn(
+        { err, guildId: guild.id, channelName: spec.channelName },
+        'Failed to refresh guild channels before onboarding'
+      );
     });
   }
 
   const existingChannel = guild.channels.cache.find(
     (ch) =>
       ch.type === ChannelType.GuildText &&
-      ch.name.toLowerCase() === DEFAULT_CHANNEL_NAME
+      ch.name.toLowerCase() === spec.channelName
   );
 
   if (existingChannel) {
-    repo.setDefaultChannel(guild.id, existingChannel.id, 'system:onboarding');
+    spec.saveChannelId(guild.id, existingChannel.id);
     repo.recordAudit(
       guild.id,
       'system:onboarding',
       'Sport Reporter',
-      'channel_linked',
-      `Linked existing #${existingChannel.name} (${existingChannel.id}) as default updates channel`
+      spec.linkedAction,
+      `Linked existing #${existingChannel.name} (${existingChannel.id}) as ${spec.auditLabel}`
     );
     logger.info(
-      { guildId: guild.id, channelId: existingChannel.id },
-      'Linked existing #sport-reporter channel'
+      { guildId: guild.id, channelId: existingChannel.id, channelName: spec.channelName },
+      'Linked existing onboarding channel'
     );
     return { status: 'linked_existing', channelId: existingChannel.id };
   }
@@ -114,37 +146,76 @@ export async function ensureOnboardingChannel(
 
   if (!me || !me.permissions.has(PermissionFlagsBits.ManageChannels)) {
     logger.warn(
-      { guildId: guild.id, guildName: guild.name },
-      'Skipped creating #sport-reporter (missing Manage Channels permission). Waiting for /channel set.'
+      { guildId: guild.id, guildName: guild.name, channelName: spec.channelName },
+      'Skipped creating onboarding channel (missing Manage Channels permission)'
     );
     return { status: 'missing_permission' };
   }
 
   const created = await guild.channels.create({
-    name: DEFAULT_CHANNEL_NAME,
+    name: spec.channelName,
     type: ChannelType.GuildText,
-    topic: 'Spoiler-safe rosters and match results for NBA, English Premier League, and LoL Esports.',
-    reason: 'Sport Reporter initial server onboarding',
+    topic: spec.topic,
+    reason: spec.reason,
   });
 
-  repo.setDefaultChannel(guild.id, created.id, 'system:onboarding');
+  spec.saveChannelId(guild.id, created.id);
   repo.recordAudit(
     guild.id,
     'system:onboarding',
     'Sport Reporter',
-    'channel_created',
-    `Created #${created.name} (${created.id}) as default updates channel`
+    spec.createdAction,
+    `Created #${created.name} (${created.id}) as ${spec.auditLabel}`
   );
 
   try {
-    await created.send({ embeds: [buildWelcomeEmbed()] });
+    await created.send({ embeds: [spec.buildEmbed()] });
   } catch (err) {
     logger.warn(
-      { err, guildId: guild.id, channelId: created.id },
-      'Created #sport-reporter but failed to post welcome message'
+      { err, guildId: guild.id, channelId: created.id, channelName: spec.channelName },
+      'Created onboarding channel but failed to post welcome message'
     );
   }
 
-  logger.info({ guildId: guild.id, channelId: created.id }, 'Created #sport-reporter channel');
+  logger.info(
+    { guildId: guild.id, channelId: created.id, channelName: spec.channelName },
+    'Created onboarding channel'
+  );
   return { status: 'created', channelId: created.id };
+}
+
+export async function ensureOnboardingChannel(
+  guild: OnboardingGuild,
+  repo: SettingsRepository,
+  logger: AppLogger
+): Promise<OnboardingResult> {
+  return ensureNamedChannel(guild, repo, logger, {
+    channelName: DEFAULT_CHANNEL_NAME,
+    topic: 'Spoiler-safe rosters and match results for NBA, English Premier League, and LoL Esports.',
+    reason: 'Sport Reporter initial server onboarding',
+    linkedAction: 'channel_linked',
+    createdAction: 'channel_created',
+    auditLabel: 'default updates channel',
+    getSavedId: (guildId) => repo.getServerSettings(guildId)?.defaultChannelId ?? null,
+    saveChannelId: (guildId, channelId) => repo.setDefaultChannel(guildId, channelId, 'system:onboarding'),
+    buildEmbed: buildWelcomeEmbed,
+  });
+}
+
+export async function ensureNewsChannel(
+  guild: OnboardingGuild,
+  repo: SettingsRepository,
+  logger: AppLogger
+): Promise<OnboardingResult> {
+  return ensureNamedChannel(guild, repo, logger, {
+    channelName: DEFAULT_NEWS_CHANNEL_NAME,
+    topic: 'Spoiler-safe scheduled news, trades, transfers, and reports across all followed sports.',
+    reason: 'Sport Reporter shared sports news channel onboarding',
+    linkedAction: 'news_channel_linked',
+    createdAction: 'news_channel_created',
+    auditLabel: 'sports news digest channel',
+    getSavedId: (guildId) => repo.getServerSettings(guildId)?.newsChannelId ?? null,
+    saveChannelId: (guildId, channelId) => repo.setNewsChannel(guildId, channelId, 'system:onboarding'),
+    buildEmbed: buildNewsWelcomeEmbed,
+  });
 }
