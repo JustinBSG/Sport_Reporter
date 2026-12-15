@@ -114,15 +114,15 @@ export interface NbaCommandDeps {
 }
 
 function formatConferenceTable(rows: NbaStandingRow[]): string {
-  const header = '#   Team  W-L     PCT    GB   STK  L10';
+  const header = '#   Team W-L    WIN%    GB  STK  L10';
   const body = rows.slice(0, 15).map((r) => {
     const seed = String(r.seed).padStart(2, ' ');
     const abbr = r.abbreviation.padEnd(4, ' ');
     const wl = `${r.wins}-${r.losses}`.padEnd(6, ' ');
-    const pct = r.winPct.padEnd(5, ' ');
+    const winPct = r.winPct.padEnd(5, ' ');
     const gb = r.gamesBehind.padStart(4, ' ');
     const stk = r.streak.padEnd(3, ' ');
-    return `${seed}. ${abbr} ${wl} ${pct} ${gb}  ${stk}  ${r.lastTen}`;
+    return `${seed}. ${abbr} ${wl} ${winPct} ${gb}  ${stk}  ${r.lastTen}`;
   });
   const block = `\`\`\`\n${header}\n${body.join('\n')}\n\`\`\``;
   return block.length <= MAX_FIELD_LEN ? block : `${block.slice(0, MAX_FIELD_LEN - 4)}\n\`\`\``;

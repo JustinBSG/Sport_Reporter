@@ -129,6 +129,8 @@ describe('/nba slash command & standings (Feature 13)', () => {
     const fields = req.getEdited()?.embeds?.[0]?.toJSON().fields ?? [];
     expect(fields).toHaveLength(1);
     expect(fields[0]?.name).toBe('Eastern Conference');
+    expect(fields[0]?.value).toContain('WIN%');
+    expect(fields[0]?.value).not.toContain('PCT');
     expect(fields[0]?.value).toContain('BOS');
     db.close();
   });
