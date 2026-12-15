@@ -3,6 +3,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
+import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
+import {
+  renderNbaComparisonChartPng,
+  renderNbaLeadChartPng,
+  renderNbaShotChartPng,
+} from '../core/nbaCharts.js';
 import {
   assertNoSpoilerLeak,
   formatFinalResultEmbed,
@@ -24,6 +30,7 @@ import {
   fetchEspnScoreboardByDate,
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
+import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { fetchJson, type JsonFetcher } from '../providers/http.js';
 import {
   createLolLeaguepediaProvider,
@@ -31,12 +38,13 @@ import {
 } from '../providers/lol/leaguepediaProvider.js';
 import { createLolRiotProvider, fetchRiotLeagueMatches } from '../providers/lol/riotProvider.js';
 
-export type PreviewTarget = 'nba' | 'epl' | 'lol' | 'worlds' | 'ewc';
+export type PreviewTarget = 'nba' | 'nba-graphs' | 'epl' | 'lol' | 'worlds' | 'ewc';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
   botUser?: string;
   botPass?: string;
+  eventId?: string;
   nowProvider?: () => Date;
   riotFetcher?: JsonFetcher;
   leaguepediaFetcher?: JsonFetcher;
@@ -47,6 +55,7 @@ export interface BuildSampleEmbedsOptions {
 function isPreviewTarget(value: string | undefined): value is PreviewTarget {
   return (
     value === 'nba' ||
+    value === 'nba-graphs' ||
     value === 'epl' ||
     value === 'lol' ||
     value === 'worlds' ||
@@ -58,14 +67,21 @@ export function parsePreviewArgs(argv: string[]): {
   target: PreviewTarget;
   league: LeagueCode;
   dryRun: boolean;
+  eventId?: string;
 } {
   const leagueIdx = argv.indexOf('--league');
   const positional = argv.find((arg) => isPreviewTarget(arg));
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
-  const league: LeagueCode = target === 'worlds' || target === 'ewc' ? 'lol' : target;
+  const league: LeagueCode =
+    target === 'worlds' || target === 'ewc'
+      ? 'lol'
+      : target === 'nba-graphs'
+        ? 'nba'
+        : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
-  return { target, league, dryRun };
+  const eventId = argv.find((arg) => /^\d{6,}$/.test(arg));
+  return eventId ? { target, league, dryRun, eventId } : { target, league, dryRun };
 }
 
 function toTrackedMatch(match: CanonicalMatch): TrackedMatchRecord {
@@ -274,6 +290,39 @@ async function buildEspnPreview(
   return { preGameEmbed, finalEmbed };
 }
 
+export interface PreviewFileAttachment {
+  name: string;
+  data: Buffer;
+  contentType: string;
+}
+
+export async function buildNbaGraphsPreview(options: BuildSampleEmbedsOptions = {}): Promise<{
+  boxScoreEmbed: EmbedBuilder;
+  files: PreviewFileAttachment[];
+}> {
+  const eventId = options.eventId ?? '401910114';
+  const summary = await fetchNbaGameSummary(eventId, options.espnFetcher ?? fetchJson);
+  const boxScoreEmbed = formatNbaBoxScoreEmbed(summary);
+  const files: PreviewFileAttachment[] = [
+    {
+      name: 'nba-shot-chart.png',
+      data: renderNbaShotChartPng(summary),
+      contentType: 'image/png',
+    },
+    {
+      name: 'nba-lead-chart.png',
+      data: renderNbaLeadChartPng(summary),
+      contentType: 'image/png',
+    },
+    {
+      name: 'nba-comparison-chart.png',
+      data: renderNbaComparisonChartPng(summary),
+      contentType: 'image/png',
+    },
+  ];
+  return { boxScoreEmbed, files };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -287,11 +336,14 @@ export async function buildSampleEmbeds(
   if (target === 'ewc') {
     return buildEwcPreview(options);
   }
-  return buildEspnPreview(target, options);
+  return buildEspnPreview(target === 'nba-graphs' ? 'nba' : target, options);
 }
 
 export interface RestPoster {
-  post(fullRoute: `/${string}`, options: { body: unknown }): Promise<unknown>;
+  post(
+    fullRoute: `/${string}`,
+    options: { body: unknown; files?: PreviewFileAttachment[] }
+  ): Promise<unknown>;
 }
 
 export async function sendPreviewEmbeds(
@@ -306,25 +358,52 @@ export async function sendPreviewEmbeds(
 }
 
 async function run(): Promise<void> {
-  const { target, league, dryRun } = parsePreviewArgs(process.argv.slice(2));
-  const { preGameEmbed, finalEmbed } = await buildSampleEmbeds(target, {
+  const { target, league, dryRun, eventId } = parsePreviewArgs(process.argv.slice(2));
+  const opts: BuildSampleEmbedsOptions = {
     apiKey: process.env.LOL_ESPORTS_API_KEY?.trim() || undefined,
     botUser: process.env.LEAGUEPEDIA_BOT_USER?.trim() || undefined,
     botPass: process.env.LEAGUEPEDIA_BOT_PASS?.trim() || undefined,
-  });
+    eventId,
+  };
 
-  process.stdout.write(
-    `${JSON.stringify(
-      {
-        target,
-        league,
-        preGamePreview: preGameEmbed.toJSON(),
-        finalResultPreview: finalEmbed.toJSON(),
-      },
-      null,
-      2
-    )}\n`
-  );
+  let graphsBundle:
+    | { boxScoreEmbed: EmbedBuilder; files: PreviewFileAttachment[] }
+    | undefined;
+  let preGameEmbed: EmbedBuilder | undefined;
+  let finalEmbed: EmbedBuilder | undefined;
+
+  if (target === 'nba-graphs') {
+    graphsBundle = await buildNbaGraphsPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401910114',
+          boxScoreEmbed: graphsBundle.boxScoreEmbed.toJSON(),
+          charts: graphsBundle.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else {
+    const built = await buildSampleEmbeds(target, opts);
+    preGameEmbed = built.preGameEmbed;
+    finalEmbed = built.finalEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          preGamePreview: preGameEmbed.toJSON(),
+          finalResultPreview: finalEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  }
 
   if (dryRun) {
     process.stdout.write('Dry run only — skipped posting to Discord.\n');
@@ -349,7 +428,14 @@ async function run(): Promise<void> {
     }
 
     const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
-    await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);
+    if (graphsBundle) {
+      await rest.post(Routes.channelMessages(channelId), {
+        body: { embeds: [graphsBundle.boxScoreEmbed.toJSON()] },
+        files: graphsBundle.files,
+      });
+    } else if (preGameEmbed && finalEmbed) {
+      await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);
+    }
     process.stdout.write(
       `Sent ${target.toUpperCase()} preview cards to Discord channel ${channelId}.\n`
     );

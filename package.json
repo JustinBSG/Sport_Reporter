@@ -16,12 +16,15 @@
     "test": "vitest run",
     "preview": "tsx src/scripts/previewAlerts.ts",
     "preview:nba": "tsx src/scripts/previewAlerts.ts nba",
+    "preview:nba-graphs": "tsx src/scripts/previewAlerts.ts nba-graphs",
+    "preview:nba-lakers": "tsx src/scripts/previewAlerts.ts nba-graphs 401910114",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
     "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "better-sqlite3": "^11.10.0",
     "discord.js": "^14.19.3",
     "dotenv": "^16.5.0",
