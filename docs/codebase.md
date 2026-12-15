@@ -38,7 +38,7 @@ flowchart LR
 | `src/` | Application TypeScript source (`strict: true`, `noUncheckedIndexedAccess: true`, `NodeNext`) |
 | `migrations/` | Versioned SQLite schema migrations (`001_init.sql`) |
 | `tests/` | Offline Vitest test suites (`*.test.ts`) and recorded JSON fixtures (`tests/fixtures/`) |
-| `docs/` | Codebase reference ([codebase.md](codebase.md)), Stage 1 design ([designs/sport_reporter.md](designs/sport_reporter.md)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
+| `docs/` | Deployment guide ([deployment.md](deployment.md)), codebase reference ([codebase.md](codebase.md)), Stage 1 design ([designs/sport_reporter.md](designs/sport_reporter.md)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
 | `Dockerfile` | Multi-stage `node:22-slim` image compiling native `better-sqlite3` and pruning dev dependencies |
 | `railway.json` | Railway deployment config (`DOCKERFILE` builder, `ON_FAILURE` restart policy up to 10 retries) |
 
