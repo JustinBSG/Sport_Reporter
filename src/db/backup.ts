@@ -40,6 +40,7 @@ export const configSnapshotSchema = z.object({
   settings: z.object({
     defaultChannelId: z.string().nullable(),
     healthChannelId: z.string().nullable(),
+    newsChannelId: z.string().nullable().optional(),
   }),
   leagueRoutes: z.array(
     z.object({
@@ -115,6 +116,7 @@ export function exportConfigJson(
     settings: {
       defaultChannelId: settings?.defaultChannelId ?? null,
       healthChannelId: settings?.healthChannelId ?? null,
+      newsChannelId: settings?.newsChannelId ?? null,
     },
     leagueRoutes: routes.map((r) => ({
       leagueCode: r.leagueCode,
@@ -152,17 +154,19 @@ export function importConfigJson(
 
   const applyImport = db.transaction((): ConfigImportSummary => {
     db.prepare(
-      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(guild_id) DO UPDATE SET
          default_channel_id = excluded.default_channel_id,
          health_channel_id = excluded.health_channel_id,
+         news_channel_id = excluded.news_channel_id,
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at`
     ).run(
       guildId,
       snapshot.settings.defaultChannelId,
       snapshot.settings.healthChannelId,
+      snapshot.settings.newsChannelId ?? null,
       actor.name,
       nowIso
     );

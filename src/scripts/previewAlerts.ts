@@ -5,6 +5,10 @@ import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
 import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
 import {
+  buildNbaNewsDigestEmbed,
+  type NbaNewsDigestTeamSection,
+} from '../core/nbaNewsDigest.js';
+import {
   renderNbaComparisonChartPng,
   renderNbaLeadChartPng,
   renderNbaShotChartPng,
@@ -33,14 +37,27 @@ import {
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
-import { fetchJson, type JsonFetcher } from '../providers/http.js';
+import {
+  fetchNbaRefereeRss,
+  fetchNbaTeamNews,
+  fetchNbaTransactions,
+} from '../providers/nba/newsProvider.js';
+import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../providers/http.js';
 import {
   createLolLeaguepediaProvider,
   fetchLeaguepediaTournamentMatches,
 } from '../providers/lol/leaguepediaProvider.js';
 import { createLolRiotProvider, fetchRiotLeagueMatches } from '../providers/lol/riotProvider.js';
 
-export type PreviewTarget = 'nba' | 'nba-graphs' | 'nba-living' | 'epl' | 'lol' | 'worlds' | 'ewc';
+export type PreviewTarget =
+  | 'nba'
+  | 'nba-graphs'
+  | 'nba-living'
+  | 'nba-news'
+  | 'epl'
+  | 'lol'
+  | 'worlds'
+  | 'ewc';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -51,6 +68,7 @@ export interface BuildSampleEmbedsOptions {
   riotFetcher?: JsonFetcher;
   leaguepediaFetcher?: JsonFetcher;
   espnFetcher?: JsonFetcher;
+  rssFetcher?: TextFetcher;
   minIntervalMs?: number;
 }
 
@@ -59,6 +77,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba' ||
     value === 'nba-graphs' ||
     value === 'nba-living' ||
+    value === 'nba-news' ||
     value === 'epl' ||
     value === 'lol' ||
     value === 'worlds' ||
@@ -79,7 +98,7 @@ export function parsePreviewArgs(argv: string[]): {
   const league: LeagueCode =
     target === 'worlds' || target === 'ewc'
       ? 'lol'
-      : target === 'nba-graphs' || target === 'nba-living'
+      : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
         ? 'nba'
         : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -342,6 +361,42 @@ export async function buildNbaLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
+export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const rssFetcher = options.rssFetcher ?? fetchText;
+  const [transactions, lakersNews, pelicansNews, l2m] = await Promise.all([
+    fetchNbaTransactions(30, fetcher),
+    fetchNbaTeamNews('13', 3, fetcher),
+    fetchNbaTeamNews('3', 3, fetcher),
+    fetchNbaRefereeRss(rssFetcher),
+  ]);
+
+  const sections: NbaNewsDigestTeamSection[] = [
+    {
+      teamId: '13',
+      teamName: 'Los Angeles Lakers',
+      spoilerShieldActive: true,
+      transactions: transactions.filter((t) => t.teamId === '13').slice(0, 2),
+      news: lakersNews.slice(0, 2),
+    },
+    {
+      teamId: '3',
+      teamName: 'New Orleans Pelicans',
+      spoilerShieldActive: true,
+      transactions: transactions.filter((t) => t.teamId === '3').slice(0, 2),
+      news: pelicansNews.slice(0, 2),
+    },
+  ];
+
+  const newsEmbed = buildNbaNewsDigestEmbed({
+    generatedAt: now,
+    sections,
+    refereeReports: l2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
+  });
+  return { newsEmbed };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -355,7 +410,10 @@ export async function buildSampleEmbeds(
   if (target === 'ewc') {
     return buildEwcPreview(options);
   }
-  return buildEspnPreview(target === 'nba-graphs' || target === 'nba-living' ? 'nba' : target, options);
+  return buildEspnPreview(
+    target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news' ? 'nba' : target,
+    options
+  );
 }
 
 export interface RestPoster {
@@ -391,6 +449,7 @@ async function run(): Promise<void> {
   let livingBundle:
     | { livingEmbed: EmbedBuilder; actionRow: ReturnType<typeof buildNbaRevealActionRow> }
     | undefined;
+  let newsEmbed: EmbedBuilder | undefined;
   let preGameEmbed: EmbedBuilder | undefined;
   let finalEmbed: EmbedBuilder | undefined;
 
@@ -419,6 +478,20 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           livingCardEmbed: livingBundle.livingEmbed.toJSON(),
           components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'nba-news') {
+    const builtNews = await buildNbaNewsPreview(opts);
+    newsEmbed = builtNews.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
         },
         null,
         2
@@ -457,7 +530,10 @@ async function run(): Promise<void> {
 
   try {
     const repo = new SettingsRepository(db);
-    const channelId = repo.resolveChannelForLeague(config.discordGuildId, league);
+    const channelId =
+      target === 'nba-news'
+        ? repo.resolveNewsChannel(config.discordGuildId)
+        : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
       throw new Error(
         `No target Discord channel configured for ${league}. Start the bot or run /channel set first.`
@@ -476,6 +552,10 @@ async function run(): Promise<void> {
           embeds: [livingBundle.livingEmbed.toJSON()],
           components: [livingBundle.actionRow.toJSON()],
         },
+      });
+    } else if (newsEmbed) {
+      await rest.post(Routes.channelMessages(channelId), {
+        body: { embeds: [newsEmbed.toJSON()] },
       });
     } else if (preGameEmbed && finalEmbed) {
       await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);

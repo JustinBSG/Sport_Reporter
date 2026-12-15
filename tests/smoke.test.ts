@@ -25,6 +25,7 @@ describe('Sport Reporter framework and slash command smoke check', () => {
       'reset',
       'show',
       'health',
+      'news',
     ]);
 
     const teamJson = teamCommandData.toJSON();

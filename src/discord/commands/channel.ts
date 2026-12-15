@@ -71,6 +71,18 @@ export const channelCommandData = new SlashCommandBuilder()
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('news')
+      .setDescription('Set the dedicated channel for NBA scheduled news digests')
+      .addChannelOption((opt) =>
+        opt
+          .setName('channel')
+          .setDescription('Target text channel for NBA news, trades, and L2M digests')
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true)
+      )
   );
 
 export interface PermissionCheckChannel {
@@ -312,10 +324,41 @@ export async function handleChannelCommand(
     return;
   }
 
+  if (subcommand === 'news') {
+    const rawChannel = interaction.options.getChannel('channel', true);
+    const targetChannel = await validateTextChannelAndPermissions(
+      interaction,
+      rawChannel,
+      '/channel news'
+    );
+    if (!targetChannel) {
+      return;
+    }
+
+    repo.setNewsChannel(guildId, targetChannel.id, actorName);
+    repo.recordAudit(
+      guildId,
+      interaction.user.id,
+      actorName,
+      'channel_set_news',
+      `News Digest -> #${targetChannel.name ?? targetChannel.id} (${targetChannel.id})`
+    );
+    logger.info(
+      { guildId, channelId: targetChannel.id, actor: actorName },
+      'Updated NBA news digest channel'
+    );
+
+    await interaction.reply({
+      content: `**${actorName}** set the NBA news digest channel to <#${targetChannel.id}>.`,
+    });
+    return;
+  }
+
   if (subcommand === 'show') {
     const settings = repo.getServerSettings(guildId);
     const routes = repo.getLeagueChannelRoutes(guildId);
     const routeByLeague = new Map(routes.map((r) => [r.leagueCode, r.channelId]));
+    const resolvedNbaChannel = repo.resolveChannelForLeague(guildId, 'nba');
 
     const defaultText = settings?.defaultChannelId
       ? `<#${settings.defaultChannelId}>`
@@ -323,6 +366,11 @@ export async function handleChannelCommand(
     const healthText = settings?.healthChannelId
       ? `<#${settings.healthChannelId}>`
       : 'Not configured (falls back to owner DM if configured)';
+    const newsText = settings?.newsChannelId
+      ? `<#${settings.newsChannelId}>`
+      : resolvedNbaChannel
+        ? `<#${resolvedNbaChannel}> *(falls back to NBA/default channel)*`
+        : 'Not configured yet — run `/channel news`';
 
     const leagueLines = LEAGUE_CODES.map((code) => {
       const overrideId = routeByLeague.get(code);
@@ -341,6 +389,7 @@ export async function handleChannelCommand(
       .addFields(
         { name: 'Default Channel', value: defaultText },
         { name: 'Health Alert Channel', value: healthText },
+        { name: 'News Digest Channel', value: newsText },
         { name: 'League Routes', value: leagueLines.join('\n') }
       );
 

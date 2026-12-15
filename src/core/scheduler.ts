@@ -12,24 +12,44 @@ export interface SchedulerOptions {
   logger: AppLogger;
   watchdog?: HealthWatchdog;
   onDailyBackup?: () => Promise<void>;
+  onNewsDigest?: (now: Date) => Promise<void>;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
   fastPollIntervalMs?: number;
   dailyBackupIntervalMs?: number;
+  newsDigestCheckIntervalMs?: number;
+  nowProvider?: () => Date;
 }
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWO_AND_HALF_MINUTES_MS = 150 * 1000;
 const TWENTY_FIVE_SECONDS_MS = 25 * 1000;
+const SIXTY_SECONDS_MS = 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+export function getHktDigestSlotKey(now: Date): string | null {
+  const hkt = new Date(now.getTime() + HKT_OFFSET_MS);
+  const hour = hkt.getUTCHours();
+  const minute = hkt.getUTCMinutes();
+  if ((hour !== 9 && hour !== 21) || minute >= 15) {
+    return null;
+  }
+  const ymd = hkt.toISOString().slice(0, 10);
+  const hh = String(hour).padStart(2, '0');
+  return `${ymd}@${hh}:00-HKT`;
+}
 
 export class AdaptiveScheduler {
   private syncTimer: NodeJS.Timeout | undefined;
   private pollTimer: NodeJS.Timeout | undefined;
   private backupTimer: NodeJS.Timeout | undefined;
+  private newsTimer: NodeJS.Timeout | undefined;
   private syncing = false;
   private polling = false;
   private backingUp = false;
+  private digesting = false;
+  private lastDigestSlotKey: string | null = null;
   private stopped = false;
 
   constructor(private readonly options: SchedulerOptions) {}
@@ -83,6 +103,14 @@ export class AdaptiveScheduler {
       }, backupMs);
     }
 
+    if (this.options.onNewsDigest) {
+      const newsCheckMs = this.options.newsDigestCheckIntervalMs ?? SIXTY_SECONDS_MS;
+      void this.runNewsDigestIfDue();
+      this.newsTimer = setInterval(() => {
+        void this.runNewsDigestIfDue();
+      }, newsCheckMs);
+    }
+
     this.syncTimer = setInterval(() => {
       void this.runScheduleSync();
     }, syncMs);
@@ -101,6 +129,32 @@ export class AdaptiveScheduler {
     if (this.backupTimer) {
       clearInterval(this.backupTimer);
       this.backupTimer = undefined;
+    }
+    if (this.newsTimer) {
+      clearInterval(this.newsTimer);
+      this.newsTimer = undefined;
+    }
+  }
+
+  async runNewsDigestIfDue(nowInput?: Date): Promise<boolean> {
+    if (!this.options.onNewsDigest || this.digesting || this.stopped) {
+      return false;
+    }
+    const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
+    const slotKey = getHktDigestSlotKey(now);
+    if (!slotKey || slotKey === this.lastDigestSlotKey) {
+      return false;
+    }
+    this.digesting = true;
+    this.lastDigestSlotKey = slotKey;
+    try {
+      await this.options.onNewsDigest(now);
+      return true;
+    } catch (err) {
+      this.options.logger.error({ err, slotKey }, 'Failed scheduled NBA news digest task');
+      return false;
+    } finally {
+      this.digesting = false;
     }
   }
 

@@ -63,6 +63,7 @@ export class MatchRepository {
   private readonly getDispatchedMsgStmt: Database.Statement;
   private readonly insertDispatchedStmt: Database.Statement;
   private readonly upsertDispatchedStmt: Database.Statement;
+  private readonly hasRecentMatchStmt: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
     this.countStmt = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches');
@@ -149,6 +150,15 @@ export class MatchRepository {
        ON CONFLICT(guild_id, channel_id, match_dedup_key, event_type) DO UPDATE SET
          discord_message_id = excluded.discord_message_id,
          sent_at = excluded.sent_at`
+    );
+    this.hasRecentMatchStmt = this.db.prepare(
+      `SELECT 1 FROM tracked_matches
+       WHERE league_code = ?
+         AND (home_team_id = ? OR away_team_id = ?)
+         AND status IN ('IN_PROGRESS', 'FINAL_PENDING', 'FINAL_SENT', 'FINAL_SKIPPED')
+         AND scheduled_start_utc >= ?
+         AND scheduled_start_utc <= ?
+       LIMIT 1`
     );
   }
 
@@ -317,5 +327,22 @@ export class MatchRepository {
       discordMessageId,
       new Date().toISOString()
     );
+  }
+
+  hasRecentMatchWithinHours(
+    leagueCode: LeagueCode,
+    externalTeamId: string,
+    hours: number = 24,
+    now: Date = new Date()
+  ): boolean {
+    const windowStartIso = new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString();
+    const row = this.hasRecentMatchStmt.get(
+      leagueCode,
+      externalTeamId,
+      externalTeamId,
+      windowStartIso,
+      now.toISOString()
+    );
+    return row !== undefined;
   }
 }

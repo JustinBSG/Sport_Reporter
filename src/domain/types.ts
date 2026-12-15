@@ -12,6 +12,7 @@ export interface ServerSettings {
   guildId: string;
   defaultChannelId: string | null;
   healthChannelId: string | null;
+  newsChannelId: string | null;
   updatedBy: string;
   updatedAt: string;
 }
