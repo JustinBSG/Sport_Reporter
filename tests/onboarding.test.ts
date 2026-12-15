@@ -5,9 +5,11 @@ import { createLogger } from '../src/core/logger.js';
 import { initDatabase } from '../src/db/database.js';
 import { SettingsRepository } from '../src/db/repositories.js';
 import {
+  DEFAULT_CATEGORY_NAME,
   DEFAULT_CHANNEL_NAME,
   DEFAULT_HEALTH_CHANNEL_NAME,
   DEFAULT_NEWS_CHANNEL_NAME,
+  ensureAllOnboardingChannels,
   ensureHealthChannel,
   ensureNewsChannel,
   ensureOnboardingChannel,
@@ -23,6 +25,7 @@ function makeGuildMock(options: {
 }) {
   const channels = [...(options.channels ?? [])];
   const sentMessages: unknown[] = [];
+  let createdSeq = 0;
 
   const guild: OnboardingGuild = {
     id: 'guild-1',
@@ -42,10 +45,12 @@ function makeGuildMock(options: {
         find: (predicate) => channels.find(predicate),
       },
       create: vi.fn(async (createOpts) => {
+        createdSeq += 1;
         const created: OnboardingTextChannel = {
-          id: 'chan-created-1',
+          id: `chan-created-${createdSeq}`,
           name: createOpts.name,
           type: createOpts.type,
+          parentId: createOpts.parent ?? null,
           send: vi.fn(async (msg) => {
             sentMessages.push(msg);
           }),
@@ -56,7 +61,7 @@ function makeGuildMock(options: {
     },
   };
 
-  return { guild, sentMessages };
+  return { guild, sentMessages, channels };
 }
 
 describe('ensureOnboardingChannel', () => {
@@ -187,6 +192,80 @@ describe('ensureHealthChannel', () => {
     });
     expect(repo.getServerSettings('guild-2')?.healthChannelId).toBe('chan-created-1');
     expect(repo.listRecentAudit('guild-2')[0]?.action).toBe('health_channel_created');
+    db.close();
+  });
+});
+
+describe('ensureAllOnboardingChannels (category organization)', () => {
+  it('creates Sport Reporter category and places all 3 bot channels inside it', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    const { guild, channels } = makeGuildMock({ hasManageChannels: true });
+
+    const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
+    expect(res.categoryId).toBe('chan-created-1');
+    expect(res.updates).toEqual({ status: 'created', channelId: 'chan-created-2' });
+    expect(res.news).toEqual({ status: 'created', channelId: 'chan-created-3' });
+    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-4' });
+
+    const cat = channels.find((c) => c.id === res.categoryId);
+    expect(cat?.name).toBe(DEFAULT_CATEGORY_NAME);
+    expect(cat?.type).toBe(ChannelType.GuildCategory);
+    expect(channels.find((c) => c.id === 'chan-created-2')?.parentId).toBe(res.categoryId);
+    expect(channels.find((c) => c.id === 'chan-created-3')?.parentId).toBe(res.categoryId);
+    expect(channels.find((c) => c.id === 'chan-created-4')?.parentId).toBe(res.categoryId);
+    db.close();
+  });
+
+  it('reuses existing Sport Report category and moves existing top-level #sport-reporter channels into it', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    repo.setDefaultChannel('guild-1', 'chan-main-old', 'Justin');
+
+    const setParentMain = vi.fn(async () => undefined);
+    const setParentNews = vi.fn(async () => undefined);
+    const existingCat: OnboardingTextChannel = {
+      id: 'cat-existing',
+      name: 'Sport Report',
+      type: ChannelType.GuildCategory,
+      send: vi.fn(async () => undefined),
+    };
+    const existingMain: OnboardingTextChannel = {
+      id: 'chan-main-old',
+      name: DEFAULT_CHANNEL_NAME,
+      type: ChannelType.GuildText,
+      parentId: null,
+      setParent: setParentMain,
+      send: vi.fn(async () => undefined),
+    };
+    const existingNews: OnboardingTextChannel = {
+      id: 'chan-news-old',
+      name: DEFAULT_NEWS_CHANNEL_NAME,
+      type: ChannelType.GuildText,
+      parentId: 'other-cat',
+      setParent: setParentNews,
+      send: vi.fn(async () => undefined),
+    };
+
+    const { guild } = makeGuildMock({
+      channels: [existingCat, existingMain, existingNews],
+      hasManageChannels: true,
+    });
+
+    const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
+    expect(res.categoryId).toBe('cat-existing');
+    expect(res.updates).toEqual({ status: 'already_configured', channelId: 'chan-main-old' });
+    expect(res.news).toEqual({ status: 'linked_existing', channelId: 'chan-news-old' });
+    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-1' });
+    expect(setParentMain).toHaveBeenCalledWith('cat-existing', {
+      lockPermissions: false,
+      reason: 'Organize Sport Reporter channels under category',
+    });
+    expect(setParentNews).toHaveBeenCalledWith('cat-existing', {
+      lockPermissions: false,
+      reason: 'Organize Sport Reporter channels under category',
+    });
+    expect(guild.channels.create).toHaveBeenCalledTimes(1);
     db.close();
   });
 });

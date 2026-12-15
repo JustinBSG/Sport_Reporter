@@ -96,7 +96,7 @@ flowchart LR
 | File | Responsibilities |
 | :--- | :--- |
 | [`src/discord/client.ts`](../src/discord/client.ts) | `createDiscordBot()` uses minimal `GatewayIntentBits.Guilds`, syncs guild slash commands on `ClientReady` and `GuildCreate`, triggers onboarding, routes commands/autocomplete/buttons, and implements `sendEmbed`, `sendEmbedWithComponents`, `editEmbed`, and `sendOwnerDm`. |
-| [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureOnboardingChannel()`, `ensureNewsChannel()`, & `ensureHealthChannel()` check saved settings, link or create `#sport-reporter`, `#sport-reporter-news`, and silent `#sport-reporter-health` (when `Manage Channels` is granted), and post neutral welcome cards. |
+| [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureAllOnboardingChannels()` & `ensureSportReporterCategory()` link or create the **`Sport Reporter`** category and organize `#sport-reporter`, `#sport-reporter-news`, and silent `#sport-reporter-health` inside it (when `Manage Channels` is granted), posting neutral welcome cards. |
 | [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts) | `/channel set`, `/channel reset`, `/channel show`, `/channel health`, `/channel news` — validates `ViewChannel`, `SendMessages`, and `EmbedLinks` before persisting and logs audit entries. |
 | [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs via shared `buildNbaRevealPayload()`. |
 | [`src/discord/commands/team.ts`](../src/discord/commands/team.ts) | `/team add`, `/team remove`, `/team list` — catalog/subscription autocomplete, confirmation buttons (`TEAM_REMOVE_CONFIRM_PREFIX` / `CANCEL`) when removing another user's team, and visible in-channel audit notices. |
@@ -147,7 +147,7 @@ flowchart LR
 * `npm start` — `node dist/index.js` (`npm run dev` runs `tsx watch src/index.ts`)
 * Live API preview commands: `npm run preview:nba`, `npm run preview:nba-graphs`, `npm run preview:nba-lakers`, `npm run preview:nba-living`, `npm run preview:nba-news`, `npm run preview:epl`, `npm run preview:lol`, `npm run preview:worlds`, `npm run preview:ewc` (append `dry-run` to inspect JSON without posting to Discord)
 
-### Automated Test Suites (`tests/` — 24 files, 70 tests)
+### Automated Test Suites (`tests/` — 24 files, 72 tests)
 * **Database & Portability:** `tests/database.test.ts`, `tests/subscriptions.test.ts`, `tests/backup.test.ts`
 * **Core Logic:** `tests/spoilerFormatter.test.ts`, `tests/matchEvaluator.test.ts`, `tests/fastClosingPoll.test.ts`, `tests/nbaSummaryAndCharts.test.ts`, `tests/nbaLivingCard.test.ts`, `tests/nbaNewsDigest.test.ts`, `tests/healthWatchdog.test.ts`
 * **Providers:** `tests/espnNbaProvider.test.ts`, `tests/espnEplProvider.test.ts`, `tests/lolRiotProvider.test.ts`, `tests/lolLeaguepediaProvider.test.ts`, `tests/lolHybridProvider.test.ts`

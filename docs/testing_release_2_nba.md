@@ -77,7 +77,7 @@ This runbook walks through testing Features 9–13 one by one in your local **Se
 * **Modules:** [`migrations/002_release2_nba.sql`](../migrations/002_release2_nba.sql), [`src/discord/onboarding.ts`](../src/discord/onboarding.ts), [`src/providers/nba/newsProvider.ts`](../src/providers/nba/newsProvider.ts), [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts), [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts), [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts)
 * **Automated Test:** `npx vitest run tests/nbaNewsDigest.test.ts tests/onboarding.test.ts tests/healthWatchdog.test.ts`
 * **Setup + Live Preview:**
-  1. In Server A, verify `#sport-reporter-news` and `#sport-reporter-health` were auto-created (or linked if already present) on startup/join, and check `/channel show` under **News Digest Channel** and **Health Alert Channel**. *(Optionally run `/channel news` or `/channel health` to move them anytime.)*
+  1. In Server A, verify the **`Sport Reporter`** category was auto-created (or linked) on startup/join with `#sport-reporter`, `#sport-reporter-news`, and `#sport-reporter-health` placed inside it, and check `/channel show` under **News Digest Channel** and **Health Alert Channel**. *(Optionally run `/channel news` or `/channel health` to move them anytime.)*
   2. Confirm that the welcome message inside `#sport-reporter-health` is marked as silent (`@silent`, zero push/ping notification).
   3. Ensure Lakers (`Los Angeles Lakers`) are followed (`/team add`).
   4. Inspect JSON and post live preview:
