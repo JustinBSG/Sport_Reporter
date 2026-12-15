@@ -28,16 +28,73 @@ interface AuditLogRow {
 }
 
 export class SettingsRepository {
-  constructor(private readonly db: Database.Database) {}
+  private readonly getSettingsStmt: Database.Statement;
+  private readonly upsertDefaultChannelStmt: Database.Statement;
+  private readonly upsertHealthChannelStmt: Database.Statement;
+  private readonly upsertLeagueRouteStmt: Database.Statement;
+  private readonly deleteLeagueRouteStmt: Database.Statement;
+  private readonly getLeagueRoutesStmt: Database.Statement;
+  private readonly resolveLeagueRouteStmt: Database.Statement;
+  private readonly insertAuditStmt: Database.Statement;
+  private readonly listRecentAuditStmt: Database.Statement;
+
+  constructor(private readonly db: Database.Database) {
+    this.getSettingsStmt = this.db.prepare(
+      `SELECT guild_id, default_channel_id, health_channel_id, updated_by, updated_at
+       FROM server_settings
+       WHERE guild_id = ?`
+    );
+    this.upsertDefaultChannelStmt = this.db.prepare(
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
+       VALUES (?, ?, NULL, ?, ?)
+       ON CONFLICT(guild_id) DO UPDATE SET
+         default_channel_id = excluded.default_channel_id,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    );
+    this.upsertHealthChannelStmt = this.db.prepare(
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
+       VALUES (?, NULL, ?, ?, ?)
+       ON CONFLICT(guild_id) DO UPDATE SET
+         health_channel_id = excluded.health_channel_id,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    );
+    this.upsertLeagueRouteStmt = this.db.prepare(
+      `INSERT INTO league_channel_routes (guild_id, league_code, channel_id, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(guild_id, league_code) DO UPDATE SET
+         channel_id = excluded.channel_id,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    );
+    this.deleteLeagueRouteStmt = this.db.prepare(
+      'DELETE FROM league_channel_routes WHERE guild_id = ? AND league_code = ?'
+    );
+    this.getLeagueRoutesStmt = this.db.prepare(
+      `SELECT guild_id, league_code, channel_id, updated_by, updated_at
+       FROM league_channel_routes
+       WHERE guild_id = ?
+       ORDER BY league_code ASC`
+    );
+    this.resolveLeagueRouteStmt = this.db.prepare(
+      `SELECT channel_id FROM league_channel_routes WHERE guild_id = ? AND league_code = ?`
+    );
+    this.insertAuditStmt = this.db.prepare(
+      `INSERT INTO config_audit_log (guild_id, actor_id, actor_name, action, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    this.listRecentAuditStmt = this.db.prepare(
+      `SELECT id, guild_id, actor_id, actor_name, action, details, created_at
+       FROM config_audit_log
+       WHERE guild_id = ?
+       ORDER BY id DESC
+       LIMIT ?`
+    );
+  }
 
   getServerSettings(guildId: string): ServerSettings | null {
-    const row = this.db
-      .prepare(
-        `SELECT guild_id, default_channel_id, health_channel_id, updated_by, updated_at
-         FROM server_settings
-         WHERE guild_id = ?`
-      )
-      .get(guildId) as ServerSettingsRow | undefined;
+    const row = this.getSettingsStmt.get(guildId) as ServerSettingsRow | undefined;
 
     if (!row) {
       return null;
@@ -54,33 +111,13 @@ export class SettingsRepository {
 
   setDefaultChannel(guildId: string, channelId: string, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
-         VALUES (?, ?, NULL, ?, ?)
-         ON CONFLICT(guild_id) DO UPDATE SET
-           default_channel_id = excluded.default_channel_id,
-           updated_by = excluded.updated_by,
-           updated_at = excluded.updated_at`
-      )
-      .run(guildId, channelId, updatedBy, now);
-
+    this.upsertDefaultChannelStmt.run(guildId, channelId, updatedBy, now);
     return this.getServerSettings(guildId)!;
   }
 
   setHealthChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
-         VALUES (?, NULL, ?, ?, ?)
-         ON CONFLICT(guild_id) DO UPDATE SET
-           health_channel_id = excluded.health_channel_id,
-           updated_by = excluded.updated_by,
-           updated_at = excluded.updated_at`
-      )
-      .run(guildId, channelId, updatedBy, now);
-
+    this.upsertHealthChannelStmt.run(guildId, channelId, updatedBy, now);
     return this.getServerSettings(guildId)!;
   }
 
@@ -91,16 +128,7 @@ export class SettingsRepository {
     updatedBy: string
   ): LeagueChannelRoute {
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO league_channel_routes (guild_id, league_code, channel_id, updated_by, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(guild_id, league_code) DO UPDATE SET
-           channel_id = excluded.channel_id,
-           updated_by = excluded.updated_by,
-           updated_at = excluded.updated_at`
-      )
-      .run(guildId, leagueCode, channelId, updatedBy, now);
+    this.upsertLeagueRouteStmt.run(guildId, leagueCode, channelId, updatedBy, now);
 
     return {
       guildId,
@@ -112,21 +140,12 @@ export class SettingsRepository {
   }
 
   deleteLeagueChannelRoute(guildId: string, leagueCode: LeagueCode): boolean {
-    const result = this.db
-      .prepare('DELETE FROM league_channel_routes WHERE guild_id = ? AND league_code = ?')
-      .run(guildId, leagueCode);
+    const result = this.deleteLeagueRouteStmt.run(guildId, leagueCode);
     return result.changes > 0;
   }
 
   getLeagueChannelRoutes(guildId: string): LeagueChannelRoute[] {
-    const rows = this.db
-      .prepare(
-        `SELECT guild_id, league_code, channel_id, updated_by, updated_at
-         FROM league_channel_routes
-         WHERE guild_id = ?
-         ORDER BY league_code ASC`
-      )
-      .all(guildId) as LeagueRouteRow[];
+    const rows = this.getLeagueRoutesStmt.all(guildId) as LeagueRouteRow[];
 
     return rows.map((row) => ({
       guildId: row.guild_id,
@@ -138,11 +157,9 @@ export class SettingsRepository {
   }
 
   resolveChannelForLeague(guildId: string, leagueCode: LeagueCode): string | null {
-    const override = this.db
-      .prepare(
-        `SELECT channel_id FROM league_channel_routes WHERE guild_id = ? AND league_code = ?`
-      )
-      .get(guildId, leagueCode) as { channel_id: string } | undefined;
+    const override = this.resolveLeagueRouteStmt.get(guildId, leagueCode) as
+      | { channel_id: string }
+      | undefined;
 
     if (override) {
       return override.channel_id;
@@ -159,12 +176,7 @@ export class SettingsRepository {
     details: string
   ): ConfigAuditEntry {
     const now = new Date().toISOString();
-    const result = this.db
-      .prepare(
-        `INSERT INTO config_audit_log (guild_id, actor_id, actor_name, action, details, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(guildId, actorId, actorName, action, details, now);
+    const result = this.insertAuditStmt.run(guildId, actorId, actorName, action, details, now);
 
     return {
       id: Number(result.lastInsertRowid),
@@ -178,15 +190,7 @@ export class SettingsRepository {
   }
 
   listRecentAudit(guildId: string, limit: number = 10): ConfigAuditEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, guild_id, actor_id, actor_name, action, details, created_at
-         FROM config_audit_log
-         WHERE guild_id = ?
-         ORDER BY id DESC
-         LIMIT ?`
-      )
-      .all(guildId, limit) as AuditLogRow[];
+    const rows = this.listRecentAuditStmt.all(guildId, limit) as AuditLogRow[];
 
     return rows.map((row) => ({
       id: row.id,

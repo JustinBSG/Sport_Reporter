@@ -203,18 +203,27 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
   }
 
   async function fetchMatchesForLeagues(leagues: RiotLeague[]): Promise<CanonicalMatch[]> {
-    const deduped = new Map<string, CanonicalMatch>();
+    const perLeagueMatches = await Promise.all(
+      leagues.map(async (league) => {
+        const url = `${RIOT_ESPORTS_BASE_URL}/getSchedule?hl=en-US&leagueId=${encodeURIComponent(league.id)}`;
+        const raw = await fetcher(url, { headers });
+        const parsed = riotScheduleResponseSchema.parse(raw);
 
-    for (const league of leagues) {
-      const url = `${RIOT_ESPORTS_BASE_URL}/getSchedule?hl=en-US&leagueId=${encodeURIComponent(league.id)}`;
-      const raw = await fetcher(url, { headers });
-      const parsed = riotScheduleResponseSchema.parse(raw);
-
-      for (const event of parsed.data.schedule.events) {
-        const normalized = normalizeRiotEvent(event, league);
-        if (normalized) {
-          deduped.set(normalized.dedupKey, normalized);
+        const matches: CanonicalMatch[] = [];
+        for (const event of parsed.data.schedule.events) {
+          const normalized = normalizeRiotEvent(event, league);
+          if (normalized) {
+            matches.push(normalized);
+          }
         }
+        return matches;
+      })
+    );
+
+    const deduped = new Map<string, CanonicalMatch>();
+    for (const leagueMatches of perLeagueMatches) {
+      for (const match of leagueMatches) {
+        deduped.set(match.dedupKey, match);
       }
     }
 

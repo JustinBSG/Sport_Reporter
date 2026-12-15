@@ -420,12 +420,25 @@ function createLeaguepediaClient(options: LolLeaguepediaProviderOptions = {}) {
   const trackedTeamNames = options.teamNames ?? LCK_LEAGUEPEDIA_TEAM_NAMES;
   const logger = options.logger;
 
+  const MAX_OVERVIEW_CACHE_ENTRIES = 500;
   const dedupKeyToOverviewPage = new Map<string, string>();
   let serialTail: Promise<void> = Promise.resolve();
   let lastRequestAt = 0;
   let authInitialized = false;
   let authPromise: Promise<string | undefined> | null = null;
   let cookieHeader: string | undefined;
+
+  function rememberOverviewPage(dedupKey: string, overviewPage: string): void {
+    if (dedupKeyToOverviewPage.has(dedupKey)) {
+      dedupKeyToOverviewPage.delete(dedupKey);
+    } else if (dedupKeyToOverviewPage.size >= MAX_OVERVIEW_CACHE_ENTRIES) {
+      const oldestKey = dedupKeyToOverviewPage.keys().next().value;
+      if (oldestKey !== undefined) {
+        dedupKeyToOverviewPage.delete(oldestKey);
+      }
+    }
+    dedupKeyToOverviewPage.set(dedupKey, overviewPage);
+  }
 
   function scheduleSerial<T>(task: () => Promise<T>): Promise<T> {
     const run = serialTail.then(async () => {
@@ -585,7 +598,7 @@ function createLeaguepediaClient(options: LolLeaguepediaProviderOptions = {}) {
     const dedupKey = buildLolDedupKey(homeTeamId, awayTeamId, startIso);
     const overviewPage = row.OverviewPage?.trim();
     if (overviewPage) {
-      dedupKeyToOverviewPage.set(dedupKey, overviewPage);
+      rememberOverviewPage(dedupKey, overviewPage);
     }
 
     const bestOf = parseOptionalInt(row.BestOf);
