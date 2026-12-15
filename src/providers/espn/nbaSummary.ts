@@ -302,18 +302,25 @@ function normalizeColorHex(raw: string | undefined, fallback: string): string {
   return fallback;
 }
 
+export const ESPN_RIM_X = 25;
+export const ESPN_RIM_Y = 1.0;
+export const ESPN_BASELINE_Y = -4.25;
+export const ESPN_HALF_COURT_Y = 42.75;
+export const ESPN_PAINT_TOP_Y = 14.75;
+export const ESPN_CORNER_BREAK_Y = 9.95;
+
 export function classifyNbaShotZone(x: number, y: number, isThree: boolean): ShotZone {
   if (isThree) {
-    if (x <= 7 && y <= 10) {
+    if (x <= 5 && y <= 10.5) {
       return 'left_corner_3';
     }
-    if (x >= 43 && y <= 10) {
+    if (x >= 45 && y <= 10.5) {
       return 'right_corner_3';
     }
     return 'above_break_3';
   }
 
-  if (x >= 17 && x <= 33 && y <= 15) {
+  if (x >= 17 && x <= 33 && y <= ESPN_PAINT_TOP_Y) {
     return 'paint';
   }
   return 'midrange';
@@ -563,8 +570,8 @@ export function parseNbaGameSummary(raw: unknown, fallbackEventId = ''): NbaGame
       y === undefined ||
       x < 0 ||
       x > 50 ||
-      y < 0 ||
-      y > 47
+      y < -4.5 ||
+      y > 43
     ) {
       continue;
     }
@@ -574,12 +581,13 @@ export function parseNbaGameSummary(raw: unknown, fallbackEventId = ''): NbaGame
       continue;
     }
 
-    const dist = Math.hypot(x - 25, Math.max(0, y));
+    const dist = Math.hypot(x - ESPN_RIM_X, y - ESPN_RIM_Y);
     const isThree =
-      play.pointsAttempted === 3 ||
-      play.scoreValue === 3 ||
-      /three point|3-pt/i.test(desc) ||
-      dist >= 23.5;
+      play.pointsAttempted === 3
+        ? true
+        : play.pointsAttempted === 2
+          ? false
+          : play.scoreValue === 3 || /three point|3-pt/i.test(desc) || dist >= 23.75;
 
     const playerId = play.participants[0]?.athlete?.id ?? null;
     const playerName = playerId ? (playerNameById.get(playerId) ?? null) : null;
