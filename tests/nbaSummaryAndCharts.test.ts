@@ -76,8 +76,27 @@ describe('NBA rich summary parser, box score formatter, and SVG-to-PNG charts (D
     expect(embed.title).toContain('New Orleans Pelicans 103 - 111 Los Angeles Lakers');
     expect(embed.description).toContain('LAL');
     expect(embed.description).toContain('NO');
-    const fieldMap = new Map((embed.fields ?? []).map((f) => [f.name, f.value]));
+    const fields = embed.fields ?? [];
+    for (const f of fields) {
+      expect(f.value.length).toBeLessThanOrEqual(1024);
+    }
+    const fieldMap = new Map(fields.map((f) => [f.name, f.value]));
     expect(fieldMap.get('Game Officials')).toBe('Brett Nansel, Ray Acosta, John Butler');
-    expect(fieldMap.get('Los Angeles Lakers Top Performers')).toContain('pts');
+
+    expect(summary.home.players).toHaveLength(14);
+    expect(summary.away.players).toHaveLength(12);
+    const lalBox = fieldMap.get('Los Angeles Lakers Box Score') ?? '';
+    const nopBox = fieldMap.get('New Orleans Pelicans Box Score') ?? '';
+    for (const p of summary.home.players) {
+      expect(lalBox).toContain(p.shortName.slice(0, 15));
+    }
+    for (const p of summary.away.players) {
+      expect(nopBox).toContain(p.shortName.slice(0, 15));
+    }
+    expect(lalBox).toContain('K. Looney');
+    expect(lalBox).toContain('DNP');
+    expect(nopBox).toContain('D. Jordan');
+    expect(nopBox).toContain('T. Mann');
+    expect(nopBox).toContain('DNP');
   });
 });

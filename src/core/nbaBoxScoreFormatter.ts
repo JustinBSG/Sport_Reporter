@@ -31,21 +31,96 @@ function buildLinescoreTable(summary: NbaGameSummary): string {
   return `\`\`\`\n${headerLine}\n${formatRow(summary.away)}\n${formatRow(summary.home)}\n\`\`\``;
 }
 
-function formatTeamPlayerLeaders(players: readonly NbaPlayerBoxLine[], limit = 6): string {
-  const active = players
-    .filter((p) => !p.didNotPlay)
-    .sort((a, b) => b.points - a.points || b.rebounds - a.rebounds || b.assists - a.assists)
-    .slice(0, limit);
+const MAX_FIELD_LEN = 1024;
+const NAME_COL_WIDTH = 16;
 
-  if (active.length === 0) {
-    return '_Player stats not yet available._';
+function formatDnpReason(rawReason: string | undefined): string {
+  if (!rawReason) {
+    return 'DNP';
+  }
+  const normalized = rawReason
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+  const full = `DNP - ${normalized}`;
+  return full.length <= 33 ? full : `${full.slice(0, 30)}...`;
+}
+
+function formatPlayerHeaderLine(): string {
+  return [
+    padRight('PLAYER', NAME_COL_WIDTH),
+    padLeft('MIN', 3),
+    padLeft('PTS', 3),
+    padLeft('REB', 3),
+    padLeft('AST', 3),
+    padLeft('FG', 5),
+    padLeft('3PT', 5),
+    padLeft('+/-', 4),
+  ].join(' ');
+}
+
+function formatPlayerStatLine(player: NbaPlayerBoxLine): string {
+  const displayName = player.starter ? `${player.shortName}*` : player.shortName;
+  const nameCol = padRight(displayName, NAME_COL_WIDTH);
+
+  if (player.didNotPlay) {
+    return `${nameCol} ${formatDnpReason(player.dnpReason)}`;
   }
 
-  const lines = active.map(
-    (p) =>
-      `• **${p.shortName}** (${p.minutes}m): **${p.points}** pts, ${p.rebounds} reb, ${p.assists} ast (${p.fg} FG, ${p.threePt} 3PT, ${p.plusMinus})`
-  );
-  return lines.join('\n').slice(0, 1024);
+  return [
+    nameCol,
+    padLeft(player.minutes, 3),
+    padLeft(String(player.points), 3),
+    padLeft(String(player.rebounds), 3),
+    padLeft(String(player.assists), 3),
+    padLeft(player.fg, 5),
+    padLeft(player.threePt, 5),
+    padLeft(player.plusMinus, 4),
+  ].join(' ');
+}
+
+function orderRosterPlayers(players: readonly NbaPlayerBoxLine[]): NbaPlayerBoxLine[] {
+  const byPointsDesc = (a: NbaPlayerBoxLine, b: NbaPlayerBoxLine) =>
+    b.points - a.points || b.rebounds - a.rebounds || b.assists - a.assists;
+
+  const starters = players.filter((p) => !p.didNotPlay && p.starter).sort(byPointsDesc);
+  const bench = players.filter((p) => !p.didNotPlay && !p.starter).sort(byPointsDesc);
+  const dnp = players.filter((p) => p.didNotPlay);
+  return [...starters, ...bench, ...dnp];
+}
+
+function buildTeamBoxScoreFields(team: NbaTeamSummary): Array<{ name: string; value: string }> {
+  if (team.players.length === 0) {
+    return [
+      {
+        name: `${team.teamName} Box Score`,
+        value: '_Player stats not yet available._',
+      },
+    ];
+  }
+
+  const header = formatPlayerHeaderLine();
+  const rows = orderRosterPlayers(team.players).map(formatPlayerStatLine);
+  const chunks: string[][] = [];
+  let currentRows: string[] = [];
+
+  for (const row of rows) {
+    const candidate = `\`\`\`\n${header}\n${[...currentRows, row].join('\n')}\n\`\`\``;
+    if (candidate.length > MAX_FIELD_LEN && currentRows.length > 0) {
+      chunks.push(currentRows);
+      currentRows = [row];
+    } else {
+      currentRows.push(row);
+    }
+  }
+  if (currentRows.length > 0) {
+    chunks.push(currentRows);
+  }
+
+  return chunks.map((chunk, idx) => ({
+    name: idx === 0 ? `${team.teamName} Box Score` : `${team.teamName} Box Score (cont.)`,
+    value: `\`\`\`\n${header}\n${chunk.join('\n')}\n\`\`\``,
+  }));
 }
 
 export function formatNbaBoxScoreEmbed(
@@ -73,17 +148,18 @@ export function formatNbaBoxScoreEmbed(
     .setDescription(buildLinescoreTable(summary))
     .addFields(
       { name: 'Team Stats', value: teamComparison },
-      { name: `${a.teamName} Top Performers`, value: formatTeamPlayerLeaders(a.players) },
-      { name: `${h.teamName} Top Performers`, value: formatTeamPlayerLeaders(h.players) }
+      ...buildTeamBoxScoreFields(a),
+      ...buildTeamBoxScoreFields(h)
     );
 
   if (summary.officials.length > 0) {
     embed.addFields({ name: 'Game Officials', value: summary.officials.join(', ') });
   }
 
-  if (options.playerFilter) {
-    embed.setFooter({ text: `Shot chart filtered for: ${options.playerFilter}` });
-  }
+  const footerNote = options.playerFilter
+    ? `* Starter  •  Shot chart filtered for: ${options.playerFilter}`
+    : '* Starter';
+  embed.setFooter({ text: footerNote });
 
   return embed;
 }
