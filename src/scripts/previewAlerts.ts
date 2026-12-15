@@ -12,10 +12,12 @@ import {
 import {
   assertNoSpoilerLeak,
   formatFinalResultEmbed,
+  formatNbaLivingCardEmbed,
   formatPreGameEmbed,
 } from '../core/spoilerFormatter.js';
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
+import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
   CanonicalMatch,
   CanonicalRoster,
@@ -38,7 +40,7 @@ import {
 } from '../providers/lol/leaguepediaProvider.js';
 import { createLolRiotProvider, fetchRiotLeagueMatches } from '../providers/lol/riotProvider.js';
 
-export type PreviewTarget = 'nba' | 'nba-graphs' | 'epl' | 'lol' | 'worlds' | 'ewc';
+export type PreviewTarget = 'nba' | 'nba-graphs' | 'nba-living' | 'epl' | 'lol' | 'worlds' | 'ewc';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -56,6 +58,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
   return (
     value === 'nba' ||
     value === 'nba-graphs' ||
+    value === 'nba-living' ||
     value === 'epl' ||
     value === 'lol' ||
     value === 'worlds' ||
@@ -76,7 +79,7 @@ export function parsePreviewArgs(argv: string[]): {
   const league: LeagueCode =
     target === 'worlds' || target === 'ewc'
       ? 'lol'
-      : target === 'nba-graphs'
+      : target === 'nba-graphs' || target === 'nba-living'
         ? 'nba'
         : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -323,6 +326,22 @@ export async function buildNbaGraphsPreview(options: BuildSampleEmbedsOptions = 
   return { boxScoreEmbed, files };
 }
 
+export async function buildNbaLivingPreview(options: BuildSampleEmbedsOptions = {}) {
+  const eventId = options.eventId ?? '401910114';
+  const summary = await fetchNbaGameSummary(eventId, options.espnFetcher ?? fetchJson);
+  const matchInfo = {
+    tournamentName: 'NBA',
+    homeName: summary.home.teamName,
+    awayName: summary.away.teamName,
+    scheduledStartUtc: summary.scheduledStartUtc,
+  };
+  const stageLabel = summary.completed ? 'Final' : `End of Q${Math.max(1, summary.period)}`;
+  const livingEmbed = formatNbaLivingCardEmbed(matchInfo, summary, stageLabel);
+  assertNoSpoilerLeak(livingEmbed);
+  const actionRow = buildNbaRevealActionRow(eventId);
+  return { livingEmbed, actionRow };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -336,7 +355,7 @@ export async function buildSampleEmbeds(
   if (target === 'ewc') {
     return buildEwcPreview(options);
   }
-  return buildEspnPreview(target === 'nba-graphs' ? 'nba' : target, options);
+  return buildEspnPreview(target === 'nba-graphs' || target === 'nba-living' ? 'nba' : target, options);
 }
 
 export interface RestPoster {
@@ -369,6 +388,9 @@ async function run(): Promise<void> {
   let graphsBundle:
     | { boxScoreEmbed: EmbedBuilder; files: PreviewFileAttachment[] }
     | undefined;
+  let livingBundle:
+    | { livingEmbed: EmbedBuilder; actionRow: ReturnType<typeof buildNbaRevealActionRow> }
+    | undefined;
   let preGameEmbed: EmbedBuilder | undefined;
   let finalEmbed: EmbedBuilder | undefined;
 
@@ -382,6 +404,21 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           boxScoreEmbed: graphsBundle.boxScoreEmbed.toJSON(),
           charts: graphsBundle.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'nba-living') {
+    livingBundle = await buildNbaLivingPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401910114',
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
         },
         null,
         2
@@ -432,6 +469,13 @@ async function run(): Promise<void> {
       await rest.post(Routes.channelMessages(channelId), {
         body: { embeds: [graphsBundle.boxScoreEmbed.toJSON()] },
         files: graphsBundle.files,
+      });
+    } else if (livingBundle) {
+      await rest.post(Routes.channelMessages(channelId), {
+        body: {
+          embeds: [livingBundle.livingEmbed.toJSON()],
+          components: [livingBundle.actionRow.toJSON()],
+        },
       });
     } else if (preGameEmbed && finalEmbed) {
       await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);

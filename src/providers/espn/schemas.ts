@@ -21,23 +21,23 @@ const espnNoteSchema = z.object({
   headline: z.string().optional(),
 });
 
+const espnEventStatusSchema = z.object({
+  period: z.number().int().nonnegative().optional(),
+  displayClock: z.string().optional(),
+  type: espnStatusTypeSchema,
+});
+
 const espnEventSchema = z.object({
   id: z.union([z.string(), z.number()]).transform((v) => String(v)),
   date: z.string(),
   name: z.string().optional(),
-  status: z.object({
-    type: espnStatusTypeSchema,
-  }),
+  status: espnEventStatusSchema,
   competitions: z
     .array(
       z.object({
         competitors: z.array(espnCompetitorSchema).min(2),
         notes: z.array(espnNoteSchema).optional(),
-        status: z
-          .object({
-            type: espnStatusTypeSchema,
-          })
-          .optional(),
+        status: espnEventStatusSchema.optional(),
       })
     )
     .min(1),

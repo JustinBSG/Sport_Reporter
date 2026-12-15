@@ -60,7 +60,9 @@ export class MatchRepository {
   private readonly listActiveWindowStmt: Database.Statement;
   private readonly listUpcomingStmt: Database.Statement;
   private readonly hasDispatchedStmt: Database.Statement;
+  private readonly getDispatchedMsgStmt: Database.Statement;
   private readonly insertDispatchedStmt: Database.Statement;
+  private readonly upsertDispatchedStmt: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
     this.countStmt = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches');
@@ -129,11 +131,24 @@ export class MatchRepository {
       `SELECT 1 FROM dispatched_events
        WHERE guild_id = ? AND channel_id = ? AND match_dedup_key = ? AND event_type = ?`
     );
+    this.getDispatchedMsgStmt = this.db.prepare(
+      `SELECT discord_message_id FROM dispatched_events
+       WHERE guild_id = ? AND channel_id = ? AND match_dedup_key = ? AND event_type = ?`
+    );
     this.insertDispatchedStmt = this.db.prepare(
       `INSERT OR IGNORE INTO dispatched_events (
          guild_id, channel_id, match_dedup_key, event_type, discord_message_id, sent_at
        )
        VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    this.upsertDispatchedStmt = this.db.prepare(
+      `INSERT INTO dispatched_events (
+         guild_id, channel_id, match_dedup_key, event_type, discord_message_id, sent_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(guild_id, channel_id, match_dedup_key, event_type) DO UPDATE SET
+         discord_message_id = excluded.discord_message_id,
+         sent_at = excluded.sent_at`
     );
   }
 
@@ -253,6 +268,21 @@ export class MatchRepository {
     return row !== undefined;
   }
 
+  getDispatchedMessageId(
+    guildId: string,
+    channelId: string,
+    matchDedupKey: string,
+    eventType: string
+  ): string | null {
+    const row = this.getDispatchedMsgStmt.get(
+      guildId,
+      channelId,
+      matchDedupKey,
+      eventType
+    ) as { discord_message_id: string | null } | undefined;
+    return row?.discord_message_id ?? null;
+  }
+
   recordDispatchedEvent(
     guildId: string,
     channelId: string,
@@ -270,5 +300,22 @@ export class MatchRepository {
     );
 
     return result.changes > 0;
+  }
+
+  upsertDispatchedEvent(
+    guildId: string,
+    channelId: string,
+    matchDedupKey: string,
+    eventType: string,
+    discordMessageId: string | null
+  ): void {
+    this.upsertDispatchedStmt.run(
+      guildId,
+      channelId,
+      matchDedupKey,
+      eventType,
+      discordMessageId,
+      new Date().toISOString()
+    );
   }
 }

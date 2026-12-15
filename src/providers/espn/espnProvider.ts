@@ -149,6 +149,7 @@ function normalizeEvent(event: EspnEvent, config: EspnLeagueConfig): CanonicalMa
   }
 
   const status = mapStatus(event);
+  const statusObj = event.competitions[0]?.status ?? event.status;
   return {
     leagueCode: config.leagueCode,
     source: config.name,
@@ -161,6 +162,9 @@ function normalizeEvent(event: EspnEvent, config: EspnLeagueConfig): CanonicalMa
     awayName: away.team.displayName,
     scheduledStartUtc: new Date(event.date).toISOString(),
     status,
+    period: statusObj.period,
+    displayClock: statusObj.displayClock,
+    statusDetailName: statusObj.type.name,
     result: mapResult(event, status),
   };
 }

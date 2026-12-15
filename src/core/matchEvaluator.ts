@@ -1,12 +1,14 @@
-import type { EmbedBuilder } from 'discord.js';
+import type { ActionRowBuilder, ButtonBuilder, EmbedBuilder } from 'discord.js';
 import type { AppLogger } from './logger.js';
 import {
   assertNoSpoilerLeak,
   formatFinalResultEmbed,
+  formatNbaLivingCardEmbed,
   formatPreGameEmbed,
 } from './spoilerFormatter.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
+import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
@@ -14,9 +16,25 @@ import type {
   LeagueProvider,
   TrackedMatchRecord,
 } from '../domain/types.js';
+import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 
 export interface EmbedSender {
   sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null>;
+  sendEmbedWithComponents?(
+    channelId: string,
+    embed: EmbedBuilder,
+    components: ActionRowBuilder<ButtonBuilder>[]
+  ): Promise<string | null>;
+  editEmbed?(
+    channelId: string,
+    messageId: string,
+    embed: EmbedBuilder,
+    components?: ActionRowBuilder<ButtonBuilder>[]
+  ): Promise<string | null>;
+}
+
+export interface MatchEvaluatorOptions {
+  nbaSummaryFetcher?: (eventId: string) => Promise<NbaGameSummary>;
 }
 
 const PRE_GAME_WINDOW_MS = 75 * 60 * 1000;
@@ -44,6 +62,57 @@ function readPendingScoreSignature(lastPayloadJson: string): string | null {
   }
 }
 
+function readStoredPeriod(lastPayloadJson: string): number | null {
+  try {
+    const parsed = JSON.parse(lastPayloadJson) as { period?: unknown };
+    return typeof parsed.period === 'number' && Number.isFinite(parsed.period) ? parsed.period : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildQuarterStage(period: number): { milestoneKey: string; label: string } {
+  if (period === 1) {
+    return { milestoneKey: 'nba_q_1_end', label: 'End of Q1' };
+  }
+  if (period === 2) {
+    return { milestoneKey: 'nba_q_2_half', label: 'Halftime' };
+  }
+  if (period === 3) {
+    return { milestoneKey: 'nba_q_3_end', label: 'End of Q3' };
+  }
+  if (period === 4) {
+    return { milestoneKey: 'nba_q_4_end', label: 'End of Q4 (OT)' };
+  }
+  return { milestoneKey: `nba_q_${period}_end`, label: `End of OT${period - 4}` };
+}
+
+function detectNbaQuarterMilestone(
+  tracked: TrackedMatchRecord,
+  snapshot: CanonicalMatch
+): { milestoneKey: string; label: string } | null {
+  if (snapshot.leagueCode !== 'nba' || snapshot.status !== 'IN_PROGRESS') {
+    return null;
+  }
+
+  const detail = snapshot.statusDetailName?.toUpperCase() ?? '';
+  const currPeriod = snapshot.period ?? 0;
+
+  if (detail === 'STATUS_HALFTIME') {
+    return { milestoneKey: 'nba_q_2_half', label: 'Halftime' };
+  }
+  if (detail === 'STATUS_END_PERIOD' && currPeriod >= 1) {
+    return buildQuarterStage(currPeriod);
+  }
+
+  const prevPeriod = readStoredPeriod(tracked.lastPayloadJson);
+  if (prevPeriod !== null && prevPeriod >= 1 && currPeriod > prevPeriod) {
+    return buildQuarterStage(prevPeriod);
+  }
+
+  return null;
+}
+
 function isOldFinishedMatch(match: CanonicalMatch, nowMs: number, isInitialDbSeed: boolean): boolean {
   if (match.status !== 'FINAL') {
     return false;
@@ -64,7 +133,8 @@ export class MatchEvaluator {
     private readonly matchRepo: MatchRepository,
     private readonly settingsRepo: SettingsRepository,
     private readonly sender: EmbedSender,
-    private readonly logger: AppLogger
+    private readonly logger: AppLogger,
+    private readonly evaluatorOptions: MatchEvaluatorOptions = {}
   ) {}
 
   async syncSchedule(
@@ -156,6 +226,47 @@ export class MatchEvaluator {
       }
 
       if (snapshot.status === 'IN_PROGRESS') {
+        const milestone = detectNbaQuarterMilestone(tracked, snapshot);
+        if (
+          milestone &&
+          this.evaluatorOptions.nbaSummaryFetcher &&
+          !this.matchRepo.hasDispatchedEvent(
+            guildId,
+            channelId,
+            tracked.dedupKey,
+            milestone.milestoneKey
+          )
+        ) {
+          try {
+            const summary = await this.evaluatorOptions.nbaSummaryFetcher(snapshot.externalMatchId);
+            const embed = formatNbaLivingCardEmbed(snapshot, summary, milestone.label);
+            assertNoSpoilerLeak(embed);
+            await this.sendOrEditLivingCard(
+              guildId,
+              channelId,
+              tracked.dedupKey,
+              snapshot.externalMatchId,
+              embed
+            );
+            this.matchRepo.recordDispatchedEvent(
+              guildId,
+              channelId,
+              tracked.dedupKey,
+              milestone.milestoneKey,
+              null
+            );
+            this.logger.info(
+              { guildId, channelId, dedupKey: tracked.dedupKey, stage: milestone.label },
+              'Updated NBA living match card at quarter break'
+            );
+          } catch (err) {
+            this.logger.warn(
+              { err, dedupKey: tracked.dedupKey, stage: milestone.label },
+              'Failed updating NBA living match card at quarter break'
+            );
+          }
+        }
+
         this.matchRepo.updateMatchState(
           tracked.dedupKey,
           'IN_PROGRESS',
@@ -179,7 +290,7 @@ export class MatchEvaluator {
             tracked.dedupKey,
             'FINAL_PENDING',
             1,
-            JSON.stringify({ pendingScoreSig: scoreSig }),
+            JSON.stringify({ pendingScoreSig: scoreSig, period: snapshot.period }),
             now.toISOString()
           );
           continue;
@@ -193,9 +304,33 @@ export class MatchEvaluator {
             'final_result'
           )
         ) {
-          const embed = formatFinalResultEmbed(snapshot, snapshot.result);
+          let embed = formatFinalResultEmbed(snapshot, snapshot.result);
+          if (provider.leagueCode === 'nba' && this.evaluatorOptions.nbaSummaryFetcher) {
+            try {
+              const summary = await this.evaluatorOptions.nbaSummaryFetcher(
+                snapshot.externalMatchId
+              );
+              embed = formatNbaLivingCardEmbed(snapshot, summary, 'Final');
+            } catch (err) {
+              this.logger.warn(
+                { err, dedupKey: tracked.dedupKey },
+                'Failed fetching rich NBA final summary; falling back to standard final embed'
+              );
+            }
+          }
+
           assertNoSpoilerLeak(embed);
-          const messageId = await this.sender.sendEmbed(channelId, embed);
+          const messageId =
+            provider.leagueCode === 'nba' && this.evaluatorOptions.nbaSummaryFetcher
+              ? await this.sendOrEditLivingCard(
+                  guildId,
+                  channelId,
+                  tracked.dedupKey,
+                  snapshot.externalMatchId,
+                  embed
+                )
+              : await this.sender.sendEmbed(channelId, embed);
+
           this.matchRepo.recordDispatchedEvent(
             guildId,
             channelId,
@@ -214,13 +349,54 @@ export class MatchEvaluator {
           tracked.dedupKey,
           'FINAL_SENT',
           2,
-          JSON.stringify({ pendingScoreSig: scoreSig }),
+          JSON.stringify({ pendingScoreSig: scoreSig, period: snapshot.period }),
           now.toISOString()
         );
       }
     }
 
     return { preGameSent, finalSent };
+  }
+
+  private async sendOrEditLivingCard(
+    guildId: string,
+    channelId: string,
+    dedupKey: string,
+    externalMatchId: string,
+    embed: EmbedBuilder
+  ): Promise<string | null> {
+    const components = [buildNbaRevealActionRow(externalMatchId)];
+    const existingMessageId = this.matchRepo.getDispatchedMessageId(
+      guildId,
+      channelId,
+      dedupKey,
+      'living_card'
+    );
+
+    if (existingMessageId && this.sender.editEmbed) {
+      const updatedId = await this.sender.editEmbed(
+        channelId,
+        existingMessageId,
+        embed,
+        components
+      );
+      const resolvedId = updatedId ?? existingMessageId;
+      this.matchRepo.upsertDispatchedEvent(
+        guildId,
+        channelId,
+        dedupKey,
+        'living_card',
+        resolvedId
+      );
+      return resolvedId;
+    }
+
+    const messageId = this.sender.sendEmbedWithComponents
+      ? await this.sender.sendEmbedWithComponents(channelId, embed, components)
+      : await this.sender.sendEmbed(channelId, embed);
+
+    this.matchRepo.upsertDispatchedEvent(guildId, channelId, dedupKey, 'living_card', messageId);
+    return messageId;
   }
 
   private async maybeSendPreGame(

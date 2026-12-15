@@ -15,6 +15,7 @@ import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
 import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
+import { fetchNbaGameSummary } from './providers/espn/nbaSummary.js';
 import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
@@ -76,7 +77,9 @@ export async function main(): Promise<void> {
     logger,
   });
 
-  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
+  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger, {
+    nbaSummaryFetcher: (eventId) => fetchNbaGameSummary(eventId),
+  });
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],

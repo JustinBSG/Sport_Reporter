@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
@@ -91,6 +92,64 @@ export function formatFinalResultEmbed(
     .setColor(NEUTRAL_EMBED_COLOR)
     .setTitle(`[${match.tournamentName}] ${match.homeName} vs ${match.awayName} — Final Result`)
     .setDescription(`**Match Time:** ${startText}\n**Result:** ||${outcomeLine}||`);
+}
+
+function formatLivingTopPlayers(summary: NbaGameSummary): string {
+  const formatSide = (teamAbbr: string, players: NbaGameSummary['home']['players']) => {
+    const top = players
+      .filter((p) => !p.didNotPlay)
+      .sort((a, b) => b.points - a.points || b.rebounds - a.rebounds || b.assists - a.assists)
+      .slice(0, 2)
+      .map((p) => `${p.shortName} ${p.points}p/${p.rebounds}r/${p.assists}a`);
+    return `${teamAbbr}: ${top.length > 0 ? top.join(', ') : 'TBD'}`;
+  };
+  return `${formatSide(summary.away.abbreviation, summary.away.players)}\n${formatSide(summary.home.abbreviation, summary.home.players)}`;
+}
+
+function formatLivingLinescores(summary: NbaGameSummary): string {
+  const periods = Math.max(summary.home.linescores.length, summary.away.linescores.length, 4);
+  const labels = Array.from({ length: periods }, (_, i) => (i < 4 ? `Q${i + 1}` : `OT${i - 3}`)).join(' | ');
+  const awayQ = Array.from({ length: periods }, (_, i) => String(summary.away.linescores[i] ?? 0)).join(' | ');
+  const homeQ = Array.from({ length: periods }, (_, i) => String(summary.home.linescores[i] ?? 0)).join(' | ');
+  return `${labels}\n${summary.away.abbreviation}: ${awayQ} (Total ${summary.away.score})\n${summary.home.abbreviation}: ${homeQ} (Total ${summary.home.score})`;
+}
+
+export function formatNbaLivingCardEmbed(
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'>,
+  summary: NbaGameSummary,
+  stageLabel: string
+): EmbedBuilder {
+  const ms = Date.parse(match.scheduledStartUtc);
+  const startText = Number.isNaN(ms)
+    ? match.scheduledStartUtc
+    : `<t:${Math.floor(ms / 1000)}:F>`;
+
+  const titleSuffix = summary.completed ? 'Final Result' : 'Live Updates';
+  const scoreLine = summary.completed
+    ? `${summary.home.winner ? summary.home.teamName : summary.away.teamName} wins — ${summary.away.teamName} ${summary.away.score} - ${summary.home.score} ${summary.home.teamName}`
+    : `${stageLabel}: ${summary.away.teamName} ${summary.away.score} - ${summary.home.score} ${summary.home.teamName}`;
+
+  const teamSplits = [
+    `${summary.away.abbreviation}: FG ${summary.away.stats.fg} (${summary.away.stats.fgPct}%), 3PT ${summary.away.stats.threePt}, REB ${summary.away.stats.rebounds}, AST ${summary.away.stats.assists}`,
+    `${summary.home.abbreviation}: FG ${summary.home.stats.fg} (${summary.home.stats.fgPct}%), 3PT ${summary.home.stats.threePt}, REB ${summary.home.stats.rebounds}, AST ${summary.home.stats.assists}`,
+  ].join('\n');
+
+  return new EmbedBuilder()
+    .setColor(NEUTRAL_EMBED_COLOR)
+    .setTitle(`[${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
+    .setDescription(
+      [
+        `**Match Time:** ${startText}`,
+        `**Progress:** ${stageLabel}`,
+        `**Score:** ||${scoreLine}||`,
+      ].join('\n')
+    )
+    .addFields(
+      { name: 'Quarter Linescore', value: `||${formatLivingLinescores(summary)}||` },
+      { name: 'Team Stats', value: `||${teamSplits}||` },
+      { name: 'Top Performers', value: `||${formatLivingTopPlayers(summary)}||` }
+    )
+    .setFooter({ text: 'Tap spoiler bars to reveal scores, or click below for box score & charts.' });
 }
 
 function checkTextForLeaks(label: string, text: string | undefined): void {

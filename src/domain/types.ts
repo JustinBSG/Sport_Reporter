@@ -104,6 +104,9 @@ export interface CanonicalMatch {
   awayName: string;
   scheduledStartUtc: string;
   status: MatchStatus;
+  period?: number;
+  displayClock?: string;
+  statusDetailName?: string;
   result?: CanonicalResult;
 }
 
