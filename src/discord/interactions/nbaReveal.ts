@@ -18,6 +18,18 @@ import type { NbaGameSummary } from '../../providers/espn/nbaSummary.js';
 import { fetchNbaGameSummary } from '../../providers/espn/nbaSummary.js';
 
 export const NBA_REVEAL_BUTTON_PREFIX = 'nba_reveal:';
+const MAX_REVEAL_CACHE_ENTRIES = 10;
+const REVEAL_CACHE_TTL_MS = 60_000;
+
+interface CachedCompletedReveal {
+  expiresAt: number;
+  summary: NbaGameSummary;
+  shotPng: Buffer;
+  leadPng: Buffer;
+  compPng: Buffer;
+}
+
+const completedRevealCache = new Map<string, CachedCompletedReveal>();
 
 export function buildNbaRevealActionRow(eventId: string): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -84,10 +96,55 @@ export async function handleNbaRevealButton(
   }
 
   try {
-    const summary = await fetchNbaGameSummary(eventId, deps.fetcher);
-    const payload = buildNbaRevealPayload(summary);
+    const canUseCache = !deps.fetcher;
+    if (canUseCache) {
+      const cached = completedRevealCache.get(eventId);
+      if (cached) {
+        if (cached.expiresAt > Date.now()) {
+          await interaction.editReply({
+            embeds: [formatNbaBoxScoreEmbed(cached.summary)],
+            files: [
+              new AttachmentBuilder(cached.shotPng, { name: 'nba-shot-chart.png' }),
+              new AttachmentBuilder(cached.leadPng, { name: 'nba-lead-chart.png' }),
+              new AttachmentBuilder(cached.compPng, { name: 'nba-comparison-chart.png' }),
+            ],
+          });
+          return;
+        }
+        completedRevealCache.delete(eventId);
+      }
+    }
 
-    await interaction.editReply(payload);
+    const summary = await fetchNbaGameSummary(eventId, deps.fetcher);
+    const embed = formatNbaBoxScoreEmbed(summary);
+    const shotPng = renderNbaShotChartPng(summary);
+    const leadPng = renderNbaLeadChartPng(summary);
+    const compPng = renderNbaComparisonChartPng(summary);
+
+    if (canUseCache && summary.completed) {
+      if (completedRevealCache.size >= MAX_REVEAL_CACHE_ENTRIES) {
+        const oldestKey = completedRevealCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          completedRevealCache.delete(oldestKey);
+        }
+      }
+      completedRevealCache.set(eventId, {
+        expiresAt: Date.now() + REVEAL_CACHE_TTL_MS,
+        summary,
+        shotPng,
+        leadPng,
+        compPng,
+      });
+    }
+
+    await interaction.editReply({
+      embeds: [embed],
+      files: [
+        new AttachmentBuilder(shotPng, { name: 'nba-shot-chart.png' }),
+        new AttachmentBuilder(leadPng, { name: 'nba-lead-chart.png' }),
+        new AttachmentBuilder(compPng, { name: 'nba-comparison-chart.png' }),
+      ],
+    });
   } catch (err) {
     deps.logger.error({ err, eventId, userId: interaction.user.id }, 'Failed building NBA reveal view');
     await interaction.editReply({

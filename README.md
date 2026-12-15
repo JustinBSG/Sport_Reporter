@@ -6,12 +6,12 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 ## Current release
 
-**Release 1 (`v1.1.0`)** is live on `main`; **Release 2 NBA Deep Dive** features (`features/nba/*`) are implemented and verified on `uat`.
+**Release 2 (`v2.0.0`)** is live on `main`, bringing the full **NBA Deep Dive**, **`Sport Reporter` category onboarding** (`#general`, `#news`, silent `#health`), **startup channel self-healing**, and **distinct sport/league visual branding**.
 
 | Item | Value |
 |---|---|
-| Stable Release (`main`) | [`v1.1.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v1.1.0) |
-| Release 2 Staging (`uat`) | NBA Deep Dive (`features/nba/*`) |
+| Stable Release (`main`) | [`v2.0.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.0.0) |
+| Release Notes | [v2.0.0 Release Notes](docs/releases/v2.0.0.md) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -82,6 +82,7 @@ npm test
 
 | Document | Contents |
 |---|---|
+| [v2.0.0 Release Notes](docs/releases/v2.0.0.md) | Release 2 changelog, before/after optimization metrics, and verification summary |
 | [Deployment and setup guide](docs/deployment.md) | Discord bot setup, local testing, preview scripts, 24/7 Railway Hobby hosting, and rollback runbook |
 | [Codebase reference](docs/codebase.md) | Architecture diagram, module inventory, slash commands, and SQLite schema |
 | [Release 2 NBA testing guide](docs/testing_release_2_nba.md) | Step-by-step UAT runbook for Features 9–13 using Dec 15, 2026 LAL vs NOP |
@@ -89,4 +90,4 @@ npm test
 | [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
 | [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
 
-Release 1 covers NBA, English Premier League, and LoL Esports. Stage 2 plans mid-game alerts, tighter end-of-match polling, sport-specific stats and spoiler-safe graphs, free RSS team news, and additional leagues.
+Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) delivers deep NBA analytics, live quarter-break Living Match Cards, fast 25s Q4/OT polling, twice-daily spoiler-shielded news digests, `/nba` commands, `Sport Reporter` category onboarding, and sport-distinct visual indicators.

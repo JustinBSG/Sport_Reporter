@@ -2,7 +2,7 @@
 
 * **Author:** Justin_Lau
 * **Runtime:** TypeScript (ESM, Node `>=22.0.0`)
-* **Release:** `v1.1.0` (`main`) + Release 2 NBA Deep Dive (`uat`)
+* **Release:** `v2.0.0` (`main` — Stage 1 + Release 2 NBA Deep Dive)
 
 This document summarizes the implemented codebase structure, module responsibilities, Discord commands, database schema, provider architecture, and verification commands.
 

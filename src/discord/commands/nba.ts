@@ -27,6 +27,7 @@ import { buildNbaRevealPayload } from '../interactions/nbaReveal.js';
 const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const MAX_FIELD_LEN = 1024;
 const LAST_GAME_LOOKBACK_DAYS = 10;
+const LOOKBACK_BATCH_SIZE = 3;
 
 export const nbaCommandData = new SlashCommandBuilder()
   .setName('nba')
@@ -157,16 +158,20 @@ export async function findLatestCompletedNbaMatch(
     formatEspnDate(addUtcDays(now, -idx))
   );
 
-  for (const dateKey of dateKeys) {
-    const matches = await scoreboardDateFetcher(dateKey);
-    const matching = matches
-      .filter(
-        (m) => m.status === 'FINAL' && (m.homeTeamId === teamId || m.awayTeamId === teamId)
-      )
-      .sort((a, b) => Date.parse(b.scheduledStartUtc) - Date.parse(a.scheduledStartUtc));
+  for (let i = 0; i < dateKeys.length; i += LOOKBACK_BATCH_SIZE) {
+    const batch = dateKeys.slice(i, i + LOOKBACK_BATCH_SIZE);
+    const batchResults = await Promise.all(batch.map((dateKey) => scoreboardDateFetcher(dateKey)));
 
-    if (matching[0]) {
-      return matching[0];
+    for (const matches of batchResults) {
+      const matching = matches
+        .filter(
+          (m) => m.status === 'FINAL' && (m.homeTeamId === teamId || m.awayTeamId === teamId)
+        )
+        .sort((a, b) => Date.parse(b.scheduledStartUtc) - Date.parse(a.scheduledStartUtc));
+
+      if (matching[0]) {
+        return matching[0];
+      }
     }
   }
   return null;

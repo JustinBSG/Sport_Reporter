@@ -96,11 +96,17 @@ function scoreMatch(entry: TeamCatalogEntry, normalizedQuery: string): number | 
 }
 
 export class SubscriptionRepository {
-  constructor(private readonly db: Database.Database) {}
+  private readonly upsertCatalogStmt: Database.Statement;
+  private readonly getCatalogTeamStmt: Database.Statement;
+  private readonly listCatalogByLeagueStmt: Database.Statement;
+  private readonly insertSubscriptionStmt: Database.Statement;
+  private readonly getSubscriptionStmt: Database.Statement;
+  private readonly deleteSubscriptionStmt: Database.Statement;
+  private readonly listSubscriptionsByLeagueStmt: Database.Statement;
+  private readonly listAllSubscriptionsStmt: Database.Statement;
 
-  seedTeamCatalog(entries: readonly TeamCatalogEntry[]): number {
-    const now = new Date().toISOString();
-    const upsert = this.db.prepare(
+  constructor(private readonly db: Database.Database) {
+    this.upsertCatalogStmt = this.db.prepare(
       `INSERT INTO team_catalog (league_code, external_team_id, display_name, aliases_json, updated_at)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(league_code, external_team_id) DO UPDATE SET
@@ -108,10 +114,51 @@ export class SubscriptionRepository {
          aliases_json = excluded.aliases_json,
          updated_at = excluded.updated_at`
     );
+    this.getCatalogTeamStmt = this.db.prepare(
+      `SELECT league_code, external_team_id, display_name, aliases_json, updated_at
+       FROM team_catalog
+       WHERE league_code = ? AND external_team_id = ?`
+    );
+    this.listCatalogByLeagueStmt = this.db.prepare(
+      `SELECT league_code, external_team_id, display_name, aliases_json, updated_at
+       FROM team_catalog
+       WHERE league_code = ?
+       ORDER BY display_name ASC`
+    );
+    this.insertSubscriptionStmt = this.db.prepare(
+      `INSERT OR IGNORE INTO subscriptions (
+         guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    this.getSubscriptionStmt = this.db.prepare(
+      `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
+       FROM subscriptions
+       WHERE guild_id = ? AND league_code = ? AND external_team_id = ?`
+    );
+    this.deleteSubscriptionStmt = this.db.prepare(
+      `DELETE FROM subscriptions
+       WHERE guild_id = ? AND league_code = ? AND external_team_id = ?`
+    );
+    this.listSubscriptionsByLeagueStmt = this.db.prepare(
+      `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
+       FROM subscriptions
+       WHERE guild_id = ? AND league_code = ?
+       ORDER BY league_code ASC, canonical_name ASC`
+    );
+    this.listAllSubscriptionsStmt = this.db.prepare(
+      `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
+       FROM subscriptions
+       WHERE guild_id = ?
+       ORDER BY league_code ASC, canonical_name ASC`
+    );
+  }
 
+  seedTeamCatalog(entries: readonly TeamCatalogEntry[]): number {
+    const now = new Date().toISOString();
     const runSeed = this.db.transaction((items: readonly TeamCatalogEntry[]) => {
       for (const item of items) {
-        upsert.run(
+        this.upsertCatalogStmt.run(
           item.leagueCode,
           item.externalTeamId,
           item.displayName,
@@ -126,26 +173,13 @@ export class SubscriptionRepository {
   }
 
   getCatalogTeam(leagueCode: LeagueCode, externalTeamId: string): TeamCatalogEntry | null {
-    const row = this.db
-      .prepare(
-        `SELECT league_code, external_team_id, display_name, aliases_json, updated_at
-         FROM team_catalog
-         WHERE league_code = ? AND external_team_id = ?`
-      )
-      .get(leagueCode, externalTeamId) as CatalogRow | undefined;
+    const row = this.getCatalogTeamStmt.get(leagueCode, externalTeamId) as CatalogRow | undefined;
 
     return row ? mapCatalogRow(row) : null;
   }
 
   listCatalogByLeague(leagueCode: LeagueCode): TeamCatalogEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT league_code, external_team_id, display_name, aliases_json, updated_at
-         FROM team_catalog
-         WHERE league_code = ?
-         ORDER BY display_name ASC`
-      )
-      .all(leagueCode) as CatalogRow[];
+    const rows = this.listCatalogByLeagueStmt.all(leagueCode) as CatalogRow[];
 
     return rows.map(mapCatalogRow);
   }
@@ -200,22 +234,15 @@ export class SubscriptionRepository {
 
   addSubscription(input: AddSubscriptionInput): AddSubscriptionResult {
     const now = new Date().toISOString();
-    const insertResult = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO subscriptions (
-           guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        input.guildId,
-        input.leagueCode,
-        input.externalTeamId,
-        input.canonicalName,
-        input.addedById,
-        input.addedByName,
-        now
-      );
+    const insertResult = this.insertSubscriptionStmt.run(
+      input.guildId,
+      input.leagueCode,
+      input.externalTeamId,
+      input.canonicalName,
+      input.addedById,
+      input.addedByName,
+      now
+    );
 
     const subscription = this.getSubscription(
       input.guildId,
@@ -237,13 +264,9 @@ export class SubscriptionRepository {
     leagueCode: LeagueCode,
     externalTeamId: string
   ): TeamSubscription | null {
-    const row = this.db
-      .prepare(
-        `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
-         FROM subscriptions
-         WHERE guild_id = ? AND league_code = ? AND external_team_id = ?`
-      )
-      .get(guildId, leagueCode, externalTeamId) as SubscriptionRow | undefined;
+    const row = this.getSubscriptionStmt.get(guildId, leagueCode, externalTeamId) as
+      | SubscriptionRow
+      | undefined;
 
     return row ? mapSubscriptionRow(row) : null;
   }
@@ -288,34 +311,15 @@ export class SubscriptionRepository {
       return null;
     }
 
-    this.db
-      .prepare(
-        `DELETE FROM subscriptions
-         WHERE guild_id = ? AND league_code = ? AND external_team_id = ?`
-      )
-      .run(guildId, leagueCode, externalTeamId);
+    this.deleteSubscriptionStmt.run(guildId, leagueCode, externalTeamId);
 
     return existing;
   }
 
   listSubscriptions(guildId: string, leagueCode?: LeagueCode): TeamSubscription[] {
     const rows = leagueCode
-      ? (this.db
-          .prepare(
-            `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
-             FROM subscriptions
-             WHERE guild_id = ? AND league_code = ?
-             ORDER BY league_code ASC, canonical_name ASC`
-          )
-          .all(guildId, leagueCode) as SubscriptionRow[])
-      : (this.db
-          .prepare(
-            `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
-             FROM subscriptions
-             WHERE guild_id = ?
-             ORDER BY league_code ASC, canonical_name ASC`
-          )
-          .all(guildId) as SubscriptionRow[]);
+      ? (this.listSubscriptionsByLeagueStmt.all(guildId, leagueCode) as SubscriptionRow[])
+      : (this.listAllSubscriptionsStmt.all(guildId) as SubscriptionRow[]);
 
     return rows.map(mapSubscriptionRow);
   }

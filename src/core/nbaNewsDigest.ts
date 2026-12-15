@@ -172,12 +172,31 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   const fetchNews = deps.fetchTeamNews ?? ((teamId: string) => fetchNbaTeamNews(teamId, 8));
   const fetchRss = deps.fetchRefereeRss ?? (() => fetchNbaRefereeRss());
 
-  let transactions: NbaTransactionItem[] = [];
-  try {
-    transactions = await fetchTx();
-  } catch (err) {
-    deps.logger.warn({ err }, 'Failed fetching NBA transactions for news digest');
-  }
+  const [transactions, teamNewsPerSub, rssItems] = await Promise.all([
+    fetchTx().catch((err: unknown): NbaTransactionItem[] => {
+      deps.logger.warn({ err }, 'Failed fetching NBA transactions for news digest');
+      return [];
+    }),
+    Promise.all(
+      subs.map((sub) =>
+        fetchNews(sub.externalTeamId).catch((err: unknown): NbaTeamNewsItem[] => {
+          deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
+          return [];
+        })
+      )
+    ),
+    fetchRss().catch((err: unknown): NbaRefereeRssItem[] => {
+      deps.logger.warn({ err }, 'Failed fetching NBA L2M Google News RSS');
+      return [];
+    }),
+  ]);
+
+  const recentMatchByTeamId = new Map<string, boolean>(
+    subs.map((sub) => [
+      sub.externalTeamId,
+      deps.matchRepo.hasRecentMatchWithinHours('nba', sub.externalTeamId, 24, now),
+    ])
+  );
 
   const sections: NbaNewsDigestTeamSection[] = [];
   const itemsToMark: Array<{
@@ -186,19 +205,14 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     publishedAt: string;
   }> = [];
 
-  for (const sub of subs) {
-    const recentMatch = deps.matchRepo.hasRecentMatchWithinHours('nba', sub.externalTeamId, 24, now);
+  for (let i = 0; i < subs.length; i += 1) {
+    const sub = subs[i]!;
+    const recentMatch = recentMatchByTeamId.get(sub.externalTeamId) ?? false;
     const unseenTx = transactions
       .filter((tx) => tx.teamId === sub.externalTeamId && !deps.newsRepo.hasSeen(tx.itemKey))
       .slice(0, MAX_ITEMS_PER_TEAM);
 
-    let teamNews: NbaTeamNewsItem[] = [];
-    try {
-      teamNews = await fetchNews(sub.externalTeamId);
-    } catch (err) {
-      deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
-    }
-
+    const teamNews = teamNewsPerSub[i] ?? [];
     const unseenNews = teamNews
       .filter((item) => !deps.newsRepo.hasSeen(item.itemKey))
       .slice(0, Math.max(0, MAX_ITEMS_PER_TEAM - unseenTx.length));
@@ -227,17 +241,8 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     }
   }
 
-  let rssItems: NbaRefereeRssItem[] = [];
-  try {
-    rssItems = await fetchRss();
-  } catch (err) {
-    deps.logger.warn({ err }, 'Failed fetching NBA L2M Google News RSS');
-  }
-
   const subscribedNames = subs.map((s) => s.canonicalName);
-  const recentAnySubscribed = subs.some((s) =>
-    deps.matchRepo.hasRecentMatchWithinHours('nba', s.externalTeamId, 24, now)
-  );
+  const recentAnySubscribed = Array.from(recentMatchByTeamId.values()).some(Boolean);
   const unseenL2m = rssItems
     .filter((item) => !deps.newsRepo.hasSeen(item.itemKey))
     .filter((item) => matchesAnySubscribedTeam(item.title, subscribedNames).matches || subs.length > 0)
