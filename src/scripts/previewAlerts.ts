@@ -532,7 +532,7 @@ async function run(): Promise<void> {
     const repo = new SettingsRepository(db);
     const channelId =
       target === 'nba-news'
-        ? repo.resolveNewsChannel(config.discordGuildId)
+        ? repo.resolveNewsChannel(config.discordGuildId, 'nba')
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
       throw new Error(

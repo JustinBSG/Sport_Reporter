@@ -185,13 +185,17 @@ export class SettingsRepository {
     return this.getServerSettings(guildId)?.defaultChannelId ?? null;
   }
 
-  resolveNewsChannel(guildId: string): string | null {
+  resolveNewsChannel(guildId: string, fallbackLeague?: LeagueCode): string | null {
     const settings = this.getServerSettings(guildId);
     if (settings?.newsChannelId) {
       return settings.newsChannelId;
     }
 
-    return this.resolveChannelForLeague(guildId, 'nba');
+    if (fallbackLeague) {
+      return this.resolveChannelForLeague(guildId, fallbackLeague);
+    }
+
+    return settings?.defaultChannelId ?? null;
   }
 
   recordAudit(

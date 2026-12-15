@@ -158,7 +158,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
-  const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId);
+  const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'nba');
   if (!channelId) {
     deps.logger.warn({ guildId: deps.guildId }, 'Skipping NBA news digest: no target channel configured');
     return { sent: false, channelId: null, itemCount: 0 };

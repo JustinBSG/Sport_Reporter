@@ -55,7 +55,11 @@ import {
   type TeamButtonInteraction,
   type TeamCommandInteraction,
 } from './commands/team.js';
-import { ensureOnboardingChannel, type OnboardingGuild } from './onboarding.js';
+import {
+  ensureNewsChannel,
+  ensureOnboardingChannel,
+  type OnboardingGuild,
+} from './onboarding.js';
 
 export interface DiscordBotOptions {
   config: AppConfig;
@@ -112,7 +116,9 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
     try {
       const guild = await readyClient.guilds.fetch(config.discordGuildId);
-      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+      const onboardingGuild = guild as unknown as OnboardingGuild;
+      await ensureOnboardingChannel(onboardingGuild, repo, logger);
+      await ensureNewsChannel(onboardingGuild, repo, logger);
     } catch (err) {
       logger.error(
         { err, guildId: config.discordGuildId },
@@ -139,7 +145,9 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     }
 
     try {
-      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+      const onboardingGuild = guild as unknown as OnboardingGuild;
+      await ensureOnboardingChannel(onboardingGuild, repo, logger);
+      await ensureNewsChannel(onboardingGuild, repo, logger);
     } catch (err) {
       logger.error({ err, guildId: guild.id }, 'Failed to onboard newly joined guild');
     }

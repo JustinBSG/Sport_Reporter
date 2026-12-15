@@ -6,6 +6,8 @@ import { initDatabase } from '../src/db/database.js';
 import { SettingsRepository } from '../src/db/repositories.js';
 import {
   DEFAULT_CHANNEL_NAME,
+  DEFAULT_NEWS_CHANNEL_NAME,
+  ensureNewsChannel,
   ensureOnboardingChannel,
   type OnboardingGuild,
   type OnboardingTextChannel,
@@ -111,6 +113,39 @@ describe('ensureOnboardingChannel', () => {
     expect(result).toEqual({ status: 'missing_permission' });
     expect(guild.channels.create).not.toHaveBeenCalled();
     expect(repo.getServerSettings('guild-1')).toBeNull();
+    db.close();
+  });
+});
+
+describe('ensureNewsChannel', () => {
+  it('links existing #sport-news without overwriting default channel and creates #sport-news when missing', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    repo.setDefaultChannel('guild-1', 'chan-default', 'Justin');
+
+    const existingNews: OnboardingTextChannel = {
+      id: 'chan-news-1',
+      name: DEFAULT_NEWS_CHANNEL_NAME,
+      type: ChannelType.GuildText,
+      send: vi.fn(async () => undefined),
+    };
+    const { guild: linkedGuild } = makeGuildMock({ channels: [existingNews], hasManageChannels: true });
+    const linkedResult = await ensureNewsChannel(linkedGuild, repo, createLogger('silent'));
+    expect(linkedResult).toEqual({ status: 'linked_existing', channelId: 'chan-news-1' });
+    expect(repo.getServerSettings('guild-1')?.defaultChannelId).toBe('chan-default');
+    expect(repo.getServerSettings('guild-1')?.newsChannelId).toBe('chan-news-1');
+
+    // Separate guild without #sport-news creates it automatically when Manage Channels is granted
+    const { guild: freshGuild, sentMessages } = makeGuildMock({ hasManageChannels: true });
+    freshGuild.id = 'guild-2';
+    const createdResult = await ensureNewsChannel(freshGuild, repo, createLogger('silent'));
+    expect(createdResult).toEqual({ status: 'created', channelId: 'chan-created-1' });
+    expect(freshGuild.channels.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: DEFAULT_NEWS_CHANNEL_NAME })
+    );
+    expect(sentMessages).toHaveLength(1);
+    expect(repo.getServerSettings('guild-2')?.newsChannelId).toBe('chan-created-1');
+    expect(repo.listRecentAudit('guild-2')[0]?.action).toBe('news_channel_created');
     db.close();
   });
 });
