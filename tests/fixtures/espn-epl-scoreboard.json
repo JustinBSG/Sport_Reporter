@@ -1,0 +1,162 @@
+{
+  "leagues": [
+    {
+      "name": "English Premier League",
+      "abbreviation": "ENG.1"
+    }
+  ],
+  "events": [
+    {
+      "id": "401879205",
+      "date": "2026-12-15T19:30Z",
+      "name": "Liverpool at Arsenal",
+      "status": {
+        "type": {
+          "name": "STATUS_SCHEDULED",
+          "state": "pre",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "winner": false,
+              "score": "0",
+              "team": {
+                "id": "359",
+                "displayName": "Arsenal",
+                "abbreviation": "ARS"
+              }
+            },
+            {
+              "homeAway": "away",
+              "winner": false,
+              "score": "0",
+              "team": {
+                "id": "364",
+                "displayName": "Liverpool",
+                "abbreviation": "LIV"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401879206",
+      "date": "2026-12-14T15:00Z",
+      "name": "Chelsea at Manchester United",
+      "status": {
+        "type": {
+          "name": "STATUS_FULL_TIME",
+          "state": "post",
+          "completed": true
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "winner": false,
+              "score": "2",
+              "team": {
+                "id": "360",
+                "displayName": "Manchester United",
+                "abbreviation": "MAN"
+              }
+            },
+            {
+              "homeAway": "away",
+              "winner": false,
+              "score": "2",
+              "team": {
+                "id": "363",
+                "displayName": "Chelsea",
+                "abbreviation": "CHE"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401879207",
+      "date": "2026-12-15T17:30Z",
+      "name": "Tottenham Hotspur at Manchester City",
+      "status": {
+        "type": {
+          "name": "STATUS_HALFTIME",
+          "state": "in",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "winner": false,
+              "score": "1",
+              "team": {
+                "id": "382",
+                "displayName": "Manchester City",
+                "abbreviation": "MNC"
+              }
+            },
+            {
+              "homeAway": "away",
+              "winner": false,
+              "score": "0",
+              "team": {
+                "id": "367",
+                "displayName": "Tottenham Hotspur",
+                "abbreviation": "TOT"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401879208",
+      "date": "2026-12-16T20:00Z",
+      "name": "Newcastle United at Everton",
+      "status": {
+        "type": {
+          "name": "STATUS_POSTPONED",
+          "state": "pre",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "winner": false,
+              "score": "0",
+              "team": {
+                "id": "368",
+                "displayName": "Everton",
+                "abbreviation": "EVE"
+              }
+            },
+            {
+              "homeAway": "away",
+              "winner": false,
+              "score": "0",
+              "team": {
+                "id": "361",
+                "displayName": "Newcastle United",
+                "abbreviation": "NEW"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

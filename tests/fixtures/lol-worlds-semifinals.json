@@ -1,0 +1,31 @@
+{
+  "data": {
+    "schedule": {
+      "events": [
+        {
+          "startTime": "2026-11-08T22:00:00Z",
+          "state": "completed",
+          "type": "match",
+          "blockName": "Semifinals",
+          "league": { "name": "Worlds", "slug": "worlds" },
+          "match": {
+            "id": "115660540726095121",
+            "strategy": { "type": "bestOf", "count": 5 },
+            "teams": [
+              {
+                "name": "BILIBILI GAMING",
+                "code": "BLG",
+                "result": { "outcome": "win", "gameWins": 3 }
+              },
+              {
+                "name": "T1",
+                "code": "T1",
+                "result": { "outcome": "loss", "gameWins": 1 }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

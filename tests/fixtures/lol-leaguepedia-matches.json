@@ -1,0 +1,88 @@
+{
+  "cargoquery": [
+    {
+      "title": {
+        "Team1": "T1",
+        "Team2": "G2 Esports",
+        "DateTime UTC": "2026-12-14 14:00:00",
+        "Team1Score": "2",
+        "Team2Score": "1",
+        "Winner": "1",
+        "BestOf": "3",
+        "ShownName": "Esports World Cup 2026",
+        "Tab": "Semifinals",
+        "OverviewPage": "Esports_World_Cup/2026"
+      }
+    },
+    {
+      "title": {
+        "Team1": "T1",
+        "Team2": "Gen.G",
+        "DateTime UTC": "2026-12-15 08:00:00",
+        "Team1Score": null,
+        "Team2Score": null,
+        "Winner": null,
+        "BestOf": "3",
+        "ShownName": "LCK 2026",
+        "Tab": "Week 1",
+        "OverviewPage": "LCK/2026_Season/Spring_Season"
+      }
+    },
+    {
+      "title": {
+        "Team1": "T1",
+        "Team2": "G2 Esports",
+        "DateTime UTC": "2026-12-16 14:00:00",
+        "Team1Score": null,
+        "Team2Score": null,
+        "Winner": null,
+        "BestOf": "3",
+        "ShownName": "Esports World Cup 2026",
+        "Tab": "Semifinals",
+        "OverviewPage": "Esports_World_Cup/2026"
+      }
+    },
+    {
+      "title": {
+        "Team1": "Gen.G",
+        "Team2": "Hanwha Life Esports",
+        "DateTime UTC": "2026-12-17 09:00:00",
+        "Team1Score": "0",
+        "Team2Score": "2",
+        "Winner": "2",
+        "BestOf": "3",
+        "ShownName": "KeSPA Cup 2026",
+        "Tab": "Group A",
+        "OverviewPage": "2026_LoL_KeSPA_Cup"
+      }
+    },
+    {
+      "title": {
+        "Team1": "T1",
+        "Team2": "G2 Esports",
+        "DateTime UTC": "2026-12-18 17:00:00",
+        "Team1Score": "1",
+        "Team2Score": "0",
+        "Winner": "1",
+        "BestOf": "1",
+        "ShownName": "Red Bull League of Its Own 2026",
+        "Tab": "Showmatch",
+        "OverviewPage": "Red_Bull_League_of_Its_Own/2026"
+      }
+    },
+    {
+      "title": {
+        "Team1": "TBD",
+        "Team2": "T1",
+        "DateTime UTC": "2026-12-19 15:00:00",
+        "Team1Score": null,
+        "Team2Score": null,
+        "Winner": null,
+        "BestOf": "5",
+        "ShownName": "Esports World Cup 2026",
+        "Tab": "Finals",
+        "OverviewPage": "Esports_World_Cup/2026"
+      }
+    }
+  ]
+}

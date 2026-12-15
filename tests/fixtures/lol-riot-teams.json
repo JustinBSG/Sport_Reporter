@@ -1,0 +1,61 @@
+{
+  "t1": {
+    "data": {
+      "teams": [
+        {
+          "id": "98767991853197861",
+          "slug": "t1",
+          "code": "T1",
+          "name": "T1",
+          "players": [
+            { "summonerName": "Doran", "role": "top" },
+            { "summonerName": "Oner", "role": "jungle" },
+            { "summonerName": "Faker", "role": "mid" },
+            { "summonerName": "Gumayusi", "role": "bottom" },
+            { "summonerName": "Keria", "role": "support" },
+            { "summonerName": "Eclipse", "role": "bottom" },
+            { "summonerName": "Painter", "role": "jungle" }
+          ]
+        }
+      ]
+    }
+  },
+  "gen-g": {
+    "data": {
+      "teams": [
+        {
+          "id": "98767991866905403",
+          "slug": "gen-g",
+          "code": "GEN",
+          "name": "Gen.G Esports",
+          "players": [
+            { "summonerName": "Kiin", "role": "top" },
+            { "summonerName": "Canyon", "role": "jungle" },
+            { "summonerName": "Chovy", "role": "mid" },
+            { "summonerName": "Ruler", "role": "bottom" },
+            { "summonerName": "Duro", "role": "support" }
+          ]
+        }
+      ]
+    }
+  },
+  "bilibili-gaming": {
+    "data": {
+      "teams": [
+        {
+          "id": "107561144123456789",
+          "slug": "bilibili-gaming",
+          "code": "BLG",
+          "name": "Bilibili Gaming",
+          "players": [
+            { "summonerName": "Bin", "role": "top" },
+            { "summonerName": "Wei", "role": "jungle" },
+            { "summonerName": "knight", "role": "mid" },
+            { "summonerName": "Elk", "role": "bottom" },
+            { "summonerName": "ON", "role": "support" }
+          ]
+        }
+      ]
+    }
+  }
+}

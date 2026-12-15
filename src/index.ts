@@ -1,0 +1,124 @@
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadEnv } from './config/env.js';
+import { HealthWatchdog } from './core/healthWatchdog.js';
+import { createLogger } from './core/logger.js';
+import { MatchEvaluator } from './core/matchEvaluator.js';
+import { AdaptiveScheduler } from './core/scheduler.js';
+import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
+import { runDailyBackup } from './db/backup.js';
+import { initDatabase } from './db/database.js';
+import { HealthRepository } from './db/health.js';
+import { MatchRepository } from './db/matches.js';
+import { SettingsRepository } from './db/repositories.js';
+import { SubscriptionRepository } from './db/subscriptions.js';
+import { createDiscordBot } from './discord/client.js';
+import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
+import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
+import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
+import { createLolRiotProvider } from './providers/lol/riotProvider.js';
+
+export async function main(): Promise<void> {
+  const config = loadEnv();
+  const logger = createLogger(config.logLevel);
+
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const migrationsDir = path.resolve(currentDir, '..', 'migrations');
+
+  const db = await initDatabase({
+    dbPath: config.dbPath,
+    migrationsDir,
+    backupsDir: config.backupsDir,
+    logger,
+  });
+
+  const repo = new SettingsRepository(db);
+  const subRepo = new SubscriptionRepository(db);
+  const matchRepo = new MatchRepository(db);
+  const healthRepo = new HealthRepository(db);
+  const startedAtMs = Date.now();
+  const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
+  logger.info({ seededCount }, 'Synced default team catalog');
+
+  const schedulerRef: { current?: AdaptiveScheduler } = {};
+
+  const bot = createDiscordBot({
+    config,
+    db,
+    repo,
+    subRepo,
+    healthRepo,
+    matchRepo,
+    startedAtMs,
+    logger,
+    onReady: () => {
+      schedulerRef.current?.start();
+    },
+  });
+
+  const lolProvider = createLolHybridProvider({
+    riotProvider: createLolRiotProvider({ apiKey: config.lolEsportsApiKey }),
+    leaguepediaProvider: createLolLeaguepediaProvider({
+      botUser: config.leaguepediaBotUser,
+      botPass: config.leaguepediaBotPass,
+      logger,
+    }),
+    logger,
+  });
+
+  const watchdog = new HealthWatchdog({
+    guildId: config.discordGuildId,
+    ownerDiscordId: config.ownerDiscordId,
+    healthRepo,
+    settingsRepo: repo,
+    dispatcher: bot,
+    logger,
+  });
+
+  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
+  const scheduler = new AdaptiveScheduler({
+    guildId: config.discordGuildId,
+    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
+    evaluator,
+    watchdog,
+    onDailyBackup: async () => {
+      await runDailyBackup(db, config.backupsDir, { logger });
+    },
+    logger,
+  });
+  schedulerRef.current = scheduler;
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    logger.info({ signal }, 'Shutting down Sport Reporter');
+    scheduler.stop();
+    await bot.stop();
+    db.close();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  await bot.start();
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  main().catch((err: unknown) => {
+    const logger = createLogger(process.env.LOG_LEVEL ?? 'info');
+    logger.fatal({ err }, 'Fatal error during Sport Reporter startup');
+    process.exit(1);
+  });
+}

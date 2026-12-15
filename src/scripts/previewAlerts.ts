@@ -1,0 +1,370 @@
+import 'dotenv/config';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { REST, Routes, type EmbedBuilder } from 'discord.js';
+import { loadEnv } from '../config/env.js';
+import {
+  assertNoSpoilerLeak,
+  formatFinalResultEmbed,
+  formatPreGameEmbed,
+} from '../core/spoilerFormatter.js';
+import { initDatabase } from '../db/database.js';
+import { SettingsRepository } from '../db/repositories.js';
+import type {
+  CanonicalMatch,
+  CanonicalRoster,
+  LeagueCode,
+  LeagueProvider,
+  TrackedMatchRecord,
+} from '../domain/types.js';
+import {
+  addUtcDays,
+  createEspnEplProvider,
+  createEspnNbaProvider,
+  fetchEspnScoreboardByDate,
+  formatEspnDate,
+} from '../providers/espn/espnProvider.js';
+import { fetchJson, type JsonFetcher } from '../providers/http.js';
+import {
+  createLolLeaguepediaProvider,
+  fetchLeaguepediaTournamentMatches,
+} from '../providers/lol/leaguepediaProvider.js';
+import { createLolRiotProvider, fetchRiotLeagueMatches } from '../providers/lol/riotProvider.js';
+
+export type PreviewTarget = 'nba' | 'epl' | 'lol' | 'worlds' | 'ewc';
+
+export interface BuildSampleEmbedsOptions {
+  apiKey?: string;
+  botUser?: string;
+  botPass?: string;
+  nowProvider?: () => Date;
+  riotFetcher?: JsonFetcher;
+  leaguepediaFetcher?: JsonFetcher;
+  espnFetcher?: JsonFetcher;
+  minIntervalMs?: number;
+}
+
+function isPreviewTarget(value: string | undefined): value is PreviewTarget {
+  return (
+    value === 'nba' ||
+    value === 'epl' ||
+    value === 'lol' ||
+    value === 'worlds' ||
+    value === 'ewc'
+  );
+}
+
+export function parsePreviewArgs(argv: string[]): {
+  target: PreviewTarget;
+  league: LeagueCode;
+  dryRun: boolean;
+} {
+  const leagueIdx = argv.indexOf('--league');
+  const positional = argv.find((arg) => isPreviewTarget(arg));
+  const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
+  const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
+  const league: LeagueCode = target === 'worlds' || target === 'ewc' ? 'lol' : target;
+  const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
+  return { target, league, dryRun };
+}
+
+function toTrackedMatch(match: CanonicalMatch): TrackedMatchRecord {
+  return {
+    id: 1,
+    leagueCode: match.leagueCode,
+    source: match.source,
+    externalMatchId: match.externalMatchId,
+    dedupKey: match.dedupKey,
+    tournamentName: match.tournamentName,
+    homeTeamId: match.homeTeamId,
+    awayTeamId: match.awayTeamId,
+    homeName: match.homeName,
+    awayName: match.awayName,
+    scheduledStartUtc: match.scheduledStartUtc,
+    status: 'SCHEDULED',
+    finalConfirmCount: 0,
+    lastPayloadJson: '{}',
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+async function fetchBestLolRoster(
+  match: CanonicalMatch,
+  leaguepediaProvider: LeagueProvider,
+  riotProvider: LeagueProvider
+): Promise<CanonicalRoster> {
+  const tracked = toTrackedMatch(match);
+  const lpRoster = await leaguepediaProvider.fetchPreGameRoster(tracked);
+  if (lpRoster.quality !== 'unavailable') {
+    return lpRoster;
+  }
+  return riotProvider.fetchPreGameRoster(tracked);
+}
+
+async function buildWorldsPreview(options: BuildSampleEmbedsOptions) {
+  const nowProvider = options.nowProvider ?? (() => new Date());
+  const allMatches = await fetchRiotLeagueMatches('worlds', {
+    apiKey: options.apiKey,
+    fetcher: options.riotFetcher,
+    nowProvider,
+  });
+
+  const finalMatches = allMatches.filter((m) => m.status === 'FINAL' && m.result);
+  const blgVsT1Semi = finalMatches
+    .filter(
+      (m) =>
+        m.tournamentName.toLowerCase().includes('semifinal') &&
+        ((m.homeTeamId === 'blg' && m.awayTeamId === 't1') ||
+          (m.homeTeamId === 't1' && m.awayTeamId === 'blg'))
+    )
+    .at(-1);
+
+  const match =
+    blgVsT1Semi ??
+    finalMatches.filter((m) => m.tournamentName.toLowerCase().includes('semifinal')).at(-1) ??
+    finalMatches.at(-1);
+
+  if (!match || !match.result) {
+    throw new Error('No completed Worlds match found from live Riot API.');
+  }
+
+  const leaguepediaProvider = createLolLeaguepediaProvider({
+    botUser: options.botUser,
+    botPass: options.botPass,
+    minIntervalMs: options.minIntervalMs ?? 1500,
+    fetcher: options.leaguepediaFetcher,
+    nowProvider,
+  });
+  const riotProvider = createLolRiotProvider({
+    apiKey: options.apiKey,
+    fetcher: options.riotFetcher,
+    nowProvider,
+  });
+
+  const roster = await fetchBestLolRoster(match, leaguepediaProvider, riotProvider);
+  const preGameEmbed = formatPreGameEmbed(match, roster);
+  const finalEmbed = formatFinalResultEmbed(match, match.result);
+  assertNoSpoilerLeak(finalEmbed);
+  return { preGameEmbed, finalEmbed };
+}
+
+async function buildLolLckPreview(options: BuildSampleEmbedsOptions) {
+  const nowProvider = options.nowProvider ?? (() => new Date());
+  const allMatches = await fetchRiotLeagueMatches('lck', {
+    apiKey: options.apiKey,
+    fetcher: options.riotFetcher,
+    nowProvider,
+  });
+
+  const finished = allMatches.filter((m) => m.status === 'FINAL' && m.result).at(-1);
+  if (!finished || !finished.result) {
+    throw new Error('No completed LCK match found from live Riot API.');
+  }
+  const scheduled = allMatches.find((m) => m.status === 'SCHEDULED') ?? finished;
+
+  const leaguepediaProvider = createLolLeaguepediaProvider({
+    botUser: options.botUser,
+    botPass: options.botPass,
+    minIntervalMs: options.minIntervalMs ?? 1500,
+    fetcher: options.leaguepediaFetcher,
+    nowProvider,
+  });
+  const riotProvider = createLolRiotProvider({
+    apiKey: options.apiKey,
+    fetcher: options.riotFetcher,
+    nowProvider,
+  });
+
+  const roster = await fetchBestLolRoster(scheduled, leaguepediaProvider, riotProvider);
+  const preGameEmbed = formatPreGameEmbed(scheduled, roster);
+  const finalEmbed = formatFinalResultEmbed(finished, finished.result);
+  assertNoSpoilerLeak(finalEmbed);
+  return { preGameEmbed, finalEmbed };
+}
+
+async function buildEwcPreview(options: BuildSampleEmbedsOptions) {
+  const nowProvider = options.nowProvider ?? (() => new Date());
+  const lpOptions = {
+    botUser: options.botUser,
+    botPass: options.botPass,
+    minIntervalMs: options.minIntervalMs ?? 1500,
+    fetcher: options.leaguepediaFetcher,
+    nowProvider,
+  };
+
+  const allMatches = await fetchLeaguepediaTournamentMatches('Esports World Cup', lpOptions);
+  const finished = allMatches.filter((m) => m.status === 'FINAL' && m.result).at(-1);
+  if (!finished || !finished.result) {
+    throw new Error('No completed Esports World Cup match found from live Leaguepedia API.');
+  }
+  const scheduled = allMatches.find((m) => m.status === 'SCHEDULED') ?? finished;
+
+  const leaguepediaProvider = createLolLeaguepediaProvider(lpOptions);
+  const riotProvider = createLolRiotProvider({
+    apiKey: options.apiKey,
+    fetcher: options.riotFetcher,
+    nowProvider,
+  });
+
+  const roster = await fetchBestLolRoster(scheduled, leaguepediaProvider, riotProvider);
+  const preGameEmbed = formatPreGameEmbed(scheduled, roster);
+  const finalEmbed = formatFinalResultEmbed(finished, finished.result);
+  assertNoSpoilerLeak(finalEmbed);
+  return { preGameEmbed, finalEmbed };
+}
+
+async function buildEspnPreview(
+  leagueCode: 'nba' | 'epl',
+  options: BuildSampleEmbedsOptions
+) {
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const nowProvider = options.nowProvider ?? (() => new Date());
+  const base = nowProvider();
+  const provider =
+    leagueCode === 'nba'
+      ? createEspnNbaProvider(fetcher, nowProvider)
+      : createEspnEplProvider(fetcher, nowProvider);
+
+  const dayCache = new Map<string, CanonicalMatch[]>();
+  const getDayMatches = async (offset: number): Promise<CanonicalMatch[]> => {
+    const dateKey = formatEspnDate(addUtcDays(base, offset));
+    const cached = dayCache.get(dateKey);
+    if (cached) {
+      return cached;
+    }
+    const fetched = await fetchEspnScoreboardByDate(leagueCode, dateKey, fetcher);
+    dayCache.set(dateKey, fetched);
+    return fetched;
+  };
+
+  let finished: CanonicalMatch | undefined;
+  for (let offset = 0; offset >= -7; offset -= 1) {
+    const dayMatches = await getDayMatches(offset);
+    const finals = dayMatches.filter((m) => m.status === 'FINAL' && m.result);
+    if (finals.length > 0) {
+      finished = finals[0];
+      break;
+    }
+  }
+
+  if (!finished || !finished.result) {
+    throw new Error(`No recent completed ${leagueCode.toUpperCase()} match found from live ESPN API.`);
+  }
+
+  let scheduled: CanonicalMatch | undefined;
+  for (let offset = 0; offset <= 3; offset += 1) {
+    const dayMatches = await getDayMatches(offset);
+    const upcoming = dayMatches.find((m) => m.status === 'SCHEDULED');
+    if (upcoming) {
+      scheduled = upcoming;
+      break;
+    }
+  }
+
+  let preGameMatch = scheduled ?? finished;
+  let roster = await provider.fetchPreGameRoster(toTrackedMatch(preGameMatch));
+  if (roster.quality === 'unavailable' && scheduled) {
+    preGameMatch = finished;
+    roster = await provider.fetchPreGameRoster(toTrackedMatch(finished));
+  }
+
+  const preGameEmbed = formatPreGameEmbed(preGameMatch, roster);
+  const finalEmbed = formatFinalResultEmbed(finished, finished.result);
+  assertNoSpoilerLeak(finalEmbed);
+  return { preGameEmbed, finalEmbed };
+}
+
+export async function buildSampleEmbeds(
+  target: PreviewTarget,
+  options: BuildSampleEmbedsOptions = {}
+) {
+  if (target === 'worlds') {
+    return buildWorldsPreview(options);
+  }
+  if (target === 'lol') {
+    return buildLolLckPreview(options);
+  }
+  if (target === 'ewc') {
+    return buildEwcPreview(options);
+  }
+  return buildEspnPreview(target, options);
+}
+
+export interface RestPoster {
+  post(fullRoute: `/${string}`, options: { body: unknown }): Promise<unknown>;
+}
+
+export async function sendPreviewEmbeds(
+  rest: RestPoster,
+  channelId: string,
+  preGameEmbed: EmbedBuilder,
+  finalEmbed: EmbedBuilder
+): Promise<void> {
+  const route = Routes.channelMessages(channelId);
+  await rest.post(route, { body: { embeds: [preGameEmbed.toJSON()] } });
+  await rest.post(route, { body: { embeds: [finalEmbed.toJSON()] } });
+}
+
+async function run(): Promise<void> {
+  const { target, league, dryRun } = parsePreviewArgs(process.argv.slice(2));
+  const { preGameEmbed, finalEmbed } = await buildSampleEmbeds(target, {
+    apiKey: process.env.LOL_ESPORTS_API_KEY?.trim() || undefined,
+    botUser: process.env.LEAGUEPEDIA_BOT_USER?.trim() || undefined,
+    botPass: process.env.LEAGUEPEDIA_BOT_PASS?.trim() || undefined,
+  });
+
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        target,
+        league,
+        preGamePreview: preGameEmbed.toJSON(),
+        finalResultPreview: finalEmbed.toJSON(),
+      },
+      null,
+      2
+    )}\n`
+  );
+
+  if (dryRun) {
+    process.stdout.write('Dry run only — skipped posting to Discord.\n');
+    return;
+  }
+
+  const config = loadEnv();
+  const migrationsDir = path.resolve(process.cwd(), 'migrations');
+  const db = await initDatabase({
+    dbPath: config.dbPath,
+    migrationsDir,
+    backupsDir: config.backupsDir,
+  });
+
+  try {
+    const repo = new SettingsRepository(db);
+    const channelId = repo.resolveChannelForLeague(config.discordGuildId, league);
+    if (!channelId) {
+      throw new Error(
+        `No target Discord channel configured for ${league}. Start the bot or run /channel set first.`
+      );
+    }
+
+    const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
+    await sendPreviewEmbeds(rest, channelId, preGameEmbed, finalEmbed);
+    process.stdout.write(
+      `Sent ${target.toUpperCase()} preview cards to Discord channel ${channelId}.\n`
+    );
+  } finally {
+    db.close();
+  }
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  run().catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`Preview error: ${msg}\n`);
+    process.exit(1);
+  });
+}

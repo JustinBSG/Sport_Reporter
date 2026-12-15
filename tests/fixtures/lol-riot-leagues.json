@@ -1,0 +1,11 @@
+{
+  "data": {
+    "leagues": [
+      { "id": "98767991310872058", "slug": "lck", "name": "LCK" },
+      { "id": "113464388705111224", "slug": "first_stand", "name": "First Stand" },
+      { "id": "98767991325878492", "slug": "msi", "name": "MSI" },
+      { "id": "98767975604431411", "slug": "worlds", "name": "Worlds" },
+      { "id": "98767991335774713", "slug": "lck_challengers_league", "name": "LCK Challengers" }
+    ]
+  }
+}

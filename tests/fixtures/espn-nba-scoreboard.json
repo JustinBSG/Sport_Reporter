@@ -1,0 +1,89 @@
+{
+  "leagues": [
+    {
+      "name": "National Basketball Association",
+      "abbreviation": "NBA"
+    }
+  ],
+  "events": [
+    {
+      "id": "401910104",
+      "date": "2026-12-15T03:00Z",
+      "name": "Boston Celtics at Los Angeles Lakers",
+      "status": {
+        "type": {
+          "name": "STATUS_SCHEDULED",
+          "state": "pre",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "notes": [
+            {
+              "headline": "NBA Cup"
+            }
+          ],
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "0",
+              "team": {
+                "id": "13",
+                "displayName": "Los Angeles Lakers",
+                "abbreviation": "LAL"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "0",
+              "team": {
+                "id": "2",
+                "displayName": "Boston Celtics",
+                "abbreviation": "BOS"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401910098",
+      "date": "2026-12-14T01:00Z",
+      "name": "Golden State Warriors at Miami Heat",
+      "status": {
+        "type": {
+          "name": "STATUS_FINAL",
+          "state": "post",
+          "completed": true
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "winner": true,
+              "score": "118",
+              "team": {
+                "id": "14",
+                "displayName": "Miami Heat",
+                "abbreviation": "MIA"
+              }
+            },
+            {
+              "homeAway": "away",
+              "winner": false,
+              "score": "111",
+              "team": {
+                "id": "9",
+                "displayName": "Golden State Warriors",
+                "abbreviation": "GS"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

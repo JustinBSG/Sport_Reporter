@@ -1,0 +1,48 @@
+{
+  "rosters": [
+    {
+      "homeAway": "home",
+      "team": {
+        "id": "359",
+        "displayName": "Arsenal"
+      },
+      "formation": "4-3-3",
+      "roster": [
+        { "starter": true, "athlete": { "displayName": "David Raya" }, "position": { "abbreviation": "G" } },
+        { "starter": true, "athlete": { "displayName": "Ben White" }, "position": { "abbreviation": "RB" } },
+        { "starter": true, "athlete": { "displayName": "William Saliba" }, "position": { "abbreviation": "CB" } },
+        { "starter": true, "athlete": { "displayName": "Gabriel Magalhaes" }, "position": { "abbreviation": "CB" } },
+        { "starter": true, "athlete": { "displayName": "Jurrien Timber" }, "position": { "abbreviation": "LB" } },
+        { "starter": true, "athlete": { "displayName": "Martin Odegaard" }, "position": { "abbreviation": "CM" } },
+        { "starter": true, "athlete": { "displayName": "Declan Rice" }, "position": { "abbreviation": "CM" } },
+        { "starter": true, "athlete": { "displayName": "Mikel Merino" }, "position": { "abbreviation": "CM" } },
+        { "starter": true, "athlete": { "displayName": "Bukayo Saka" }, "position": { "abbreviation": "RW" } },
+        { "starter": true, "athlete": { "displayName": "Kai Havertz" }, "position": { "abbreviation": "ST" } },
+        { "starter": true, "athlete": { "displayName": "Gabriel Martinelli" }, "position": { "abbreviation": "LW" } },
+        { "starter": false, "athlete": { "displayName": "Leandro Trossard" }, "position": { "abbreviation": "F" } }
+      ]
+    },
+    {
+      "homeAway": "away",
+      "team": {
+        "id": "364",
+        "displayName": "Liverpool"
+      },
+      "formation": "4-2-3-1",
+      "roster": [
+        { "starter": true, "athlete": { "displayName": "Alisson Becker" }, "position": { "abbreviation": "G" } },
+        { "starter": true, "athlete": { "displayName": "Trent Alexander-Arnold" }, "position": { "abbreviation": "RB" } },
+        { "starter": true, "athlete": { "displayName": "Ibrahima Konate" }, "position": { "abbreviation": "CB" } },
+        { "starter": true, "athlete": { "displayName": "Virgil van Dijk" }, "position": { "abbreviation": "CB" } },
+        { "starter": true, "athlete": { "displayName": "Andrew Robertson" }, "position": { "abbreviation": "LB" } },
+        { "starter": true, "athlete": { "displayName": "Ryan Gravenberch" }, "position": { "abbreviation": "DM" } },
+        { "starter": true, "athlete": { "displayName": "Alexis Mac Allister" }, "position": { "abbreviation": "DM" } },
+        { "starter": true, "athlete": { "displayName": "Mohamed Salah" }, "position": { "abbreviation": "RW" } },
+        { "starter": true, "athlete": { "displayName": "Dominik Szoboszlai" }, "position": { "abbreviation": "AM" } },
+        { "starter": true, "athlete": { "displayName": "Luis Diaz" }, "position": { "abbreviation": "LW" } },
+        { "starter": true, "athlete": { "displayName": "Diogo Jota" }, "position": { "abbreviation": "ST" } },
+        { "starter": false, "athlete": { "displayName": "Cody Gakpo" }, "position": { "abbreviation": "F" } }
+      ]
+    }
+  ]
+}

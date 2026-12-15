@@ -1,0 +1,52 @@
+# Dependencies & package manager caches
+node_modules/
+.npm/
+
+# Build & TypeScript outputs
+/dist/
+/build/
+*.tsbuildinfo
+
+# Test & coverage outputs
+coverage/
+.vitest/
+test-results/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# SQLite databases, WAL/journal files, local data & backups
+/data/
+/backups/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Logs, caches & temporary files
+/logs/
+*.log
+npm-debug.log*
+tmp/
+temp/
+.eslintcache
+.cache/
+
+# Local hosting / CLI state
+.railway/
+
+# OS & editor artifacts
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
