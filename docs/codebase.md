@@ -1,8 +1,8 @@
-# Sport Reporter — Codebase Reference (v1.0.0)
+# Sport Reporter — Codebase Reference (v1.1.0)
 
 * **Author:** Justin_Lau
 * **Runtime:** TypeScript (ESM, Node `>=22.0.0`)
-* **Release:** `v1.0.0` (Stage 1 MVP)
+* **Release:** `v1.1.0` (Stage 1 + `/help` command)
 
 This document summarizes the implemented codebase structure, module responsibilities, Discord commands, database schema, provider architecture, and verification commands.
 
@@ -92,6 +92,7 @@ flowchart LR
 | [`src/discord/commands/team.ts`](../src/discord/commands/team.ts) | `/team add`, `/team remove`, `/team list` — catalog/subscription autocomplete, confirmation buttons (`TEAM_REMOVE_CONFIRM_PREFIX` / `CANCEL`) when removing another user's team, and visible in-channel audit notices. |
 | [`src/discord/commands/status.ts`](../src/discord/commands/status.ts) | `/bot-status` — renders uptime, tracked team counts, channel routes, per-provider health states, and up to 5 upcoming/active tracked match windows. |
 | [`src/discord/commands/config.ts`](../src/discord/commands/config.ts) | `/config export` and `/config import` — exports ephemeral JSON snapshots (`AttachmentBuilder`) and restores validated JSON configs with `<=1 MB` size limits. |
+| [`src/discord/commands/help.ts`](../src/discord/commands/help.ts) | `/help` — dynamically builds an ephemeral command reference from registered slash command definitions (`commandPayload`), grouping subcommands and standalone commands with `<required>` / `[optional]` arguments. |
 | [`src/scripts/previewAlerts.ts`](../src/scripts/previewAlerts.ts) | CLI script powering `npm run preview:{nba,epl,lol,worlds,ewc}` (`dry-run` option supported): connects to live Riot, Leaguepedia, and ESPN APIs and verifies `assertNoSpoilerLeak` before printing or posting via Discord REST. |
 
 ---
@@ -104,6 +105,7 @@ flowchart LR
 | `/team` | `add`, `remove`, `list` | Unlimited team subscriptions across NBA, EPL, and LCK with autocomplete and cross-user removal confirmation. |
 | `/bot-status` | — | Live uptime, feed health (`🟢`/`🟡`/`🔴`), channel configuration, and upcoming match windows. |
 | `/config` | `export`, `import` | Portable JSON backup export (ephemeral) and atomic schema-validated restore. |
+| `/help` | — | Ephemeral reference listing every registered command, subcommand, and parameter dynamically. |
 
 ---
 
@@ -133,9 +135,9 @@ flowchart LR
 * `npm start` — `node dist/index.js` (`npm run dev` runs `tsx watch src/index.ts`)
 * Live API preview commands: `npm run preview:nba`, `npm run preview:epl`, `npm run preview:lol`, `npm run preview:worlds`, `npm run preview:ewc` (append `dry-run` to inspect JSON without posting to Discord)
 
-### Automated Test Suites (`tests/` — 18 files, 54 tests)
+### Automated Test Suites (`tests/` — 19 files, 57 tests)
 * **Database & Portability:** `tests/database.test.ts`, `tests/subscriptions.test.ts`, `tests/backup.test.ts`
 * **Core Logic:** `tests/spoilerFormatter.test.ts`, `tests/matchEvaluator.test.ts`, `tests/healthWatchdog.test.ts`
 * **Providers:** `tests/espnNbaProvider.test.ts`, `tests/espnEplProvider.test.ts`, `tests/lolRiotProvider.test.ts`, `tests/lolLeaguepediaProvider.test.ts`, `tests/lolHybridProvider.test.ts`
-* **Discord Onboarding & Commands:** `tests/onboarding.test.ts`, `tests/channelCommand.test.ts`, `tests/teamCommand.test.ts`, `tests/statusCommand.test.ts`, `tests/configCommand.test.ts`
+* **Discord Onboarding & Commands:** `tests/onboarding.test.ts`, `tests/channelCommand.test.ts`, `tests/teamCommand.test.ts`, `tests/statusCommand.test.ts`, `tests/configCommand.test.ts`, `tests/helpCommand.test.ts`
 * **CLI & Smoke:** `tests/previewAlerts.test.ts`, `tests/smoke.test.ts`

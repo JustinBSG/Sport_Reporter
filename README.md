@@ -10,8 +10,8 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 | Item | Value |
 |---|---|
-| Version | `1.0.0` |
-| Git tag | [`v1.0.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v1.0.0) |
+| Version | `1.1.0` |
+| Git tag | [`v1.1.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v1.1.0) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -22,7 +22,7 @@ See the [codebase reference](docs/codebase.md) and [deployment guide](docs/deplo
 - **Multi-league coverage:** Tracks NBA (regular season, NBA Cup, Playoffs), English Premier League, and all year-round pro LoL tournaments for subscribed LCK teams (LCK, First Stand, MSI, Worlds via Riot API; EWC, KeSPA Cup, Red Bull via Leaguepedia Cargo).
 - **Pre-game roster alerts:** Posts Confirmed Starting Lineups for EPL (~60–75 min early) and NBA (~15–30 min early with T-15m fallback), plus Expected Active Squads / tournament rosters for LoL.
 - **Spoiler-safe final results:** Neutral card titles and colors (`#4F545C`), winner logos suppressed, all scores and winners wrapped strictly inside `||...||`, verified pre-send by `assertNoSpoilerLeak`, and confirmed across 2 consecutive `FINAL` polls.
-- **10-friend self-service commands:** Manage unlimited teams via `/team add`, `/team remove` (with confirmation prompt when removing someone else's team), and `/team list` across 60 seeded teams with alias autocomplete.
+- **10-friend self-service commands:** Manage unlimited teams via `/team add`, `/team remove` (with confirmation prompt when removing someone else's team), and `/team list` across 60 seeded teams with alias autocomplete, or run `/help` anytime to see every command and option.
 - **Auto-onboarding & channel routing:** Links or creates `#sport-reporter` on server join and routes global, per-league, and `#bot-health` channels via `/channel set`, `/channel reset`, `/channel show`, and `/channel health`.
 - **Feed watchdog & LoL failover:** Deduplicates overlapping official LoL matches with Riot priority, fails over automatically to Leaguepedia after 3 consecutive Riot errors, and alerts `#bot-health` (or `OWNER_DISCORD_ID` DM) via `HealthWatchdog` and `/bot-status`.
 - **Rolling backups & portable config:** Writes daily online SQLite `.backup()` snapshots with 7-day retention and supports instant JSON export/restore via `/config export` and `/config import`.
@@ -62,7 +62,7 @@ npm run build
 npm test
 ```
 
-Release `1.0.0` passed TypeScript strict compilation, ESLint, production `tsc` build, and all 54 automated tests across 18 test suites.
+Release `1.1.0` passed TypeScript strict compilation, ESLint, production `tsc` build, and all 57 automated tests across 19 test suites.
 
 | Location | Purpose |
 |---|---|

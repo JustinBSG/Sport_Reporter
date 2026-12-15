@@ -75,6 +75,7 @@ Append `dry-run` (e.g., `npm run preview:worlds dry-run`) to inspect the live JS
 * **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#bot-health` (refuses missing permissions before saving).
 * **Teams (`/team`):** `/team add` (60 seeded NBA/EPL/LCK teams with alias autocomplete), `/team list`, `/team remove` (1-click confirmation prompt when removing another friend's team).
 * **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.
+* **Help (`/help`):** Replies privately (*ephemeral*) with a dynamically generated list of every registered slash command, subcommand, and parameter.
 * **Backups (`/config`):** `/config export` (ephemeral `.json` download) and `/config import file:<json>` (schema-validated atomic restore). Daily `.backup()` snapshots are also written automatically to `<DATA_DIR>/backups/` with 7-day retention.
 
 ---
