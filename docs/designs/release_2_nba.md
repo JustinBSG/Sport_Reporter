@@ -89,8 +89,9 @@ All endpoints below were live-verified against free public feeds on 2026-12-15:
 * **Database Migration (`migrations/002_release2_nba.sql`):**
   * Add nullable `news_channel_id TEXT` column to `server_settings`.
   * Create `seen_news_items` table (`item_key TEXT PRIMARY KEY`, `category TEXT NOT NULL`, `published_at TEXT NOT NULL`, `seen_at TEXT NOT NULL`) with `idx_seen_news_seen_at` and pruning for entries older than 14 days via `NewsRepository.pruneOlderThanDays(14)`.
-* **Channel Route (`/channel news`):**
-  * Add `/channel news channel:<#channel>` (validates `ViewChannel`, `SendMessages`, `EmbedLinks`, updates `server_settings.news_channel_id`, logs audit entry, displays in `/channel show`, and falls back to NBA/default channel if unset).
+* **Shared Sports News Channel (`#sport-news` & `/channel news`):**
+  * Auto-link or create `#sport-news` on startup / `GuildCreate` via `ensureNewsChannel()` (`src/discord/onboarding.ts`) so scheduled news across all sports has a dedicated home without cluttering `#sport-reporter`.
+  * Add `/channel news channel:<#channel>` (validates `ViewChannel`, `SendMessages`, `EmbedLinks`, updates `server_settings.news_channel_id`, logs audit entry, displays in `/channel show`, and falls back via `resolveNewsChannel(guildId, fallbackLeague?)` if unset).
   * Preserve `news_channel_id` in `/config export` and `/config import` (backward-compatible optional `newsChannelId` field in `configSnapshotSchema`).
 * **News & Transactions Aggregator (`src/providers/nba/newsProvider.ts`, `src/core/nbaNewsDigest.ts`):**
   * Fetch ESPN `transactions` (filtered to followed NBA teams), ESPN `news?team={id}`, and Google News RSS for L2M/referee reports.

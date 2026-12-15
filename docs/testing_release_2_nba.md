@@ -72,20 +72,20 @@ This runbook walks through testing Features 9–13 one by one in your local **Se
 
 ---
 
-## Feature 12 — Scheduled NBA News, Trades & L2M Digest (`/channel news`)
+## Feature 12 — Scheduled Sports News, Trades & L2M Digest (`#sport-news` / `/channel news`)
 
-* **Modules:** [`migrations/002_release2_nba.sql`](../migrations/002_release2_nba.sql), [`src/providers/nba/newsProvider.ts`](../src/providers/nba/newsProvider.ts), [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts), [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts)
-* **Automated Test:** `npx vitest run tests/nbaNewsDigest.test.ts`
+* **Modules:** [`migrations/002_release2_nba.sql`](../migrations/002_release2_nba.sql), [`src/discord/onboarding.ts`](../src/discord/onboarding.ts), [`src/providers/nba/newsProvider.ts`](../src/providers/nba/newsProvider.ts), [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts), [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts)
+* **Automated Test:** `npx vitest run tests/nbaNewsDigest.test.ts tests/onboarding.test.ts`
 * **Setup + Live Preview:**
-  1. In Server A, ensure Lakers (`Los Angeles Lakers`) are followed (`/team add`).
-  2. Create or pick a text channel (e.g., `#nba-news`) and run `/channel news channel:#nba-news`, then confirm via `/channel show`.
+  1. In Server A, verify `#sport-news` was auto-created (or linked if you already have `#sport-news`) on startup/join, and check `/channel show` under **News Digest Channel**. *(Optionally run `/channel news channel:#another-channel` to move news digests for all sports to a different channel.)*
+  2. Ensure Lakers (`Los Angeles Lakers`) are followed (`/team add`).
   3. Inspect JSON and post live preview:
      ```powershell
      npm run preview:nba-news dry-run
      npm run preview:nba-news
      ```
 * **Checklist in Discord:**
-  - [ ] Embed arrives in `#nba-news` (or falls back to your NBA/default channel if `/channel news` was not configured).
+  - [ ] Embed arrives in `#sport-news` (or your custom `/channel news` target, falling back to your league/default channel only if no news channel is set).
   - [ ] Includes ESPN NBA transactions for Lakers & Pelicans, team news headlines wrapped behind `||...||` when a match occurred within 24h (e.g., `||Austin Reaves scores 31, Lakers hold off Pelicans 111-103...||`), and Google News L2M RSS headlines.
   - [ ] Re-running `/config export` includes `"newsChannelId"` cleanly in the backup JSON.
   - [ ] Scheduled jobs run automatically at **09:00 HKT (`01:00 UTC`)** and **21:00 HKT (`13:00 UTC`)** without posting duplicates thanks to `seen_news_items`.
