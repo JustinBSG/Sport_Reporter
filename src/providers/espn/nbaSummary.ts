@@ -44,6 +44,7 @@ const boxscoreTeamSchema = z.object({
 const boxscorePlayerAthleteSchema = z.object({
   starter: z.boolean().optional().default(false),
   didNotPlay: z.boolean().optional().default(false),
+  reason: z.string().optional(),
   athlete: z.object({
     id: stringOrNum,
     displayName: z.string(),
@@ -188,6 +189,7 @@ export interface NbaPlayerBoxLine {
   position: string;
   starter: boolean;
   didNotPlay: boolean;
+  dnpReason?: string;
   minutes: string;
   points: number;
   rebounds: number;
@@ -441,13 +443,16 @@ function parsePlayers(
 
   return statGroup.athletes.map((entry) => {
     const stats = entry.stats;
+    const didNotPlay = entry.didNotPlay || stats.length === 0;
+    const reasonText = entry.reason?.trim();
     return {
       playerId: entry.athlete.id,
       name: entry.athlete.displayName,
       shortName: entry.athlete.shortName ?? entry.athlete.displayName,
       position: entry.athlete.position?.abbreviation ?? '',
       starter: entry.starter,
-      didNotPlay: entry.didNotPlay || stats.length === 0,
+      didNotPlay,
+      dnpReason: didNotPlay && reasonText ? reasonText : undefined,
       minutes: read(stats, 'MIN', '0'),
       points: parseIntSafe(read(stats, 'PTS')),
       rebounds: parseIntSafe(read(stats, 'REB')),
