@@ -35,8 +35,17 @@ describe('NBA rich summary parser, box score formatter, and SVG-to-PNG charts (D
     expect(summary.away.linescores).toEqual([30, 25, 26, 22]);
     expect(summary.officials).toEqual(['Brett Nansel', 'Ray Acosta', 'John Butler']);
 
-    // Shots must exclude free throws (40 FTs filtered out -> <= 170 valid field goal shots)
-    expect(summary.shots.length).toBeGreaterThan(150);
+    // Shots exclude free throws & beyond-half-court heaves and include negative-y baseline corner 3s
+    const lalShots = summary.shots.filter((s) => s.teamId === summary.home.teamId);
+    const nopShots = summary.shots.filter((s) => s.teamId === summary.away.teamId);
+    expect(lalShots).toHaveLength(84);
+    expect(lalShots.filter((s) => s.made)).toHaveLength(43);
+    expect(lalShots.filter((s) => s.pointsAttempted === 3)).toHaveLength(38);
+    expect(lalShots.filter((s) => s.pointsAttempted === 3 && s.made)).toHaveLength(12);
+    expect(nopShots).toHaveLength(87);
+    expect(nopShots.filter((s) => s.made)).toHaveLength(39);
+    expect(nopShots.filter((s) => s.pointsAttempted === 3)).toHaveLength(27);
+    expect(nopShots.filter((s) => s.pointsAttempted === 3 && s.made)).toHaveLength(8);
     expect(summary.shots.every((s) => s.pointsAttempted === 2 || s.pointsAttempted === 3)).toBe(true);
     expect(summary.shots.some((s) => /free throw/i.test(s.description))).toBe(false);
 

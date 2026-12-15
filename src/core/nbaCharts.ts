@@ -1,5 +1,11 @@
 import { Resvg } from '@resvg/resvg-js';
 import {
+  ESPN_BASELINE_Y,
+  ESPN_CORNER_BREAK_Y,
+  ESPN_HALF_COURT_Y,
+  ESPN_PAINT_TOP_Y,
+  ESPN_RIM_X,
+  ESPN_RIM_Y,
   summarizeShotZones,
   type NbaGameSummary,
   type NbaShotEvent,
@@ -50,61 +56,102 @@ function svgToPngBuffer(svg: string): Buffer {
   return Buffer.from(resvg.render().asPng());
 }
 
+function jitterShotPosition(
+  shot: NbaShotEvent,
+  occIndex: number
+): { x: number; y: number } {
+  if (occIndex <= 0) {
+    return { x: shot.x, y: shot.y };
+  }
+  const angle = occIndex * 2.399963229728653;
+  const radius = Math.min(0.65, 0.34 + (occIndex - 1) * 0.08);
+  const jx = Math.min(49.7, Math.max(0.3, shot.x + Math.cos(angle) * radius));
+  const jy = Math.min(
+    ESPN_HALF_COURT_Y - 0.3,
+    Math.max(ESPN_BASELINE_Y + 0.3, shot.y + Math.sin(angle) * radius)
+  );
+  return { x: jx, y: jy };
+}
+
 function renderHalfCourtGroup(
   team: NbaTeamSummary,
   shots: readonly NbaShotEvent[],
-  offsetX: number,
-  offsetY: number,
-  courtW: number,
-  courtH: number,
+  panelX: number,
+  panelY: number,
+  panelW: number,
   accentColor: string,
   subtitle?: string
-): string {
-  const scaleX = courtW / 50;
-  const scaleY = courtH / 42;
-  const toPxX = (x: number) => offsetX + x * scaleX;
-  const toPxY = (y: number) => offsetY + courtH - Math.min(42, Math.max(0, y)) * scaleY;
+): { svg: string; panelH: number } {
+  const courtPadX = 12;
+  const courtHeaderH = 50;
+  const courtPadBottom = 12;
+  const courtW = panelW - courtPadX * 2;
+  const scale = courtW / 50;
+  const courtRangeY = ESPN_HALF_COURT_Y - ESPN_BASELINE_Y; // 47 ft regulation half-court
+  const courtH = courtRangeY * scale;
+  const panelH = courtHeaderH + courtH + courtPadBottom;
 
-  const rimX = toPxX(25);
-  const rimY = toPxY(2);
+  const courtX = panelX + courtPadX;
+  const courtY = panelY + courtHeaderH;
+
+  const toPxX = (x: number) => courtX + x * scale;
+  const toPxY = (y: number) => courtY + (y - ESPN_BASELINE_Y) * scale;
+
+  const rimX = toPxX(ESPN_RIM_X);
+  const rimY = toPxY(ESPN_RIM_Y);
+  const backboardY = toPxY(-0.25);
   const paintX = toPxX(17);
-  const paintW = 16 * scaleX;
-  const paintTopY = toPxY(15);
-  const paintH = toPxY(0) - paintTopY;
-  const ftRadiusX = 6 * scaleX;
-  const ftRadiusY = 6 * scaleY;
+  const paintW = 16 * scale;
+  const paintTopY = toPxY(ESPN_BASELINE_Y);
+  const paintBottomY = toPxY(ESPN_PAINT_TOP_Y);
+  const paintH = paintBottomY - paintTopY;
+  const ftR = 6 * scale;
+  const restrictedR = 4 * scale;
   const arcCornerLeftX = toPxX(3);
   const arcCornerRightX = toPxX(47);
-  const arcCornerTopY = toPxY(10);
-  const threeRx = 23.75 * scaleX;
-  const threeRy = 23.75 * scaleY;
-  const restrictedRx = 4 * scaleX;
-  const restrictedRy = 4 * scaleY;
+  const arcCornerBottomY = toPxY(ESPN_CORNER_BREAK_Y);
+  const threeR = 23.75 * scale;
+  const halfCourtY = toPxY(ESPN_HALF_COURT_Y);
+
+  const laneHashMarks = [3, 4, 7, 10]
+    .map((yFt) => {
+      const py = toPxY(yFt).toFixed(1);
+      const tick = 0.6 * scale;
+      return `<line x1="${(paintX - tick).toFixed(1)}" y1="${py}" x2="${paintX.toFixed(1)}" y2="${py}" stroke="${LINE_COLOR}" stroke-width="1.2"/>
+      <line x1="${(paintX + paintW).toFixed(1)}" y1="${py}" x2="${(paintX + paintW + tick).toFixed(1)}" y2="${py}" stroke="${LINE_COLOR}" stroke-width="1.2"/>`;
+    })
+    .join('\n');
 
   const zones = summarizeShotZones(shots);
   const totalMade = shots.filter((s) => s.made).length;
-  const totalPct = shots.length > 0 ? Math.round((totalMade / shots.length) * 100) : 0;
+  const totalPctStr =
+    shots.length > 0 ? ((totalMade / shots.length) * 100).toFixed(1) : '0.0';
 
+  const seenCounts = new Map<string, number>();
   const shotMarks = shots
     .map((shot) => {
-      const cx = toPxX(shot.x).toFixed(1);
-      const cy = toPxY(shot.y).toFixed(1);
+      const coordKey = `${shot.x}:${shot.y}`;
+      const occ = seenCounts.get(coordKey) ?? 0;
+      seenCounts.set(coordKey, occ + 1);
+      const pos = jitterShotPosition(shot, occ);
+      const cx = toPxX(pos.x).toFixed(1);
+      const cy = toPxY(pos.y).toFixed(1);
       if (shot.made) {
-        return `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${MADE_COLOR}" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.9"/>`;
+        return `<circle cx="${cx}" cy="${cy}" r="3.9" fill="${MADE_COLOR}" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.9"/>`;
       }
       const nCx = Number(cx);
       const nCy = Number(cy);
-      const d = 3.2;
-      return `<path d="M ${(nCx - d).toFixed(1)} ${(nCy - d).toFixed(1)} L ${(nCx + d).toFixed(1)} ${(nCy + d).toFixed(1)} M ${(nCx + d).toFixed(1)} ${(nCy - d).toFixed(1)} L ${(nCx - d).toFixed(1)} ${(nCy + d).toFixed(1)}" stroke="${MISS_COLOR}" stroke-width="1.6" stroke-opacity="0.72" stroke-linecap="round"/>`;
+      const d = 3.0;
+      return `<path d="M ${(nCx - d).toFixed(1)} ${(nCy - d).toFixed(1)} L ${(nCx + d).toFixed(1)} ${(nCy + d).toFixed(1)} M ${(nCx + d).toFixed(1)} ${(nCy - d).toFixed(1)} L ${(nCx - d).toFixed(1)} ${(nCy + d).toFixed(1)}" stroke="${MISS_COLOR}" stroke-width="1.6" stroke-opacity="0.78" stroke-linecap="round"/>`;
     })
     .join('\n');
 
   const zoneBadges = [
-    { key: 'paint' as const, x: toPxX(25), y: toPxY(7.5) },
-    { key: 'midrange' as const, x: toPxX(25), y: toPxY(19) },
-    { key: 'left_corner_3' as const, x: toPxX(6.5), y: toPxY(4.5) },
-    { key: 'right_corner_3' as const, x: toPxX(43.5), y: toPxY(4.5) },
-    { key: 'above_break_3' as const, x: toPxX(25), y: toPxY(30) },
+    { key: 'paint' as const, x: toPxX(25), y: toPxY(11.2) },
+    { key: 'midrange' as const, x: toPxX(25), y: toPxY(19.2) },
+    { key: 'left_corner_3' as const, x: toPxX(9.2), y: toPxY(2.8) },
+    { key: 'right_corner_3' as const, x: toPxX(40.8), y: toPxY(2.8) },
+    { key: 'above_break_3' as const, x: toPxX(25), y: toPxY(32.5) },
   ]
     .filter(({ key }) => zones[key].attempts > 0)
     .map(({ key, x, y }) => {
@@ -112,34 +159,42 @@ function renderHalfCourtGroup(
       const text = `${z.made}/${z.attempts} (${z.pct}%)`;
       const bw = Math.max(76, text.length * 6.4 + 12);
       return `<g>
-        <rect x="${(x - bw / 2).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${bw.toFixed(1)}" height="18" rx="4" fill="#111827" fill-opacity="0.82" stroke="${accentColor}" stroke-width="1"/>
-        <text x="${x.toFixed(1)}" y="${(y + 2.5).toFixed(1)}" text-anchor="middle" font-family="${FONT_STACK}" font-size="10.5" font-weight="700" fill="${TEXT_PRIMARY}">${escapeXml(text)}</text>
+        <rect x="${(x - bw / 2).toFixed(1)}" y="${(y - 9).toFixed(1)}" width="${bw.toFixed(1)}" height="18" rx="4" fill="#111827" fill-opacity="0.84" stroke="${accentColor}" stroke-width="1"/>
+        <text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" font-family="${FONT_STACK}" font-size="10.5" font-weight="700" fill="${TEXT_PRIMARY}">${escapeXml(text)}</text>
       </g>`;
     })
     .join('\n');
 
   const headerTitle = `${team.teamName} (${team.abbreviation})`;
-  const headerSub = subtitle ?? `FG ${totalMade}/${shots.length} (${totalPct}%) • 3PT ${team.stats.threePt}`;
+  const headerSub =
+    subtitle ?? `FG ${totalMade}/${shots.length} (${totalPctStr}%) • 3PT ${team.stats.threePt}`;
 
-  return `
+  const svg = `
   <g>
-    <rect x="${offsetX - 8}" y="${offsetY - 46}" width="${courtW + 16}" height="${courtH + 56}" rx="10" fill="${PANEL_BG}" stroke="#3a3f47" stroke-width="1"/>
-    <text x="${offsetX + 4}" y="${offsetY - 24}" font-family="${FONT_STACK}" font-size="15" font-weight="700" fill="${accentColor}">${escapeXml(headerTitle)}</text>
-    <text x="${offsetX + 4}" y="${offsetY - 8}" font-family="${FONT_STACK}" font-size="11.5" fill="${TEXT_MUTED}">${escapeXml(headerSub)}</text>
+    <rect x="${panelX}" y="${panelY}" width="${panelW}" height="${panelH.toFixed(1)}" rx="10" fill="${PANEL_BG}" stroke="#3a3f47" stroke-width="1"/>
+    <text x="${panelX + 12}" y="${panelY + 22}" font-family="${FONT_STACK}" font-size="15" font-weight="700" fill="${accentColor}">${escapeXml(headerTitle)}</text>
+    <text x="${panelX + 12}" y="${panelY + 38}" font-family="${FONT_STACK}" font-size="11.5" fill="${TEXT_MUTED}">${escapeXml(headerSub)}</text>
 
-    <rect x="${offsetX}" y="${offsetY}" width="${courtW}" height="${courtH}" fill="#22262b" stroke="${LINE_COLOR}" stroke-width="1.5"/>
+    <rect x="${courtX}" y="${courtY}" width="${courtW}" height="${courtH.toFixed(1)}" fill="#22262b" stroke="${LINE_COLOR}" stroke-width="1.5"/>
     <rect x="${paintX.toFixed(1)}" y="${paintTopY.toFixed(1)}" width="${paintW.toFixed(1)}" height="${paintH.toFixed(1)}" fill="#2b3038" fill-opacity="0.55" stroke="${LINE_COLOR}" stroke-width="1.4"/>
-    <ellipse cx="${rimX.toFixed(1)}" cy="${paintTopY.toFixed(1)}" rx="${ftRadiusX.toFixed(1)}" ry="${ftRadiusY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3" stroke-dasharray="4 4"/>
-    <path d="M ${(rimX - restrictedRx).toFixed(1)} ${rimY.toFixed(1)} A ${restrictedRx.toFixed(1)} ${restrictedRy.toFixed(1)} 0 0 1 ${(rimX + restrictedRx).toFixed(1)} ${rimY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3"/>
-    <line x1="${arcCornerLeftX.toFixed(1)}" y1="${toPxY(0).toFixed(1)}" x2="${arcCornerLeftX.toFixed(1)}" y2="${arcCornerTopY.toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.5"/>
-    <line x1="${arcCornerRightX.toFixed(1)}" y1="${toPxY(0).toFixed(1)}" x2="${arcCornerRightX.toFixed(1)}" y2="${arcCornerTopY.toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.5"/>
-    <path d="M ${arcCornerLeftX.toFixed(1)} ${arcCornerTopY.toFixed(1)} A ${threeRx.toFixed(1)} ${threeRy.toFixed(1)} 0 0 1 ${arcCornerRightX.toFixed(1)} ${arcCornerTopY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.5"/>
-    <line x1="${(rimX - 20).toFixed(1)}" y1="${(rimY + 6).toFixed(1)}" x2="${(rimX + 20).toFixed(1)}" y2="${(rimY + 6).toFixed(1)}" stroke="${TEXT_MUTED}" stroke-width="2"/>
-    <circle cx="${rimX.toFixed(1)}" cy="${rimY.toFixed(1)}" r="5" fill="none" stroke="#f97316" stroke-width="2"/>
+    ${laneHashMarks}
+    <path d="M ${(rimX - ftR).toFixed(1)} ${paintBottomY.toFixed(1)} A ${ftR.toFixed(1)} ${ftR.toFixed(1)} 0 0 0 ${(rimX + ftR).toFixed(1)} ${paintBottomY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3"/>
+    <path d="M ${(rimX - ftR).toFixed(1)} ${paintBottomY.toFixed(1)} A ${ftR.toFixed(1)} ${ftR.toFixed(1)} 0 0 1 ${(rimX + ftR).toFixed(1)} ${paintBottomY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3" stroke-dasharray="4 4"/>
+    <path d="M ${(rimX - restrictedR).toFixed(1)} ${rimY.toFixed(1)} A ${restrictedR.toFixed(1)} ${restrictedR.toFixed(1)} 0 0 0 ${(rimX + restrictedR).toFixed(1)} ${rimY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3"/>
+    <line x1="${arcCornerLeftX.toFixed(1)}" y1="${paintTopY.toFixed(1)}" x2="${arcCornerLeftX.toFixed(1)}" y2="${arcCornerBottomY.toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.5"/>
+    <line x1="${arcCornerRightX.toFixed(1)}" y1="${paintTopY.toFixed(1)}" x2="${arcCornerRightX.toFixed(1)}" y2="${arcCornerBottomY.toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.5"/>
+    <path d="M ${arcCornerLeftX.toFixed(1)} ${arcCornerBottomY.toFixed(1)} A ${threeR.toFixed(1)} ${threeR.toFixed(1)} 0 0 0 ${arcCornerRightX.toFixed(1)} ${arcCornerBottomY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.5"/>
+    <line x1="${toPxX(0).toFixed(1)}" y1="${toPxY(23.75).toFixed(1)}" x2="${toPxX(3).toFixed(1)}" y2="${toPxY(23.75).toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.2"/>
+    <line x1="${toPxX(47).toFixed(1)}" y1="${toPxY(23.75).toFixed(1)}" x2="${toPxX(50).toFixed(1)}" y2="${toPxY(23.75).toFixed(1)}" stroke="${LINE_COLOR}" stroke-width="1.2"/>
+    <path d="M ${(rimX - ftR).toFixed(1)} ${halfCourtY.toFixed(1)} A ${ftR.toFixed(1)} ${ftR.toFixed(1)} 0 0 1 ${(rimX + ftR).toFixed(1)} ${halfCourtY.toFixed(1)}" fill="none" stroke="${LINE_COLOR}" stroke-width="1.3"/>
+    <line x1="${toPxX(22).toFixed(1)}" y1="${backboardY.toFixed(1)}" x2="${toPxX(28).toFixed(1)}" y2="${backboardY.toFixed(1)}" stroke="${TEXT_MUTED}" stroke-width="2.2"/>
+    <circle cx="${rimX.toFixed(1)}" cy="${rimY.toFixed(1)}" r="${(0.75 * scale).toFixed(1)}" fill="none" stroke="#f97316" stroke-width="2"/>
 
     ${shotMarks}
     ${zoneBadges}
   </g>`;
+
+  return { svg, panelH };
 }
 
 export function renderNbaShotChartPng(
@@ -159,22 +214,23 @@ export function renderNbaShotChartPng(
     const team = matchedTeamId === summary.away.teamId ? summary.away : summary.home;
     const accent = matchedTeamId === summary.away.teamId ? awayColor : homeColor;
     const made = matchingShots.filter((s) => s.made).length;
-    const pct = matchingShots.length > 0 ? Math.round((made / matchingShots.length) * 100) : 0;
+    const pctStr =
+      matchingShots.length > 0 ? ((made / matchingShots.length) * 100).toFixed(1) : '0.0';
     const threeAtt = matchingShots.filter((s) => s.pointsAttempted === 3);
     const threeMade = threeAtt.filter((s) => s.made).length;
 
     const width = 560;
-    const height = 490;
-    const courtSvg = renderHalfCourtGroup(
+    const panelY = 50;
+    const { svg: courtSvg, panelH } = renderHalfCourtGroup(
       team,
       matchingShots,
-      40,
-      98,
-      480,
-      360,
+      36,
+      panelY,
+      488,
       accent,
-      `${matchedPlayerName}: FG ${made}/${matchingShots.length} (${pct}%) • 3PT ${threeMade}/${threeAtt.length}`
+      `${matchedPlayerName}: FG ${made}/${matchingShots.length} (${pctStr}%) • 3PT ${threeMade}/${threeAtt.length}`
     );
+    const height = Math.ceil(panelY + panelH + 18);
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       <rect width="${width}" height="${height}" fill="${BG_COLOR}"/>
@@ -189,16 +245,32 @@ export function renderNbaShotChartPng(
   }
 
   const width = 960;
-  const height = 490;
-  const homeShots = summary.shots.filter((s) => s.teamId === summary.home.teamId);
+  const panelY = 50;
+  const panelW = 450;
   const awayShots = summary.shots.filter((s) => s.teamId === summary.away.teamId);
+  const homeShots = summary.shots.filter((s) => s.teamId === summary.home.teamId);
 
-  const leftCourt = renderHalfCourtGroup(summary.home, homeShots, 28, 98, 434, 360, homeColor);
-  const rightCourt = renderHalfCourtGroup(summary.away, awayShots, 498, 98, 434, 360, awayColor);
+  const { svg: leftCourt, panelH } = renderHalfCourtGroup(
+    summary.away,
+    awayShots,
+    20,
+    panelY,
+    panelW,
+    awayColor
+  );
+  const { svg: rightCourt } = renderHalfCourtGroup(
+    summary.home,
+    homeShots,
+    490,
+    panelY,
+    panelW,
+    homeColor
+  );
+  const height = Math.ceil(panelY + panelH + 18);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <rect width="${width}" height="${height}" fill="${BG_COLOR}"/>
-    <text x="24" y="32" font-family="${FONT_STACK}" font-size="18" font-weight="700" fill="${TEXT_PRIMARY}">NBA Field Goal Shot Chart &amp; Zone FG%</text>
+    <text x="20" y="32" font-family="${FONT_STACK}" font-size="18" font-weight="700" fill="${TEXT_PRIMARY}">NBA Field Goal Shot Chart &amp; Zone FG%</text>
     <circle cx="775" cy="26" r="4.5" fill="${MADE_COLOR}"/>
     <text x="786" y="30" font-family="${FONT_STACK}" font-size="12" fill="${TEXT_MUTED}">Made</text>
     <path d="M 848 22 L 855 29 M 855 22 L 848 29" stroke="${MISS_COLOR}" stroke-width="1.8"/>
