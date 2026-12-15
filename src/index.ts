@@ -52,6 +52,7 @@ export async function main(): Promise<void> {
     healthRepo,
     matchRepo,
     startedAtMs,
+    getPollingMode: () => schedulerRef.current?.getPollingMode() ?? 'normal',
     logger,
     onReady: () => {
       schedulerRef.current?.start();

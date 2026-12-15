@@ -3,6 +3,8 @@ import type { AppLogger } from './logger.js';
 import type { MatchEvaluator } from './matchEvaluator.js';
 import type { LeagueProvider } from '../domain/types.js';
 
+export type PollingMode = 'normal' | 'fast-closing';
+
 export interface SchedulerOptions {
   guildId: string;
   providers: LeagueProvider[];
@@ -12,11 +14,13 @@ export interface SchedulerOptions {
   onDailyBackup?: () => Promise<void>;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
+  fastPollIntervalMs?: number;
   dailyBackupIntervalMs?: number;
 }
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWO_AND_HALF_MINUTES_MS = 150 * 1000;
+const TWENTY_FIVE_SECONDS_MS = 25 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export class AdaptiveScheduler {
@@ -30,15 +34,44 @@ export class AdaptiveScheduler {
 
   constructor(private readonly options: SchedulerOptions) {}
 
+  getPollingMode(): PollingMode {
+    return this.options.evaluator.hasClosingNbaMatch(this.options.guildId)
+      ? 'fast-closing'
+      : 'normal';
+  }
+
+  private getNextPollIntervalMs(): number {
+    const mode = this.getPollingMode();
+    return mode === 'fast-closing'
+      ? (this.options.fastPollIntervalMs ?? TWENTY_FIVE_SECONDS_MS)
+      : (this.options.activePollIntervalMs ?? TWO_AND_HALF_MINUTES_MS);
+  }
+
+  private scheduleNextPoll(): void {
+    if (this.stopped) {
+      return;
+    }
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+    }
+    const delayMs = this.getNextPollIntervalMs();
+    this.pollTimer = setTimeout(() => {
+      void this.runActivePoll().then(() => {
+        this.scheduleNextPoll();
+      });
+    }, delayMs);
+  }
+
   start(): void {
     this.stopped = false;
     const syncMs = this.options.scheduleSyncIntervalMs ?? SIX_HOURS_MS;
-    const pollMs = this.options.activePollIntervalMs ?? TWO_AND_HALF_MINUTES_MS;
     const backupMs = this.options.dailyBackupIntervalMs ?? TWENTY_FOUR_HOURS_MS;
 
     void this.runScheduleSync().then(() => {
       if (!this.stopped) {
-        return this.runActivePoll();
+        return this.runActivePoll().then(() => {
+          this.scheduleNextPoll();
+        });
       }
       return undefined;
     });
@@ -53,10 +86,6 @@ export class AdaptiveScheduler {
     this.syncTimer = setInterval(() => {
       void this.runScheduleSync();
     }, syncMs);
-
-    this.pollTimer = setInterval(() => {
-      void this.runActivePoll();
-    }, pollMs);
   }
 
   stop(): void {
@@ -66,7 +95,7 @@ export class AdaptiveScheduler {
       this.syncTimer = undefined;
     }
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
     if (this.backupTimer) {

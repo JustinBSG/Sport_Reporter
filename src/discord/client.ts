@@ -14,6 +14,7 @@ import type { AppConfig } from '../config/env.js';
 import type { AlertDispatcher } from '../core/healthWatchdog.js';
 import type { AppLogger } from '../core/logger.js';
 import type { EmbedSender } from '../core/matchEvaluator.js';
+import type { PollingMode } from '../core/scheduler.js';
 import type { HealthRepository } from '../db/health.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
@@ -66,6 +67,7 @@ export interface DiscordBotOptions {
   logger: AppLogger;
   startedAtMs?: number;
   providerNames?: readonly string[];
+  getPollingMode?: () => PollingMode;
   onReady?: () => void;
 }
 
@@ -227,6 +229,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           matchRepo,
           startedAtMs,
           providerNames: options.providerNames,
+          getPollingMode: options.getPollingMode,
         });
         return;
       }

@@ -137,6 +137,19 @@ export class MatchEvaluator {
     private readonly evaluatorOptions: MatchEvaluatorOptions = {}
   ) {}
 
+  hasClosingNbaMatch(guildId: string, now: Date = new Date()): boolean {
+    const activeNba = this.matchRepo.listActiveWindowMatches(guildId, 'nba', now);
+    return activeNba.some((match) => {
+      if (match.status === 'FINAL_PENDING') {
+        return true;
+      }
+      if (match.status === 'IN_PROGRESS') {
+        return (readStoredPeriod(match.lastPayloadJson) ?? 0) >= 4;
+      }
+      return false;
+    });
+  }
+
   async syncSchedule(
     provider: LeagueProvider,
     daysAhead: number = 7,

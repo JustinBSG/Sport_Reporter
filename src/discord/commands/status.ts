@@ -1,4 +1,5 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import type { PollingMode } from '../../core/scheduler.js';
 import type { HealthRepository } from '../../db/health.js';
 import type { MatchRepository } from '../../db/matches.js';
 import type { SettingsRepository } from '../../db/repositories.js';
@@ -33,6 +34,7 @@ export interface StatusCommandDeps {
   matchRepo: MatchRepository;
   startedAtMs: number;
   providerNames?: readonly string[];
+  getPollingMode?: () => PollingMode;
   nowProvider?: () => Date;
 }
 
@@ -136,11 +138,16 @@ export async function handleStatusCommand(
         })
       : ['No upcoming or active tracked matches in the current window.'];
 
+  const pollingMode = deps.getPollingMode?.() ?? 'normal';
+  const pollingLabel =
+    pollingMode === 'fast-closing' ? '⚡ Fast Closing (25s — NBA Q4/OT)' : 'Normal (2.5m)';
+
   const embed = new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
     .setTitle('Sport Reporter — Bot Status')
     .addFields(
       { name: 'Uptime', value: uptimeText, inline: true },
+      { name: 'Polling Mode', value: pollingLabel, inline: true },
       { name: 'Tracked Teams', value: `${subscriptions.length} total\n${subSummary}`, inline: true },
       {
         name: 'Configured Channels',
