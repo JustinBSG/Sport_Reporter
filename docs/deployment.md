@@ -63,18 +63,22 @@ You should see structured logs confirming `"Connected to Discord"`, `"Synced gui
 ### 3. Live API Alert Previews (Desktop & Mobile)
 Verify Discord spoiler rendering anytime (even while `npm start` runs or between match days). Each command queries live upstream APIs, runs `assertNoSpoilerLeak`, prints the embed JSON, and posts cards to your configured channel:
 ```powershell
-npm run preview:nba      # Live ESPN NBA Starting 5 + spoiler-safe final result
-npm run preview:epl      # Live ESPN EPL Starting XI (with formation) + final result
-npm run preview:lol      # Live Riot LCK match + Leaguepedia tournament roster
-npm run preview:worlds   # Live 2026 Worlds Semifinals card
-npm run preview:ewc      # Live Leaguepedia Esports World Cup card
+npm run preview:nba         # Live ESPN NBA Starting 5 + spoiler-safe final result
+npm run preview:nba-lakers  # Dec 15, 2026 LAL vs NOP (401910114) Box Score + 3 PNG charts
+npm run preview:nba-living  # Dec 15, 2026 LAL vs NOP Living Match Card + Reveal button
+npm run preview:nba-news    # Live NBA transactions, Lakers/Pelicans news & L2M RSS digest
+npm run preview:epl         # Live ESPN EPL Starting XI (with formation) + final result
+npm run preview:lol         # Live Riot LCK match + Leaguepedia tournament roster
+npm run preview:worlds      # Live 2026 Worlds Semifinals card
+npm run preview:ewc         # Live Leaguepedia Esports World Cup card
 ```
-Append `dry-run` (e.g., `npm run preview:worlds dry-run`) to inspect the live JSON without posting to Discord.
+Append `dry-run` (e.g., `npm run preview:nba-lakers dry-run`) to inspect the live JSON without posting to Discord.
 
 ### 4. Slash Command Verification Checklist
-* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#bot-health` (refuses missing permissions before saving).
+* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#bot-health`, `/channel news channel:#nba-news` (refuses missing permissions before saving).
 * **Teams (`/team`):** `/team add` (60 seeded NBA/EPL/LCK teams with alias autocomplete), `/team list`, `/team remove` (1-click confirmation prompt when removing another friend's team).
-* **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.
+* **NBA Commands (`/nba`):** `/nba standings [conference]`, `/nba schedule [team]`, `/nba last <team> [player]` (ephemeral box score + 3 PNG charts; also triggered by the `Reveal Box Score & Graphs` button on Living Match Cards).
+* **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, active polling mode (`Normal 2.5m` vs `Fast-Closing 25s`), per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.
 * **Help (`/help`):** Replies privately (*ephemeral*) with a dynamically generated list of every registered slash command, subcommand, and parameter.
 * **Backups (`/config`):** `/config export` (ephemeral `.json` download) and `/config import file:<json>` (schema-validated atomic restore). Daily `.backup()` snapshots are also written automatically to `<DATA_DIR>/backups/` with 7-day retention.
 

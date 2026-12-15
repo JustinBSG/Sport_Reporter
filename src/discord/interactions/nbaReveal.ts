@@ -14,6 +14,7 @@ import {
   renderNbaShotChartPng,
 } from '../../core/nbaCharts.js';
 import type { JsonFetcher } from '../../providers/http.js';
+import type { NbaGameSummary } from '../../providers/espn/nbaSummary.js';
 import { fetchNbaGameSummary } from '../../providers/espn/nbaSummary.js';
 
 export const NBA_REVEAL_BUTTON_PREFIX = 'nba_reveal:';
@@ -46,6 +47,24 @@ export interface NbaRevealDeps {
   fetcher?: JsonFetcher;
 }
 
+export function buildNbaRevealPayload(
+  summary: NbaGameSummary,
+  playerFilter?: string
+): { embeds: [EmbedBuilder]; files: AttachmentBuilder[] } {
+  const embed = formatNbaBoxScoreEmbed(summary, playerFilter ? { playerFilter } : undefined);
+  const files = [
+    new AttachmentBuilder(
+      renderNbaShotChartPng(summary, playerFilter ? { playerName: playerFilter } : undefined),
+      { name: 'nba-shot-chart.png' }
+    ),
+    new AttachmentBuilder(renderNbaLeadChartPng(summary), { name: 'nba-lead-chart.png' }),
+    new AttachmentBuilder(renderNbaComparisonChartPng(summary), {
+      name: 'nba-comparison-chart.png',
+    }),
+  ];
+  return { embeds: [embed], files };
+}
+
 export async function handleNbaRevealButton(
   interaction: NbaRevealButtonInteraction,
   deps: NbaRevealDeps
@@ -66,20 +85,9 @@ export async function handleNbaRevealButton(
 
   try {
     const summary = await fetchNbaGameSummary(eventId, deps.fetcher);
-    const embed = formatNbaBoxScoreEmbed(summary);
+    const payload = buildNbaRevealPayload(summary);
 
-    const files = [
-      new AttachmentBuilder(renderNbaShotChartPng(summary), { name: 'nba-shot-chart.png' }),
-      new AttachmentBuilder(renderNbaLeadChartPng(summary), { name: 'nba-lead-chart.png' }),
-      new AttachmentBuilder(renderNbaComparisonChartPng(summary), {
-        name: 'nba-comparison-chart.png',
-      }),
-    ];
-
-    await interaction.editReply({
-      embeds: [embed],
-      files,
-    });
+    await interaction.editReply(payload);
   } catch (err) {
     deps.logger.error({ err, eventId, userId: interaction.user.id }, 'Failed building NBA reveal view');
     await interaction.editReply({

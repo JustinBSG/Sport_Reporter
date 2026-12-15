@@ -6,12 +6,12 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 ## Current release
 
-**Release 1** is verified on `main` and tagged for deployment.
+**Release 1 (`v1.1.0`)** is live on `main`; **Release 2 NBA Deep Dive** features (`features/nba/*`) are implemented and verified on `uat`.
 
 | Item | Value |
 |---|---|
-| Version | `1.1.0` |
-| Git tag | [`v1.1.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v1.1.0) |
+| Stable Release (`main`) | [`v1.1.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v1.1.0) |
+| Release 2 Staging (`uat`) | NBA Deep Dive (`features/nba/*`) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -21,9 +21,11 @@ See the [codebase reference](docs/codebase.md) and [deployment guide](docs/deplo
 
 - **Multi-league coverage:** Tracks NBA (regular season, NBA Cup, Playoffs), English Premier League, and all year-round pro LoL tournaments for subscribed LCK teams (LCK, First Stand, MSI, Worlds via Riot API; EWC, KeSPA Cup, Red Bull via Leaguepedia Cargo).
 - **Pre-game roster alerts:** Posts Confirmed Starting Lineups for EPL (~60–75 min early) and NBA (~15–30 min early with T-15m fallback), plus Expected Active Squads / tournament rosters for LoL.
-- **Spoiler-safe final results:** Neutral card titles and colors (`#4F545C`), winner logos suppressed, all scores and winners wrapped strictly inside `||...||`, verified pre-send by `assertNoSpoilerLeak`, and confirmed across 2 consecutive `FINAL` polls.
-- **10-friend self-service commands:** Manage unlimited teams via `/team add`, `/team remove` (with confirmation prompt when removing someone else's team), and `/team list` across 60 seeded teams with alias autocomplete, or run `/help` anytime to see every command and option.
-- **Auto-onboarding & channel routing:** Links or creates `#sport-reporter` on server join and routes global, per-league, and `#bot-health` channels via `/channel set`, `/channel reset`, `/channel show`, and `/channel health`.
+- **Spoiler-safe final results & NBA Living Cards:** Neutral card titles and colors (`#4F545C`), winner logos suppressed, all scores and winners wrapped strictly inside `||...||`, verified pre-send by `assertNoSpoilerLeak`, and confirmed across 2 consecutive `FINAL` polls. For NBA, quarter breaks (`Q1`, `Halftime`, `Q3`, `OT`, `Final`) edit a single Living Match Card in place with an interactive **Reveal Box Score & Graphs** button replying privately (*ephemeral*).
+- **NBA box-score visual charts & fast Q4 polling:** Renders side-by-side team half-court shot charts (Made/Missed + 5-zone FG% + optional player filter), lead-change timeline curves, and quarter/shooting comparison bar charts in memory via `@resvg/resvg-js`, while tightening polling automatically to 25 seconds during Q4/OT.
+- **Scheduled NBA news & referee digest:** Posts twice-daily digests (`09:00` & `21:00` HKT) covering NBA transactions, team news (with a 24h post-match `||spoiler||` shield), and L2M/referee RSS reports, routable via `/channel news`.
+- **Interactive commands (`/team`, `/nba`, `/help`):** Manage unlimited teams via `/team add`, `/team remove`, and `/team list` across 60 seeded teams with alias autocomplete; inspect live NBA conference standings, schedules, and ephemeral last-game graphs via `/nba standings`, `/nba schedule`, and `/nba last`; or run `/help` anytime.
+- **Auto-onboarding & channel routing:** Links or creates `#sport-reporter` on server join and routes global, per-league, news digest, and `#bot-health` channels via `/channel set`, `/channel reset`, `/channel show`, `/channel health`, and `/channel news`.
 - **Feed watchdog & LoL failover:** Deduplicates overlapping official LoL matches with Riot priority, fails over automatically to Leaguepedia after 3 consecutive Riot errors, and alerts `#bot-health` (or `OWNER_DISCORD_ID` DM) via `HealthWatchdog` and `/bot-status`.
 - **Rolling backups & portable config:** Writes daily online SQLite `.backup()` snapshots with 7-day retention and supports instant JSON export/restore via `/config export` and `/config import`.
 
@@ -44,14 +46,16 @@ Test live API formatting and spoiler safety anytime before or alongside running 
 
 ```powershell
 npm run preview:worlds dry-run
-npm run preview:nba
+npm run preview:nba-lakers dry-run
+npm run preview:nba-living dry-run
+npm run preview:nba-news dry-run
 ```
 
 Follow the [deployment and setup guide](docs/deployment.md) for full Discord Developer Portal permissions, `.env` variables, all preview scripts, and 24/7 **Railway Hobby** hosting instructions.
 
 ## Development
 
-The project uses **TypeScript** (`strict`, `NodeNext`), **discord.js v14**, **better-sqlite3** (`WAL` mode), **pino**, **zod v4**, **vitest v5**, and **eslint**. Dependency versions are pinned in [`package-lock.json`](package-lock.json).
+The project uses **TypeScript** (`strict`, `NodeNext`), **discord.js v14**, **better-sqlite3** (`WAL` mode), **@resvg/resvg-js** (in-memory SVG-to-PNG charts), **pino**, **zod v4**, **vitest v5**, and **eslint**. Dependency versions are pinned in [`package-lock.json`](package-lock.json).
 
 Run verification checks from the repository root:
 
@@ -62,18 +66,16 @@ npm run build
 npm test
 ```
 
-Release `1.1.0` passed TypeScript strict compilation, ESLint, production `tsc` build, and all 57 automated tests across 19 test suites.
-
 | Location | Purpose |
 |---|---|
 | [`src/config/`](src/config/) | Environment schema loading and defaults |
-| [`src/core/`](src/core/) | Adaptive scheduler, match evaluator, spoiler guard, health watchdog, logger |
-| [`src/db/`](src/db/) | SQLite migrations, repositories, online backups, config import/export |
-| [`src/discord/`](src/discord/) | Discord Gateway client, `#sport-reporter` onboarding, and slash commands |
+| [`src/core/`](src/core/) | Adaptive 2.5m/25s Q4 scheduler, match evaluator, NBA living card & PNG charts, news digest, spoiler guard, health watchdog, logger |
+| [`src/db/`](src/db/) | SQLite migrations (`001_init.sql`, `002_release2_nba.sql`), repositories, news dedup, online backups, config import/export |
+| [`src/discord/`](src/discord/) | Discord Gateway client, `#sport-reporter` onboarding, slash commands (`/channel`, `/team`, `/nba`, `/bot-status`, `/config`, `/help`), and Reveal button handler |
 | [`src/domain/`](src/domain/) | Sport-agnostic canonical match, roster, result, and provider contracts |
-| [`src/providers/`](src/providers/) | Retry HTTP client, ESPN NBA/EPL adapters, Riot + Leaguepedia hybrid LoL adapters |
+| [`src/providers/`](src/providers/) | Retry HTTP client (`fetchJson`/`fetchText`), ESPN NBA/EPL/standings/summary adapters, NBA news/transactions/L2M RSS, Riot + Leaguepedia hybrid LoL adapters |
 | [`src/scripts/`](src/scripts/) | Live API Discord preview CLI (`npm run preview:*`) |
-| [`migrations/`](migrations/) | Versioned SQLite DDL (`001_init.sql`) |
+| [`migrations/`](migrations/) | Versioned SQLite DDL (`001_init.sql`, `002_release2_nba.sql`) |
 | [`tests/`](tests/) | Automated Vitest suites and recorded API fixtures |
 
 ## Documentation

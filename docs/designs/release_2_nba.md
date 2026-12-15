@@ -1,8 +1,8 @@
 # Sport Reporter — Release 2 Design: NBA Deep Dive (`v2.0.0`)
 
 * **Author:** Justin_Lau
-* **Status:** Locked for Implementation
-* **Date:** 2026-12-15
+* **Status:** Implemented & Verified on `uat` (`features/nba/*` merged)
+* **Date:** 2026-12-16
 * **Target Release:** `v2.0.0` (NBA-focused Stage 2 expansion)
 
 ---
