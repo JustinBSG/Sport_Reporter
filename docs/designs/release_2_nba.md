@@ -101,7 +101,7 @@ All endpoints below were live-verified against free public feeds on 2026-12-15:
 
 ### Feature 13 — `features/nba/commands`
 * **Interactive `/nba` Command Group (`src/discord/commands/nba.ts`, `src/providers/espn/nbaStandings.ts`):**
-  * `/nba standings [conference]` — Live Eastern & Western Conference tables (`#`, `Team`, `W-L`, `PCT`, `GB`, `STK`, `L10`), sorted by `playoffSeed`.
+  * `/nba standings [conference]` — Live Eastern & Western Conference tables (`#`, `Team`, `W-L`, `WIN%`, `GB`, `STK`, `L10`), sorted by `playoffSeed`.
   * `/nba schedule [team]` — Upcoming 7-day NBA games (optionally filtered to a single team via NBA catalog autocomplete) with `<t:UNIX:F> (<t:UNIX:R>)` timestamps.
   * `/nba last <team> [player]` — Looks back up to 10 days for the team's most recent completed NBA game and replies ephemerally with the full box score, officials, and all 3 PNG graphs; if `player` is provided, highlights that player's shots and zone FG% on the Shot Chart.
 * **Documentation & Release Polish:**

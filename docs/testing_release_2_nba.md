@@ -98,6 +98,6 @@ This runbook walks through testing Features 9–13 one by one in your local **Se
 * **Automated Test:** `npx vitest run tests/nbaCommand.test.ts tests/smoke.test.ts`
 * **Checklist in Discord (Server A):**
   - [ ] `/help` — Ephemeral command guide lists `/nba standings`, `/nba schedule`, `/nba last`, and `/channel news`.
-  - [ ] `/nba standings` and `/nba standings conference:Western Conference` — Ephemeral sorted standings tables (`#`, `Team`, `W-L`, `PCT`, `GB`, `STK`, `L10`).
+  - [ ] `/nba standings` and `/nba standings conference:Western Conference` — Ephemeral sorted standings tables (`#`, `Team`, `W-L`, `WIN%`, `GB`, `STK`, `L10`).
   - [ ] `/nba schedule team:Lakers` — Team autocomplete resolves `Los Angeles Lakers` and replies ephemerally with spoiler-free upcoming fixtures.
   - [ ] `/nba last team:Lakers player:Austin Reaves` — Replies ephemerally with the Dec 15, 2026 `LAL 111 - 103 NOP` Box Score (`Shot chart filtered for: Austin Reaves` footer) and all 3 PNG charts (with the Shot Chart focused on Austin Reaves).
