@@ -70,7 +70,13 @@ describe('ensureOnboardingChannel', () => {
     const repo = new SettingsRepository(db);
     repo.setDefaultChannel('guild-1', 'chan-existing', 'Justin');
 
-    const { guild } = makeGuildMock({ hasManageChannels: true });
+    const liveExisting: OnboardingTextChannel = {
+      id: 'chan-existing',
+      name: DEFAULT_CHANNEL_NAME,
+      type: ChannelType.GuildText,
+      send: vi.fn(async () => undefined),
+    };
+    const { guild } = makeGuildMock({ channels: [liveExisting], hasManageChannels: true });
     const result = await ensureOnboardingChannel(guild, repo, createLogger('silent'));
 
     expect(result).toEqual({ status: 'already_configured', channelId: 'chan-existing' });
@@ -278,6 +284,91 @@ describe('ensureAllOnboardingChannels (category + #general, #news, #health)', ()
     expect(res.news).toEqual({ status: 'linked_existing', channelId: 'chan-news-in-cat' });
     expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-1' });
     expect(guild.channels.create).toHaveBeenCalledTimes(1);
+    db.close();
+  });
+
+  it('recreates missing category, channels, and prunes deleted custom league overrides on redeploy', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    repo.setDefaultChannel('guild-1', 'deleted-general', 'system:onboarding');
+    repo.setNewsChannel('guild-1', 'deleted-news', 'system:onboarding');
+    repo.setHealthChannel('guild-1', 'deleted-health', 'system:onboarding');
+    repo.setLeagueChannelRoute('guild-1', 'epl', 'deleted-epl', 'Justin');
+
+    // Empty guild simulates channels + category manually deleted before redeploy
+    const { guild, channels } = makeGuildMock({ channels: [], hasManageChannels: true });
+
+    const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
+    expect(res.categoryId).toBe('chan-created-1');
+    expect(res.updates).toEqual({ status: 'created', channelId: 'chan-created-2' });
+    expect(res.news).toEqual({ status: 'created', channelId: 'chan-created-3' });
+    expect(res.health).toEqual({ status: 'created', channelId: 'chan-created-4' });
+
+    for (const id of ['chan-created-2', 'chan-created-3', 'chan-created-4']) {
+      expect(channels.find((c) => c.id === id)?.parentId).toBe(res.categoryId);
+    }
+    expect(repo.getServerSettings('guild-1')?.defaultChannelId).toBe('chan-created-2');
+    expect(repo.getServerSettings('guild-1')?.newsChannelId).toBe('chan-created-3');
+    expect(repo.getServerSettings('guild-1')?.healthChannelId).toBe('chan-created-4');
+    // Deleted custom EPL route was pruned so it falls back to recreated #general
+    expect(repo.resolveChannelForLeague('guild-1', 'epl')).toBe('chan-created-2');
+    expect(repo.listRecentAudit('guild-1').some((a) => a.action === 'league_route_pruned')).toBe(
+      true
+    );
+    db.close();
+  });
+
+  it('recreates missing category and moves existing orphaned saved channels back inside on redeploy', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    const repo = new SettingsRepository(db);
+    repo.setDefaultChannel('guild-1', 'live-gen', 'system:onboarding');
+    repo.setNewsChannel('guild-1', 'live-news', 'system:onboarding');
+    repo.setHealthChannel('guild-1', 'live-health', 'system:onboarding');
+
+    const setParentGen = vi.fn(async () => undefined);
+    const setParentNews = vi.fn(async () => undefined);
+    const setParentHealth = vi.fn(async () => undefined);
+    const orphanedChannels: OnboardingTextChannel[] = [
+      {
+        id: 'live-gen',
+        name: DEFAULT_CHANNEL_NAME,
+        type: ChannelType.GuildText,
+        parentId: null,
+        setParent: setParentGen,
+        send: vi.fn(async () => undefined),
+      },
+      {
+        id: 'live-news',
+        name: DEFAULT_NEWS_CHANNEL_NAME,
+        type: ChannelType.GuildText,
+        parentId: null,
+        setParent: setParentNews,
+        send: vi.fn(async () => undefined),
+      },
+      {
+        id: 'live-health',
+        name: DEFAULT_HEALTH_CHANNEL_NAME,
+        type: ChannelType.GuildText,
+        parentId: null,
+        setParent: setParentHealth,
+        send: vi.fn(async () => undefined),
+      },
+    ];
+    const { guild } = makeGuildMock({ channels: orphanedChannels, hasManageChannels: true });
+
+    const res = await ensureAllOnboardingChannels(guild, repo, createLogger('silent'));
+    expect(res.categoryId).toBe('chan-created-1');
+    expect(res.updates).toEqual({ status: 'already_configured', channelId: 'live-gen' });
+    expect(res.news).toEqual({ status: 'already_configured', channelId: 'live-news' });
+    expect(res.health).toEqual({ status: 'already_configured', channelId: 'live-health' });
+    // Only the category was recreated; existing text channels were moved back under it
+    expect(guild.channels.create).toHaveBeenCalledTimes(1);
+    for (const spy of [setParentGen, setParentNews, setParentHealth]) {
+      expect(spy).toHaveBeenCalledWith('chan-created-1', {
+        lockPermissions: false,
+        reason: 'Organize Sport Reporter channels under category',
+      });
+    }
     db.close();
   });
 });

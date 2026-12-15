@@ -205,25 +205,6 @@ async function ensureNamedChannel(
   spec: OnboardingChannelSpec,
   options: OnboardingChannelOptions = {}
 ): Promise<OnboardingResult> {
-  const savedId = spec.getSavedId(guild.id);
-  if (savedId) {
-    if (options.categoryId) {
-      const savedChannel = guild.channels.cache.find(
-        (ch) => ch.id === savedId && ch.type === ChannelType.GuildText
-      );
-      if (
-        savedChannel &&
-        savedChannel.name.toLowerCase().startsWith('sport-reporter')
-      ) {
-        await maybeMoveIntoCategory(savedChannel, options.categoryId, guild, logger);
-      }
-    }
-    return {
-      status: 'already_configured',
-      channelId: savedId,
-    };
-  }
-
   if (!options.skipFetch && guild.channels.fetch) {
     await guild.channels.fetch().catch((err: unknown) => {
       logger.warn(
@@ -231,6 +212,31 @@ async function ensureNamedChannel(
         'Failed to refresh guild channels before onboarding'
       );
     });
+  }
+
+  const savedId = spec.getSavedId(guild.id);
+  if (savedId) {
+    const savedChannel = guild.channels.cache.find(
+      (ch) => ch.id === savedId && ch.type === ChannelType.GuildText
+    );
+    if (savedChannel) {
+      if (
+        options.categoryId &&
+        ((savedChannel.parentId == null && savedChannel.name.toLowerCase() === spec.channelName) ||
+          savedChannel.name.toLowerCase().startsWith('sport-reporter'))
+      ) {
+        await maybeMoveIntoCategory(savedChannel, options.categoryId, guild, logger);
+      }
+      return {
+        status: 'already_configured',
+        channelId: savedId,
+      };
+    }
+
+    logger.warn(
+      { guildId: guild.id, savedId, channelName: spec.channelName },
+      'Saved onboarding channel no longer exists in guild; re-linking or recreating'
+    );
   }
 
   // When organizing under the Sport Reporter category, only match channels inside that category
@@ -405,6 +411,26 @@ export async function ensureAllOnboardingChannels(
   const updates = await ensureOnboardingChannel(guild, repo, logger, childOpts);
   const news = await ensureNewsChannel(guild, repo, logger, childOpts);
   const health = await ensureHealthChannel(guild, repo, logger, childOpts);
+
+  for (const route of repo.getLeagueChannelRoutes(guild.id)) {
+    const exists = guild.channels.cache.find(
+      (ch) => ch.id === route.channelId && ch.type === ChannelType.GuildText
+    );
+    if (!exists) {
+      repo.deleteLeagueChannelRoute(guild.id, route.leagueCode);
+      repo.recordAudit(
+        guild.id,
+        'system:onboarding',
+        'Sport Reporter',
+        'league_route_pruned',
+        `Pruned deleted ${route.leagueCode} channel override (${route.channelId}); fell back to default channel`
+      );
+      logger.warn(
+        { guildId: guild.id, leagueCode: route.leagueCode, channelId: route.channelId },
+        'Pruned deleted league channel override on startup'
+      );
+    }
+  }
 
   return { categoryId, updates, news, health };
 }
