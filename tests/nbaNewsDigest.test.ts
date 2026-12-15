@@ -81,7 +81,7 @@ describe('NBA News Digest (Feature 12)', () => {
     expect(repo.resolveNewsChannel('guild-1')).toBe('ch-default');
 
     await handleChannelCommand(
-      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'sport-news') })
+      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'sport-reporter-news') })
         .interaction,
       repo,
       createLogger('silent')

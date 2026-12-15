@@ -19,7 +19,11 @@ import type {
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 
 export interface EmbedSender {
-  sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null>;
+  sendEmbed(
+    channelId: string,
+    embed: EmbedBuilder,
+    options?: { silent?: boolean }
+  ): Promise<string | null>;
   sendEmbedWithComponents?(
     channelId: string,
     embed: EmbedBuilder,

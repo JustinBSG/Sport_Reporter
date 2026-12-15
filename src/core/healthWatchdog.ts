@@ -5,7 +5,7 @@ import type { SettingsRepository } from '../db/repositories.js';
 import { HttpFetchError } from '../providers/http.js';
 
 export interface AlertDispatcher {
-  sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null>;
+  sendEmbed(channelId: string, embed: EmbedBuilder, options?: { silent?: boolean }): Promise<string | null>;
   sendOwnerDm(userId: string, embed: EmbedBuilder): Promise<string | null>;
 }
 
@@ -135,7 +135,7 @@ export class HealthWatchdog {
 
     if (healthChannelId) {
       try {
-        await this.options.dispatcher.sendEmbed(healthChannelId, embed);
+        await this.options.dispatcher.sendEmbed(healthChannelId, embed, { silent: true });
         this.options.logger.warn(
           { provider: providerName, channelId: healthChannelId },
           'Dispatched feed health alert to health channel'

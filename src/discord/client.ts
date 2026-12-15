@@ -63,6 +63,7 @@ import {
   type TeamCommandInteraction,
 } from './commands/team.js';
 import {
+  ensureHealthChannel,
   ensureNewsChannel,
   ensureOnboardingChannel,
   type OnboardingGuild,
@@ -127,6 +128,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       const onboardingGuild = guild as unknown as OnboardingGuild;
       await ensureOnboardingChannel(onboardingGuild, repo, logger);
       await ensureNewsChannel(onboardingGuild, repo, logger);
+      await ensureHealthChannel(onboardingGuild, repo, logger);
     } catch (err) {
       logger.error(
         { err, guildId: config.discordGuildId },
@@ -156,6 +158,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       const onboardingGuild = guild as unknown as OnboardingGuild;
       await ensureOnboardingChannel(onboardingGuild, repo, logger);
       await ensureNewsChannel(onboardingGuild, repo, logger);
+      await ensureHealthChannel(onboardingGuild, repo, logger);
     } catch (err) {
       logger.error({ err, guildId: guild.id }, 'Failed to onboard newly joined guild');
     }
@@ -307,12 +310,20 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
   return {
     client,
-    async sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null> {
+    async sendEmbed(
+      channelId: string,
+      embed: EmbedBuilder,
+      sendOptions?: { silent?: boolean }
+    ): Promise<string | null> {
       const channel = await client.channels.fetch(channelId);
       if (!channel || !channel.isSendable()) {
         throw new Error(`Discord channel ${channelId} is missing or not sendable`);
       }
-      const message = await channel.send({ embeds: [embed] });
+      const message = await channel.send(
+        sendOptions?.silent
+          ? { embeds: [embed], flags: [MessageFlags.SuppressNotifications] }
+          : { embeds: [embed] }
+      );
       return message.id;
     },
     async sendEmbedWithComponents(

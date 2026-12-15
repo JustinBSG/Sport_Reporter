@@ -67,7 +67,7 @@ export const channelCommandData = new SlashCommandBuilder()
       .addChannelOption((opt) =>
         opt
           .setName('channel')
-          .setDescription('Target text channel for #bot-health alerts')
+          .setDescription('Target text channel for silent feed health alerts (default: #sport-reporter-health)')
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )

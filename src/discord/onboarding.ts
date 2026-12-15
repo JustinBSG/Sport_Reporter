@@ -1,16 +1,17 @@
-import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import type { AppLogger } from '../core/logger.js';
 import type { SettingsRepository } from '../db/repositories.js';
 
 export const DEFAULT_CHANNEL_NAME = 'sport-reporter';
-export const DEFAULT_NEWS_CHANNEL_NAME = 'sport-news';
+export const DEFAULT_NEWS_CHANNEL_NAME = 'sport-reporter-news';
+export const DEFAULT_HEALTH_CHANNEL_NAME = 'sport-reporter-health';
 export const NEUTRAL_EMBED_COLOR = 0x4f545c;
 
 export interface OnboardingTextChannel {
   id: string;
   name: string;
   type: number;
-  send(options: { embeds: EmbedBuilder[] }): Promise<unknown>;
+  send(options: { embeds: EmbedBuilder[]; flags?: number[] }): Promise<unknown>;
 }
 
 export interface OnboardingGuild {
@@ -64,6 +65,7 @@ export function buildWelcomeEmbed(): EmbedBuilder {
         '• `/channel set` — change the default channel or pick a separate channel per league',
         '• `/channel reset` — send a league back to the default channel',
         '• `/channel news` — choose the channel for scheduled sports news digests',
+        '• `/channel health` — choose the silent channel for feed health alerts',
         '• `/help` — show all available commands and options',
       ].join('\n')
     );
@@ -83,6 +85,20 @@ export function buildNewsWelcomeEmbed(): EmbedBuilder {
     );
 }
 
+export function buildHealthWelcomeEmbed(): EmbedBuilder {
+  return new EmbedBuilder()
+    .setColor(NEUTRAL_EMBED_COLOR)
+    .setTitle('Sport Reporter Health Channel Ready')
+    .setDescription(
+      [
+        'This channel receives diagnostic feed warnings (for example, consecutive API errors or rate limits).',
+        '',
+        'All messages here are sent silently (`MessageFlags.SuppressNotifications`) so nobody receives push or ping notifications by default.',
+        'Use `/channel health` anytime to route health alerts elsewhere.',
+      ].join('\n')
+    );
+}
+
 interface OnboardingChannelSpec {
   channelName: string;
   topic: string;
@@ -90,6 +106,7 @@ interface OnboardingChannelSpec {
   linkedAction: string;
   createdAction: string;
   auditLabel: string;
+  silentWelcome?: boolean;
   getSavedId: (guildId: string) => string | null;
   saveChannelId: (guildId: string, channelId: string) => void;
   buildEmbed: () => EmbedBuilder;
@@ -169,7 +186,11 @@ async function ensureNamedChannel(
   );
 
   try {
-    await created.send({ embeds: [spec.buildEmbed()] });
+    await created.send(
+      spec.silentWelcome
+        ? { embeds: [spec.buildEmbed()], flags: [MessageFlags.SuppressNotifications] }
+        : { embeds: [spec.buildEmbed()] }
+    );
   } catch (err) {
     logger.warn(
       { err, guildId: guild.id, channelId: created.id, channelName: spec.channelName },
@@ -217,5 +238,24 @@ export async function ensureNewsChannel(
     getSavedId: (guildId) => repo.getServerSettings(guildId)?.newsChannelId ?? null,
     saveChannelId: (guildId, channelId) => repo.setNewsChannel(guildId, channelId, 'system:onboarding'),
     buildEmbed: buildNewsWelcomeEmbed,
+  });
+}
+
+export async function ensureHealthChannel(
+  guild: OnboardingGuild,
+  repo: SettingsRepository,
+  logger: AppLogger
+): Promise<OnboardingResult> {
+  return ensureNamedChannel(guild, repo, logger, {
+    channelName: DEFAULT_HEALTH_CHANNEL_NAME,
+    topic: 'Silent diagnostic warnings for upstream feed errors and rate limits.',
+    reason: 'Sport Reporter health alert channel onboarding',
+    linkedAction: 'health_channel_linked',
+    createdAction: 'health_channel_created',
+    auditLabel: 'silent feed health channel',
+    silentWelcome: true,
+    getSavedId: (guildId) => repo.getServerSettings(guildId)?.healthChannelId ?? null,
+    saveChannelId: (guildId, channelId) => repo.setHealthChannel(guildId, channelId, 'system:onboarding'),
+    buildEmbed: buildHealthWelcomeEmbed,
   });
 }

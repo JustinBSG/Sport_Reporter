@@ -78,7 +78,7 @@ flowchart LR
 | [`src/core/nbaBoxScoreFormatter.ts`](../src/core/nbaBoxScoreFormatter.ts) & [`src/core/nbaCharts.ts`](../src/core/nbaCharts.ts) | Renders rich NBA box score embeds and 3 in-memory PNG charts via `@resvg/resvg-js` (side-by-side half-court shot chart with 5-zone FG%, scoring-run/lead-change timeline, and quarter/shooting splits bar chart). |
 | [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts) | Builds twice-daily NBA news, trade/waiver, and L2M RSS digests with `NewsRepository` deduplication and automatic 24-hour post-match `\|\|spoiler\|\|` headline shielding. |
 | [`src/core/spoilerFormatter.ts`](../src/core/spoilerFormatter.ts) | `formatPreGameEmbed()`, `formatFinalResultEmbed()`, and `formatNbaLivingCardEmbed()` enforce neutral titles, neutral sidebar color (`#4F545C`), Discord `<t:UNIX:F>` local timestamps, and inline `\|\|...\|\|` score spoilers. `assertNoSpoilerLeak()` verifies zero score/outcome leaks before every Discord send. |
-| [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts) | `HealthWatchdog` raises diagnostic alerts after `3` consecutive failures (or `2` consecutive `HTTP 401`/`403`/`429` errors) with a 12-hour per-provider cooldown, sending to `#bot-health` or falling back to DMing `OWNER_DISCORD_ID`. |
+| [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts) | `HealthWatchdog` raises diagnostic alerts after `3` consecutive failures (or `2` consecutive `HTTP 401`/`403`/`429` errors) with a 12-hour per-provider cooldown, sending silently (`MessageFlags.SuppressNotifications`) to `#sport-reporter-health` or falling back to DMing `OWNER_DISCORD_ID`. |
 
 ### Upstream Feed Providers (`src/providers/`)
 | File | Responsibilities |
@@ -96,7 +96,7 @@ flowchart LR
 | File | Responsibilities |
 | :--- | :--- |
 | [`src/discord/client.ts`](../src/discord/client.ts) | `createDiscordBot()` uses minimal `GatewayIntentBits.Guilds`, syncs guild slash commands on `ClientReady` and `GuildCreate`, triggers onboarding, routes commands/autocomplete/buttons, and implements `sendEmbed`, `sendEmbedWithComponents`, `editEmbed`, and `sendOwnerDm`. |
-| [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureOnboardingChannel()` & `ensureNewsChannel()` check saved settings, link or create `#sport-reporter` and shared `#sport-news` (when `Manage Channels` is granted), and post neutral welcome cards. |
+| [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureOnboardingChannel()`, `ensureNewsChannel()`, & `ensureHealthChannel()` check saved settings, link or create `#sport-reporter`, `#sport-reporter-news`, and silent `#sport-reporter-health` (when `Manage Channels` is granted), and post neutral welcome cards. |
 | [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts) | `/channel set`, `/channel reset`, `/channel show`, `/channel health`, `/channel news` — validates `ViewChannel`, `SendMessages`, and `EmbedLinks` before persisting and logs audit entries. |
 | [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs via shared `buildNbaRevealPayload()`. |
 | [`src/discord/commands/team.ts`](../src/discord/commands/team.ts) | `/team add`, `/team remove`, `/team list` — catalog/subscription autocomplete, confirmation buttons (`TEAM_REMOVE_CONFIRM_PREFIX` / `CANCEL`) when removing another user's team, and visible in-channel audit notices. |
@@ -111,7 +111,7 @@ flowchart LR
 
 | Command | Subcommands | Key Behavior |
 | :--- | :--- | :--- |
-| `/channel` | `set`, `reset`, `show`, `health`, `news` | Routes default/league updates, `#bot-health`, and the shared all-sports `#sport-news` digest channel with upfront Discord permission verification. |
+| `/channel` | `set`, `reset`, `show`, `health`, `news` | Routes default/league updates, silent `#sport-reporter-health` alerts, and shared all-sports `#sport-reporter-news` digests with upfront Discord permission verification. |
 | `/team` | `add`, `remove`, `list` | Unlimited team subscriptions across NBA, EPL, and LCK with autocomplete and cross-user removal confirmation. |
 | `/nba` | `standings`, `schedule`, `last` | Ephemeral NBA conference tables, spoiler-free upcoming schedules, and on-demand box score + 3 PNG charts (with optional player filter). |
 | `/bot-status` | — | Live uptime, active polling mode (`Normal 2.5m` / `Fast-Closing 25s`), feed health (`🟢`/`🟡`/`🔴`), channel configuration, and upcoming match windows. |
@@ -147,7 +147,7 @@ flowchart LR
 * `npm start` — `node dist/index.js` (`npm run dev` runs `tsx watch src/index.ts`)
 * Live API preview commands: `npm run preview:nba`, `npm run preview:nba-graphs`, `npm run preview:nba-lakers`, `npm run preview:nba-living`, `npm run preview:nba-news`, `npm run preview:epl`, `npm run preview:lol`, `npm run preview:worlds`, `npm run preview:ewc` (append `dry-run` to inspect JSON without posting to Discord)
 
-### Automated Test Suites (`tests/` — 24 files, 69 tests)
+### Automated Test Suites (`tests/` — 24 files, 70 tests)
 * **Database & Portability:** `tests/database.test.ts`, `tests/subscriptions.test.ts`, `tests/backup.test.ts`
 * **Core Logic:** `tests/spoilerFormatter.test.ts`, `tests/matchEvaluator.test.ts`, `tests/fastClosingPoll.test.ts`, `tests/nbaSummaryAndCharts.test.ts`, `tests/nbaLivingCard.test.ts`, `tests/nbaNewsDigest.test.ts`, `tests/healthWatchdog.test.ts`
 * **Providers:** `tests/espnNbaProvider.test.ts`, `tests/espnEplProvider.test.ts`, `tests/lolRiotProvider.test.ts`, `tests/lolLeaguepediaProvider.test.ts`, `tests/lolHybridProvider.test.ts`
