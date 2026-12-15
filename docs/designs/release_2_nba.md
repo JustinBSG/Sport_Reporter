@@ -88,23 +88,37 @@ All endpoints below were live-verified against free public feeds on 2026-12-15:
 ### Feature 12 — `features/nba/news-digest`
 * **Database Migration (`migrations/002_release2_nba.sql`):**
   * Add nullable `news_channel_id TEXT` column to `server_settings`.
-  * Create `seen_news_items` table (`item_key TEXT PRIMARY KEY`, `league_code TEXT NOT NULL`, `source TEXT NOT NULL`, `published_at TEXT`, `seen_at TEXT NOT NULL`) with pruning for entries older than 30 days.
+  * Create `seen_news_items` table (`item_key TEXT PRIMARY KEY`, `category TEXT NOT NULL`, `published_at TEXT NOT NULL`, `seen_at TEXT NOT NULL`) with `idx_seen_news_seen_at` and pruning for entries older than 14 days via `NewsRepository.pruneOlderThanDays(14)`.
 * **Channel Route (`/channel news`):**
   * Add `/channel news channel:<#channel>` (validates `ViewChannel`, `SendMessages`, `EmbedLinks`, updates `server_settings.news_channel_id`, logs audit entry, displays in `/channel show`, and falls back to NBA/default channel if unset).
-  * Preserve `news_channel_id` in `/config export` and `/config import` (backward-compatible optional field in `configSnapshotSchema`).
+  * Preserve `news_channel_id` in `/config export` and `/config import` (backward-compatible optional `newsChannelId` field in `configSnapshotSchema`).
 * **News & Transactions Aggregator (`src/providers/nba/newsProvider.ts`, `src/core/nbaNewsDigest.ts`):**
-  * Fetch ESPN `transactions` (filtered to followed NBA teams), ESPN `news?team={id}`, and Google News RSS for followed teams' L2M/referee reports and breaking trade/signing news.
-  * Deduplicate against `seen_news_items` and normalized headline similarity; cap at 2–3 items per team per digest.
-  * **24-Hour Post-Match Spoiler Shield:** Check `tracked_matches` for any followed team whose match started within the last 24 hours; automatically wrap non-transaction news headlines for that team in `||...||`.
+  * Fetch ESPN `transactions` (filtered to followed NBA teams), ESPN `news?team={id}`, and Google News RSS for L2M/referee reports.
+  * Deduplicate against `seen_news_items` and cap at 3 unseen items per team (plus up to 3 L2M items) per digest.
+  * **24-Hour Post-Match Spoiler Shield:** Check `tracked_matches` (`hasRecentMatchWithinHours`) for any followed team with an active/completed match within the last 24 hours (or any explicit `XX-XX` score pattern in headlines); automatically wrap non-transaction headlines in `||...||`.
   * Schedule twice daily at **09:00 HKT (`01:00 UTC`)** and **21:00 HKT (`13:00 UTC`)** inside `AdaptiveScheduler`.
 
 ### Feature 13 — `features/nba/commands`
-* **Interactive `/nba` Command Group (`src/discord/commands/nba.ts`):**
-  * `/nba standings [conference]` — Live Eastern & Western Conference tables (`Rank`, `Team`, `W-L`, `PCT`, `GB`, Playoff top-6 / Play-In 7–10 dividers).
-  * `/nba schedule [team]` — Upcoming 7-day games for followed NBA teams (or a specific team via autocomplete) with `<t:UNIX:F> (<t:UNIX:R>)` timestamps.
-  * `/nba last <team> [player]` — Fetches the team's most recent completed NBA game and replies ephemerally with the full box score, officials, and all 3 PNG graphs; if `player` is provided, highlights that player's shots and zone FG% on the Shot Chart.
+* **Interactive `/nba` Command Group (`src/discord/commands/nba.ts`, `src/providers/espn/nbaStandings.ts`):**
+  * `/nba standings [conference]` — Live Eastern & Western Conference tables (`#`, `Team`, `W-L`, `PCT`, `GB`, `STK`, `L10`), sorted by `playoffSeed`.
+  * `/nba schedule [team]` — Upcoming 7-day NBA games (optionally filtered to a single team via NBA catalog autocomplete) with `<t:UNIX:F> (<t:UNIX:R>)` timestamps.
+  * `/nba last <team> [player]` — Looks back up to 10 days for the team's most recent completed NBA game and replies ephemerally with the full box score, officials, and all 3 PNG graphs; if `player` is provided, highlights that player's shots and zone FG% on the Shot Chart.
 * **Documentation & Release Polish:**
-  * Update `README.md`, `docs/codebase.md`, and `docs/deployment.md` for `v2.0.0`.
+  * Updated `README.md`, `docs/codebase.md`, `docs/deployment.md`, `docs/testing_release_2_nba.md`, and this spec on `uat`.
+
+---
+
+## Implementation Record (`uat`)
+
+All 5 feature branches were implemented, verified (`npm run typecheck`, `npm run lint`, `npm run build`, `npm test` -> `24` test files / `68` tests passed, plus live `preview:nba-{lakers,living,news} dry-run`), and fast-forward merged into `uat`:
+
+| Feature | Branch | Commit | Verification Highlights |
+|---|---|---|---|
+| **Feature 9** | `features/nba/boxscore-and-graphs` | `17f076f` | `tests/nbaSummaryAndCharts.test.ts`, `npm run preview:nba-lakers dry-run` (`63,964` B / `33,809` B / `30,007` B PNGs) |
+| **Feature 10** | `features/nba/quarter-living-card` | `d893a3a` | `tests/nbaLivingCard.test.ts`, `npm run preview:nba-living dry-run` |
+| **Feature 11** | `features/nba/fast-closing-poll` | `2678196` | `tests/fastClosingPoll.test.ts` |
+| **Feature 12** | `features/nba/news-digest` | `75f0cc8` | `tests/nbaNewsDigest.test.ts`, `npm run preview:nba-news dry-run` |
+| **Feature 13** | `features/nba/commands` | `5d4953c` | `tests/nbaCommand.test.ts`, `tests/smoke.test.ts` |
 
 ---
 

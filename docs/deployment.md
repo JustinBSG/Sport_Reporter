@@ -72,7 +72,7 @@ npm run preview:lol         # Live Riot LCK match + Leaguepedia tournament roste
 npm run preview:worlds      # Live 2026 Worlds Semifinals card
 npm run preview:ewc         # Live Leaguepedia Esports World Cup card
 ```
-Append `dry-run` (e.g., `npm run preview:nba-lakers dry-run`) to inspect the live JSON without posting to Discord.
+Append `dry-run` (e.g., `npm run preview:nba-lakers dry-run`) to inspect the live JSON without posting to Discord. For a full Feature 9–13 test walkthrough, see [testing_release_2_nba.md](testing_release_2_nba.md).
 
 ### 4. Slash Command Verification Checklist
 * **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#bot-health`, `/channel news channel:#nba-news` (refuses missing permissions before saving).
@@ -102,7 +102,7 @@ Sport Reporter runs outbound-only via [Dockerfile](../Dockerfile) and [railway.j
 ### Step 2: Deploy from GitHub
 1. Click **New Project → Deploy from GitHub Repo** and select `JustinBSG/Sport_Reporter`.
 2. In **Service → Settings → Source**, set **Branch** to `main` (production) or `uat` (staging).
-3. Railway detects `railway.json` (`DOCKERFILE` builder) and compiles `Dockerfile` (`NODE_ENV=production`). Keep **No Public Domain**.
+3. Railway detects `railway.json` (`DOCKERFILE` builder) and compiles `Dockerfile` (`NODE_ENV=production`, including `fonts-dejavu-core` for `@resvg/resvg-js` NBA PNG chart rendering). Keep **No Public Domain**.
 
 ### Step 3: Attach the Persistent Volume (Critical)
 1. Click **+ New / Create Volume** inside your service.
@@ -133,7 +133,7 @@ Open **Service → Settings → Deploy** and confirm **Serverless / App Sleeping
 ### Step 6: Verify Live Startup & Volume Persistence
 1. Stop any local `npm start` on your PC so two instances do not run concurrently.
 2. In **Deployments → View Logs**, verify: `Connected to Discord`, `Synced guild slash commands`, `Synced upcoming league schedule`, and `Completed daily SQLite online backup`.
-3. Run `/bot-status` and `/team list` in Discord, click **Redeploy** once in Railway, and confirm your teams persist after restart.
+3. Run `/bot-status` and `/team list` in Discord, click **Redeploy** once in Railway, and confirm your teams persist after restart. When upgrading an existing Stage 1 database, `initDatabase()` automatically saves a `pre_migration_002_*.db` snapshot in `/data/backups/` before applying `migrations/002_release2_nba.sql`.
 
 ---
 

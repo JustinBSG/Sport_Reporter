@@ -15,7 +15,7 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
-See the [codebase reference](docs/codebase.md) and [deployment guide](docs/deployment.md) for architecture and setup details.
+See the [codebase reference](docs/codebase.md), [deployment guide](docs/deployment.md), and [Release 2 NBA testing guide](docs/testing_release_2_nba.md) for architecture and setup details.
 
 ## Features
 
@@ -51,7 +51,7 @@ npm run preview:nba-living dry-run
 npm run preview:nba-news dry-run
 ```
 
-Follow the [deployment and setup guide](docs/deployment.md) for full Discord Developer Portal permissions, `.env` variables, all preview scripts, and 24/7 **Railway Hobby** hosting instructions.
+Follow the [deployment and setup guide](docs/deployment.md) for full Discord Developer Portal permissions, `.env` variables, all preview scripts, and 24/7 **Railway Hobby** hosting instructions, and see the [Release 2 NBA testing guide](docs/testing_release_2_nba.md) for a step-by-step Feature 9–13 test checklist.
 
 ## Development
 
@@ -84,7 +84,8 @@ npm test
 |---|---|
 | [Deployment and setup guide](docs/deployment.md) | Discord bot setup, local testing, preview scripts, 24/7 Railway Hobby hosting, and rollback runbook |
 | [Codebase reference](docs/codebase.md) | Architecture diagram, module inventory, slash commands, and SQLite schema |
-| [Release 2 NBA design spec](docs/designs/release_2_nba.md) | Planned `v2.0.0` NBA living cards, box scores, shot charts/graphs, fast Q4 polling, news digest, and `/nba` commands |
+| [Release 2 NBA testing guide](docs/testing_release_2_nba.md) | Step-by-step UAT runbook for Features 9–13 using Dec 15, 2026 LAL vs NOP |
+| [Release 2 NBA design spec](docs/designs/release_2_nba.md) | Release 2 NBA living cards, box scores, shot charts/graphs, fast Q4 polling, news digest, and `/nba` commands |
 | [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
 | [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
 

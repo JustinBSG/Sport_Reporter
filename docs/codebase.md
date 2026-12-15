@@ -12,17 +12,21 @@ This document summarizes the implemented codebase structure, module responsibili
 
 ```mermaid
 flowchart LR
-    ESPN["ESPN Public JSON (NBA / EPL)"] --> Providers["League Providers (espn-nba, espn-epl, lol-hybrid)"]
+    ESPN["ESPN Public JSON (NBA / EPL / Standings / News / Summary)"] --> Providers["League Providers & Feeds (espn-nba, espn-epl, lol-hybrid, nba-news)"]
     Riot["Riot LoL Esports API (LCK, First Stand, MSI, Worlds)"] --> Providers
     LP["Leaguepedia Cargo API (3rd-Party LoL & Fallback)"] --> Providers
-    Providers --> Scheduler["AdaptiveScheduler (6h Sync / 2.5m Active Poll / 24h Backup)"]
-    Scheduler --> Evaluator["MatchEvaluator (T-75m..T+6h Windows & 2-Poll Final Check)"]
+    RSS["Google News RSS (NBA L2M / Referee Reports)"] --> Providers
+    Providers --> Scheduler["AdaptiveScheduler (6h Sync / 2.5m or 25s Q4 Poll / 09:00 & 21:00 HKT Digest / 24h Backup)"]
+    Scheduler --> Evaluator["MatchEvaluator (T-75m..T+6h Windows, Living Card & 2-Poll Final Check)"]
+    Scheduler --> NewsDigest["NBA News Digest & 24h Spoiler Shield"]
     Scheduler --> Watchdog["HealthWatchdog (3-Failure / Burst Alerts)"]
-    Evaluator --> Formatter["SpoilerSafeFormatter & Leak Guard"]
+    Evaluator --> Formatter["SpoilerSafeFormatter, Leak Guard & NBA Charts (@resvg/resvg-js)"]
     Evaluator --> SQLite[("SQLite WAL DB + Daily Backups")]
+    NewsDigest --> SQLite
     Watchdog --> SQLite
-    Watchdog --> Discord["Discord Bot (Gateway + Guild Slash Commands)"]
+    Watchdog --> Discord["Discord Bot (Gateway, Guild Slash Commands, Reveal Button & /nba)"]
     Formatter --> Discord
+    NewsDigest --> Discord
     Discord --> SQLite
 ```
 
@@ -38,8 +42,8 @@ flowchart LR
 | `src/` | Application TypeScript source (`strict: true`, `noUncheckedIndexedAccess: true`, `NodeNext`) |
 | `migrations/` | Versioned SQLite schema migrations (`001_init.sql`, `002_release2_nba.sql`) |
 | `tests/` | Offline Vitest test suites (`*.test.ts`) and recorded JSON fixtures (`tests/fixtures/`) |
-| `docs/` | Deployment guide ([deployment.md](deployment.md)), codebase reference ([codebase.md](codebase.md)), Stage 1 design ([designs/sport_reporter.md](designs/sport_reporter.md)), Release 2 NBA design ([designs/release_2_nba.md](designs/release_2_nba.md)), release notes ([releases/](releases/)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
-| `Dockerfile` | Multi-stage `node:22-slim` image compiling native `better-sqlite3` and pruning dev dependencies |
+| `docs/` | Deployment guide ([deployment.md](deployment.md)), codebase reference ([codebase.md](codebase.md)), Release 2 NBA testing guide ([testing_release_2_nba.md](testing_release_2_nba.md)), Stage 1 design ([designs/sport_reporter.md](designs/sport_reporter.md)), Release 2 NBA design ([designs/release_2_nba.md](designs/release_2_nba.md)), release notes ([releases/](releases/)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
+| `Dockerfile` | Multi-stage `node:22-slim` image compiling native `better-sqlite3`, pruning dev dependencies, and installing `fonts-dejavu-core` for `@resvg/resvg-js` PNG text rendering |
 | `railway.json` | Railway deployment config (`DOCKERFILE` builder, `ON_FAILURE` restart policy up to 10 retries) |
 
 ---
@@ -49,7 +53,7 @@ flowchart LR
 ### Entrypoint, Config & Domain
 | File | Responsibilities |
 | :--- | :--- |
-| [`src/index.ts`](../src/index.ts) | Entrypoint `main()`: loads env config, initializes logger and SQLite migrations, seeds default team catalog, wires `HealthWatchdog`, `MatchEvaluator`, `AdaptiveScheduler`, `createDiscordBot`, and `SIGINT`/`SIGTERM` graceful shutdown. |
+| [`src/index.ts`](../src/index.ts) | Entrypoint `main()`: loads env config, initializes logger and SQLite migrations, seeds default team catalog, wires `HealthWatchdog`, `MatchEvaluator` (`nbaSummaryFetcher`), `NewsRepository` + `onNewsDigest`, `AdaptiveScheduler` (`getPollingMode`), `createDiscordBot`, and `SIGINT`/`SIGTERM` graceful shutdown. |
 | [`src/config/env.ts`](../src/config/env.ts) | `loadEnv()` validates environment variables with `zod` (`DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, optional `OWNER_DISCORD_ID`, `DATA_DIR`, `LOL_ESPORTS_API_KEY` with built-in fallback, optional `LEAGUEPEDIA_BOT_USER`/`PASS`, `LOG_LEVEL`). |
 | [`src/core/logger.ts`](../src/core/logger.ts) | `createLogger()` creates the structured `pino` logger (`service: 'sport-reporter'`). ESLint forbids `console.*` in `src/`. |
 | [`src/domain/types.ts`](../src/domain/types.ts) | Canonical domain contracts (`LEAGUE_CODES`, `LeagueCode`, `CanonicalMatch`, `CanonicalRoster`, `CanonicalResult`, `TrackedMatchRecord`, `LeagueProvider`, `ProviderHealthRecord`, settings/audit/subscription interfaces). |
@@ -62,7 +66,7 @@ flowchart LR
 | [`src/db/repositories.ts`](../src/db/repositories.ts) | `SettingsRepository` manages `server_settings` (`setDefaultChannel`, `setHealthChannel`, `setNewsChannel`), per-league routes (`league_channel_routes`), channel resolution (`resolveChannelForLeague`, `resolveNewsChannel`), and `config_audit_log`. |
 | [`src/db/news.ts`](../src/db/news.ts) | `NewsRepository` persists `seen_news_items` deduplication keys and prunes entries older than 14 days. |
 | [`src/db/subscriptions.ts`](../src/db/subscriptions.ts) | `SubscriptionRepository` seeds and queries `team_catalog` with autocomplete ranking and manages guild `subscriptions` (`addSubscription`, `removeSubscription`, `listSubscriptions`). |
-| [`src/db/matches.ts`](../src/db/matches.ts) | `MatchRepository` persists `tracked_matches` lifecycle (`SCHEDULED` → `IN_PROGRESS` → `FINAL_PENDING` → `FINAL_SENT`/`FINAL_SKIPPED`), queries active windows (`[T-75m, T+6h]`), lists upcoming guild matches (`listUpcomingTrackedMatchesForGuild`), and claims idempotent alert keys in `dispatched_events`. |
+| [`src/db/matches.ts`](../src/db/matches.ts) | `MatchRepository` persists `tracked_matches` lifecycle (`SCHEDULED` → `IN_PROGRESS` → `FINAL_PENDING` → `FINAL_SENT`/`FINAL_SKIPPED`), queries active windows (`[T-75m, T+6h]`), lists upcoming guild matches (`listUpcomingTrackedMatchesForGuild`), manages idempotent alert & Living Card message keys (`getDispatchedMessageId`, `upsertDispatchedEvent`), and checks 24h post-match activity (`hasRecentMatchWithinHours`). |
 | [`src/db/health.ts`](../src/db/health.ts) | `HealthRepository` persists per-provider status in `provider_health` (`recordSuccess`, `recordFailure` with 300-char sanitized snippets, `markAlertSent`, `listProviderHealth`). |
 | [`src/db/backup.ts`](../src/db/backup.ts) | `runDailyBackup()` creates online `sport_reporter_YYYY-MM-DD.db` snapshots and prunes backups older than 7 days; `exportConfigJson()` & `importConfigJson()` perform strict `configSnapshotSchema` (`zod`) JSON export/atomic restore. |
 
@@ -91,15 +95,15 @@ flowchart LR
 ### Discord Bot & Preview CLI (`src/discord/`, `src/scripts/`)
 | File | Responsibilities |
 | :--- | :--- |
-| [`src/discord/client.ts`](../src/discord/client.ts) | `createDiscordBot()` uses minimal `GatewayIntentBits.Guilds`, syncs guild slash commands on `ready`, triggers onboarding on startup/`guildCreate`, routes commands/autocomplete/buttons, and implements `sendEmbed` & `sendOwnerDm`. |
+| [`src/discord/client.ts`](../src/discord/client.ts) | `createDiscordBot()` uses minimal `GatewayIntentBits.Guilds`, syncs guild slash commands on `ClientReady` and `GuildCreate`, triggers onboarding, routes commands/autocomplete/buttons, and implements `sendEmbed`, `sendEmbedWithComponents`, `editEmbed`, and `sendOwnerDm`. |
 | [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureOnboardingChannel()` checks saved settings, links or creates `#sport-reporter` (when `Manage Channels` is granted), and posts a neutral welcome card. |
 | [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts) | `/channel set`, `/channel reset`, `/channel show`, `/channel health`, `/channel news` — validates `ViewChannel`, `SendMessages`, and `EmbedLinks` before persisting and logs audit entries. |
-| [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs. |
+| [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs via shared `buildNbaRevealPayload()`. |
 | [`src/discord/commands/team.ts`](../src/discord/commands/team.ts) | `/team add`, `/team remove`, `/team list` — catalog/subscription autocomplete, confirmation buttons (`TEAM_REMOVE_CONFIRM_PREFIX` / `CANCEL`) when removing another user's team, and visible in-channel audit notices. |
-| [`src/discord/commands/status.ts`](../src/discord/commands/status.ts) | `/bot-status` — renders uptime, tracked team counts, channel routes, per-provider health states, and up to 5 upcoming/active tracked match windows. |
+| [`src/discord/commands/status.ts`](../src/discord/commands/status.ts) | `/bot-status` — renders uptime, tracked team counts, channel routes, active polling mode (`Normal (2.5m)` vs `Fast-Closing (25s)`), per-provider health states, and up to 5 upcoming/active tracked match windows. |
 | [`src/discord/commands/config.ts`](../src/discord/commands/config.ts) | `/config export` and `/config import` — exports ephemeral JSON snapshots (`AttachmentBuilder`) and restores validated JSON configs with `<=1 MB` size limits. |
 | [`src/discord/commands/help.ts`](../src/discord/commands/help.ts) | `/help` — dynamically builds an ephemeral command reference from registered slash command definitions (`commandPayload`), grouping subcommands and standalone commands with `<required>` / `[optional]` arguments. |
-| [`src/scripts/previewAlerts.ts`](../src/scripts/previewAlerts.ts) | CLI script powering `npm run preview:{nba,epl,lol,worlds,ewc}` (`dry-run` option supported): connects to live Riot, Leaguepedia, and ESPN APIs and verifies `assertNoSpoilerLeak` before printing or posting via Discord REST. |
+| [`src/scripts/previewAlerts.ts`](../src/scripts/previewAlerts.ts) | CLI script powering `npm run preview:{nba,nba-graphs,nba-lakers,nba-living,nba-news,epl,lol,worlds,ewc}` (`dry-run` supported): connects to live ESPN, Google News RSS, Riot, and Leaguepedia feeds and prints or posts via Discord REST. |
 
 ---
 
@@ -110,7 +114,7 @@ flowchart LR
 | `/channel` | `set`, `reset`, `show`, `health`, `news` | Routes default/league updates, `#bot-health`, and NBA news digests with upfront Discord permission verification. |
 | `/team` | `add`, `remove`, `list` | Unlimited team subscriptions across NBA, EPL, and LCK with autocomplete and cross-user removal confirmation. |
 | `/nba` | `standings`, `schedule`, `last` | Ephemeral NBA conference tables, spoiler-free upcoming schedules, and on-demand box score + 3 PNG charts (with optional player filter). |
-| `/bot-status` | — | Live uptime, feed health (`🟢`/`🟡`/`🔴`), channel configuration, and upcoming match windows. |
+| `/bot-status` | — | Live uptime, active polling mode (`Normal 2.5m` / `Fast-Closing 25s`), feed health (`🟢`/`🟡`/`🔴`), channel configuration, and upcoming match windows. |
 | `/config` | `export`, `import` | Portable JSON backup export (ephemeral) and atomic schema-validated restore. |
 | `/help` | — | Ephemeral reference listing every registered command, subcommand, and parameter dynamically. |
 
