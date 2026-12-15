@@ -2,6 +2,11 @@
 
 A private Discord bot for a small server (~10 friends) that tracks **NBA**, **English Premier League**, and **LoL Esports (LCK and year-round pro tournaments)** with pre-game roster alerts and spoiler-hidden final results.
 
+### Project Documentation
+* [Codebase Reference (`docs/codebase.md`)](docs/codebase.md) — Architecture diagram, module inventory, slash commands, SQLite schema, and test suites (`v1.0.0`)
+* [Stage 1 Design Doc (`docs/designs/sport_reporter.md`)](docs/designs/sport_reporter.md) — Technical specification, adapter contracts, and Stage 2+ roadmap
+* [Concepts Brief (`docs/concepts_brief.md`)](docs/concepts_brief.md) — Multi-lens brainstorm, hosting cost analysis, and Stage 2 expansion notes
+
 ---
 
 ## Step-by-Step: Add the Bot to Your Private Discord Server (Feature 1)
