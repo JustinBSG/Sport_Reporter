@@ -41,7 +41,7 @@ This runbook walks through testing Features 9–13 one by one in your local **Se
   - [ ] Title shows `[NBA Box Score — Final] New Orleans Pelicans 103 - 111 Los Angeles Lakers`.
   - [ ] Monospace linescore renders `NO: 30 25 26 22 103` and `LAL: 28 29 22 32 111`.
   - [ ] Top Performers list **A. Reaves** (`31` pts) and **Z. Williamson** (`24` pts); Officials list `Brett Nansel, Ray Acosta, John Butler`.
-  - [ ] All 3 PNG graphs display crisply on dark background: side-by-side LAL/NOP half-court shot chart with 5-zone FG%, lead-change differential timeline, and quarter/shooting comparison bar chart.
+  - [ ] All 3 PNG graphs display crisply on dark background: side-by-side NOP (left, `39/87 44.8%`) / LAL (right, `43/84 51.2%`) top-basket half-court shot chart with 5-zone FG%, lead-change differential timeline, and quarter/shooting comparison bar chart.
 
 ---
 
