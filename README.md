@@ -82,6 +82,7 @@ Release `1.1.0` passed TypeScript strict compilation, ESLint, production `tsc` b
 |---|---|
 | [Deployment and setup guide](docs/deployment.md) | Discord bot setup, local testing, preview scripts, 24/7 Railway Hobby hosting, and rollback runbook |
 | [Codebase reference](docs/codebase.md) | Architecture diagram, module inventory, slash commands, and SQLite schema |
+| [Release 2 NBA design spec](docs/designs/release_2_nba.md) | Planned `v2.0.0` NBA living cards, box scores, shot charts/graphs, fast Q4 polling, news digest, and `/nba` commands |
 | [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
 | [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
 

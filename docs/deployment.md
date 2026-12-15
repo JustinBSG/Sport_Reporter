@@ -78,6 +78,13 @@ Append `dry-run` (e.g., `npm run preview:worlds dry-run`) to inspect the live JS
 * **Help (`/help`):** Replies privately (*ephemeral*) with a dynamically generated list of every registered slash command, subcommand, and parameter.
 * **Backups (`/config`):** `/config export` (ephemeral `.json` download) and `/config import file:<json>` (schema-validated atomic restore). Daily `.backup()` snapshots are also written automatically to `<DATA_DIR>/backups/` with 7-day retention.
 
+### 5. Running Local UAT (Server A) Alongside Production (Server B)
+Never run a local UAT instance and a live Railway instance using the **same `DISCORD_BOT_TOKEN`** (two Gateway connections for one bot race on slash-command interactions). Instead, create a second free Discord Application (`Sport Reporter UAT`) in the Developer Portal:
+* **Production (Railway → Server B):** App #1 token + Application ID + Server B `DISCORD_GUILD_ID` + `DATA_DIR=/data` (deployed from `main`).
+* **Local UAT (Your PC → Server A):** App #2 token + Application ID + Server A `DISCORD_GUILD_ID` + `DATA_DIR=./data` inside your local gitignored `.env` (running on `uat` or `features/*`).
+
+Both bots can run 24/7 simultaneously with zero token collisions or accidental test spam in your friends' server.
+
 ---
 
 ## Part 3: 24/7 Hosting on Railway Hobby ($5/month)
