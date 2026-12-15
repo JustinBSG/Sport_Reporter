@@ -27,7 +27,7 @@ Complete step-by-step instructions to create the Discord bot, verify features lo
    * `View Channels`
    * `Send Messages`
    * `Embed Links`
-   * `Manage Channels` *(recommended so the bot auto-creates the **`Sport Reporter`** category and places `#nba-general`, `#epl-general`, `#lol-general`, `#nba-news`, and `#health` inside it on join; without it, run `/channel set`, `/channel news`, and `/channel health` manually)*
+   * `Manage Channels` *(recommended so the bot auto-creates the **`Sport Reporter`** category and places `#general`, `#news`, and `#health` inside it on join without touching existing server `#general` channels; without it, run `/channel set`, `/channel news`, and `/channel health` manually)*
 4. Open the generated URL, choose your private Discord server, and click **Authorize**.
 
 ---
@@ -53,7 +53,7 @@ Build and run:
 npm run build
 npm start
 ```
-You should see structured logs confirming `"Connected to Discord"`, `"Synced guild slash commands"`, and `Sport Reporter` category + channel onboarding (`#nba-general`, `#epl-general`, `#lol-general`, `#nba-news`, `#health`).
+You should see structured logs confirming `"Connected to Discord"`, `"Synced guild slash commands"`, and `Sport Reporter` category + channel onboarding (`#general`, `#news`, `#health`).
 
 ### 2. Optional Upstream Credentials (`LOL_ESPORTS_API_KEY` & Leaguepedia)
 * **Riot LoL Esports (`LOL_ESPORTS_API_KEY`):** **Nothing required.** Riot's public web key is built in cleanly. Leave `LOL_ESPORTS_API_KEY=` blank unless Riot rotates it later.
@@ -75,7 +75,7 @@ npm run preview:ewc         # Live Leaguepedia Esports World Cup card
 Append `dry-run` (e.g., `npm run preview:nba-lakers dry-run`) to inspect the live JSON without posting to Discord. For a full Feature 9–13 test walkthrough, see [testing_release_2_nba.md](testing_release_2_nba.md).
 
 ### 4. Slash Command Verification Checklist
-* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#health`, `/channel news channel:#nba-news` (the **`Sport Reporter`** category plus `#nba-general`, `#epl-general`, `#lol-general`, `#nba-news`, and silent `#health` inside it are auto-created on join if `Manage Channels` is granted; `/channel health` sends alerts silently with `MessageFlags.SuppressNotifications` by default, and all subcommands refuse missing permissions before saving).
+* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#health`, `/channel news channel:#news` (the **`Sport Reporter`** category plus `#general`, `#news`, and silent `#health` inside it are auto-created on join if `Manage Channels` is granted; `/channel health` sends alerts silently with `MessageFlags.SuppressNotifications` by default, and all subcommands refuse missing permissions before saving).
 * **Teams (`/team`):** `/team add` (60 seeded NBA/EPL/LCK teams with alias autocomplete), `/team list`, `/team remove` (1-click confirmation prompt when removing another friend's team).
 * **NBA Commands (`/nba`):** `/nba standings [conference]`, `/nba schedule [team]`, `/nba last <team> [player]` (ephemeral box score + 3 PNG charts; also triggered by the `Reveal Box Score & Graphs` button on Living Match Cards).
 * **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, active polling mode (`Normal 2.5m` vs `Fast-Closing 25s`), per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.

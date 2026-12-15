@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type AttachmentBuilder,
 } from 'discord.js';
+import { LEAGUE_BRANDING } from '../../core/leagueBranding.js';
 import type { AppLogger } from '../../core/logger.js';
 import { formatDiscordTimestamp } from '../../core/spoilerFormatter.js';
 import type { SubscriptionRepository } from '../../db/subscriptions.js';
@@ -23,7 +24,7 @@ import { fetchNbaGameSummary, type NbaGameSummary } from '../../providers/espn/n
 import { fetchJson, type JsonFetcher } from '../../providers/http.js';
 import { buildNbaRevealPayload } from '../interactions/nbaReveal.js';
 
-const NBA_EMBED_COLOR = 0xc9082a;
+const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const MAX_FIELD_LEN = 1024;
 const LAST_GAME_LOOKBACK_DAYS = 10;
 
@@ -205,7 +206,8 @@ export async function handleNbaCommand(
     const standings = await (deps.standingsFetcher ?? (() => fetchNbaStandings(fetcher)))();
     const embed = new EmbedBuilder()
       .setColor(NBA_EMBED_COLOR)
-      .setTitle('NBA Conference Standings')
+      .setAuthor({ name: LEAGUE_BRANDING.nba.authorText })
+      .setTitle(`${LEAGUE_BRANDING.nba.emoji} NBA Conference Standings`)
       .setTimestamp(now);
 
     if (conference === 'east' || conference === 'all') {
@@ -262,14 +264,15 @@ export async function handleNbaCommand(
       .slice(0, 10);
 
     const title = resolvedTeam
-      ? `Upcoming NBA Schedule — ${resolvedTeam.displayName}`
-      : 'Upcoming NBA Schedule (Next 7 Days)';
+      ? `${LEAGUE_BRANDING.nba.emoji} Upcoming NBA Schedule — ${resolvedTeam.displayName}`
+      : `${LEAGUE_BRANDING.nba.emoji} Upcoming NBA Schedule (Next 7 Days)`;
     const lines = upcoming.map(
       (m) => `• **${m.awayName} @ ${m.homeName}** — ${formatDiscordTimestamp(m.scheduledStartUtc)}`
     );
 
     const embed = new EmbedBuilder()
       .setColor(NBA_EMBED_COLOR)
+      .setAuthor({ name: LEAGUE_BRANDING.nba.authorText })
       .setTitle(title)
       .setDescription(
         lines.length > 0

@@ -95,10 +95,10 @@ describe('previewAlerts CLI helpers', () => {
       nowProvider: () => new Date('2026-12-15T00:00:00Z'),
     });
     expect(worlds.preGameEmbed.toJSON().title).toBe(
-      '[Worlds — Semifinals (BO5)] BILIBILI GAMING vs T1 — Pre-Game'
+      '🎮 [Worlds — Semifinals (BO5)] BILIBILI GAMING vs T1 — Pre-Game'
     );
     expect(worlds.finalEmbed.toJSON().title).toBe(
-      '[Worlds — Semifinals (BO5)] BILIBILI GAMING vs T1 — Final Result'
+      '🎮 [Worlds — Semifinals (BO5)] BILIBILI GAMING vs T1 — Final Result'
     );
     expect(worlds.finalEmbed.toJSON().description).toContain(
       '||Winner: BILIBILI GAMING — BILIBILI GAMING 3 - 1 T1||'
@@ -123,10 +123,10 @@ describe('previewAlerts CLI helpers', () => {
       nowProvider: () => new Date('2026-12-15T00:00:00Z'),
     });
     expect(ewc.preGameEmbed.toJSON().title).toBe(
-      '[Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Pre-Game'
+      '🎮 [Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Pre-Game'
     );
     expect(ewc.finalEmbed.toJSON().title).toBe(
-      '[Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Final Result'
+      '🎮 [Esports World Cup 2026 — Semifinals (BO3)] T1 vs G2 Esports — Final Result'
     );
     expect(ewc.finalEmbed.toJSON().description).toContain(
       '||Winner: T1 — T1 2 - 1 G2 Esports||'

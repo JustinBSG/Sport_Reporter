@@ -81,7 +81,7 @@ describe('NBA News Digest (Feature 12)', () => {
     expect(repo.resolveNewsChannel('guild-1')).toBe('ch-default');
 
     await handleChannelCommand(
-      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'nba-news') })
+      makeChannelInteraction({ subcommand: 'news', channel: makeTextChannel('ch-news', 'news') })
         .interaction,
       repo,
       createLogger('silent')
@@ -238,7 +238,11 @@ describe('NBA News Digest (Feature 12)', () => {
     expect(first.itemCount).toBe(2);
     expect(sentEmbeds).toHaveLength(1);
 
-    const fieldText = sentEmbeds[0]!.toJSON().fields?.[0]?.value ?? '';
+    const digestJson = sentEmbeds[0]!.toJSON();
+    expect(digestJson.color).toBe(0xe85d04);
+    expect(digestJson.author?.name).toBe('🏀 NBA NEWS • Basketball');
+    expect(digestJson.title).toContain('🏀 [NBA]');
+    const fieldText = digestJson.fields?.[0]?.value ?? '';
     expect(fieldText).toContain(`||${spoilerHeadline}||`);
     const unmaskedFieldText = fieldText.replace(/\|\|[\s\S]*?\|\|/g, '');
     expect(unmaskedFieldText).not.toMatch(/\b\d+\s*[-–:]\s*\d+\b/);

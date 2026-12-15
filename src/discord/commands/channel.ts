@@ -79,7 +79,7 @@ export const channelCommandData = new SlashCommandBuilder()
       .addChannelOption((opt) =>
         opt
           .setName('channel')
-          .setDescription('Target text channel for scheduled news digests (default: #nba-news)')
+          .setDescription('Target text channel for scheduled sports news digests (default: #news)')
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )

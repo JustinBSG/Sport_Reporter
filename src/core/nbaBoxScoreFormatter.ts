@@ -1,10 +1,10 @@
 import { EmbedBuilder } from 'discord.js';
+import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type {
   NbaGameSummary,
   NbaPlayerBoxLine,
   NbaTeamSummary,
 } from '../providers/espn/nbaSummary.js';
-import { NEUTRAL_EMBED_COLOR } from '../discord/onboarding.js';
 
 function padRight(text: string, width: number): string {
   return text.length >= width ? text.slice(0, width) : text.padEnd(width, ' ');
@@ -142,9 +142,11 @@ export function formatNbaBoxScoreEmbed(
     `**Paint / Fast Break:** ${a.abbreviation} ${a.stats.pointsInPaint}/${a.stats.fastBreakPoints} vs ${h.abbreviation} ${h.stats.pointsInPaint}/${h.stats.fastBreakPoints}`,
   ].join('\n');
 
+  const branding = LEAGUE_BRANDING.nba;
   const embed = new EmbedBuilder()
-    .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle(`[NBA Box Score — ${statusTag}] ${a.teamName} ${a.score} - ${h.score} ${h.teamName}`)
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [NBA Box Score — ${statusTag}] ${a.teamName} ${a.score} - ${h.score} ${h.teamName}`)
     .setDescription(buildLinescoreTable(summary))
     .addFields(
       { name: 'Team Stats', value: teamComparison },

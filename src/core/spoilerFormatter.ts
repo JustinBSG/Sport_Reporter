@@ -1,13 +1,14 @@
 import { EmbedBuilder } from 'discord.js';
+import { getLeagueBranding, LEAGUE_BRANDING } from './leagueBranding.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
   CanonicalRoster,
+  LeagueCode,
   TeamLineup,
   TrackedMatchRecord,
 } from '../domain/types.js';
-import { NEUTRAL_EMBED_COLOR } from '../discord/onboarding.js';
 
 const SCORE_PATTERN = /\b\d+\s*[-–:]\s*\d+\b/;
 const OUTCOME_WORD_PATTERN = /\b(winner|won|beats?|defeats?|overtime|sweep|draw|upset)\b/i;
@@ -45,9 +46,12 @@ function formatLineupField(lineup: TeamLineup): { name: string; value: string; i
 }
 
 export function formatPreGameEmbed(
-  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'>,
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'> & {
+    leagueCode?: LeagueCode;
+  },
   roster: CanonicalRoster
 ): EmbedBuilder {
+  const branding = getLeagueBranding(match.leagueCode, match.tournamentName);
   const qualityLabel =
     roster.quality === 'confirmed'
       ? 'Confirmed Starting Lineup'
@@ -64,8 +68,9 @@ export function formatPreGameEmbed(
   }
 
   const embed = new EmbedBuilder()
-    .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle(`[${match.tournamentName}] ${match.homeName} vs ${match.awayName} — Pre-Game`)
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — Pre-Game`)
     .setDescription(descriptionLines.join('\n'));
 
   if (roster.quality !== 'unavailable') {
@@ -76,9 +81,12 @@ export function formatPreGameEmbed(
 }
 
 export function formatFinalResultEmbed(
-  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'>,
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'> & {
+    leagueCode?: LeagueCode;
+  },
   result: CanonicalResult
 ): EmbedBuilder {
+  const branding = getLeagueBranding(match.leagueCode, match.tournamentName);
   const outcomeLine = result.isDraw
     ? `Draw — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`
     : `Winner: ${result.winnerName ?? 'TBD'} — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`;
@@ -89,8 +97,9 @@ export function formatFinalResultEmbed(
     : `<t:${Math.floor(ms / 1000)}:F>`;
 
   return new EmbedBuilder()
-    .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle(`[${match.tournamentName}] ${match.homeName} vs ${match.awayName} — Final Result`)
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — Final Result`)
     .setDescription(`**Match Time:** ${startText}\n**Result:** ||${outcomeLine}||`);
 }
 
@@ -115,10 +124,13 @@ function formatLivingLinescores(summary: NbaGameSummary): string {
 }
 
 export function formatNbaLivingCardEmbed(
-  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'>,
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'> & {
+    leagueCode?: LeagueCode;
+  },
   summary: NbaGameSummary,
   stageLabel: string
 ): EmbedBuilder {
+  const branding = LEAGUE_BRANDING.nba;
   const ms = Date.parse(match.scheduledStartUtc);
   const startText = Number.isNaN(ms)
     ? match.scheduledStartUtc
@@ -135,8 +147,9 @@ export function formatNbaLivingCardEmbed(
   ].join('\n');
 
   return new EmbedBuilder()
-    .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle(`[${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
     .setDescription(
       [
         `**Match Time:** ${startText}`,

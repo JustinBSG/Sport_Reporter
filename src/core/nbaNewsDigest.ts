@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -14,7 +15,7 @@ import {
   type NbaTransactionItem,
 } from '../providers/nba/newsProvider.js';
 
-const NBA_EMBED_COLOR = 0xc9082a;
+const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const EXPLICIT_SCORE_PATTERN = /\b\d{2,3}\s*[-–:]\s*\d{2,3}\b/;
 const MAX_ITEMS_PER_TEAM = 3;
 const MAX_L2M_ITEMS = 3;
@@ -95,12 +96,15 @@ export function formatHktTimestampLabel(now: Date): string {
 }
 
 export function buildNbaNewsDigestEmbed(payload: NbaNewsDigestPayload): EmbedBuilder {
+  const branding = LEAGUE_BRANDING.nba;
   const embed = new EmbedBuilder()
     .setColor(NBA_EMBED_COLOR)
-    .setTitle('NBA Scheduled Digest — Trades, News & L2M Reports')
+    .setAuthor({ name: branding.newsAuthorText })
+    .setTitle(`${branding.emoji} [NBA] Scheduled Digest — Trades, News & L2M Reports`)
     .setDescription(
       `Scheduled update (${formatHktTimestampLabel(payload.generatedAt)}). Articles within 24h of tipoff are spoiler-shielded.`
     )
+    .setFooter({ text: 'NBA • Basketball Digest • 09:00 & 21:00 HKT' })
     .setTimestamp(payload.generatedAt);
 
   for (const section of payload.sections) {

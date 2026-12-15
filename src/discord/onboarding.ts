@@ -1,16 +1,10 @@
 import { ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import type { AppLogger } from '../core/logger.js';
 import type { SettingsRepository } from '../db/repositories.js';
-import { LEAGUE_LABELS, type LeagueCode } from '../domain/types.js';
 
 export const DEFAULT_CATEGORY_NAME = 'Sport Reporter';
-export const DEFAULT_LEAGUE_CHANNEL_NAMES: Record<LeagueCode, string> = {
-  nba: 'nba-general',
-  epl: 'epl-general',
-  lol: 'lol-general',
-};
-export const DEFAULT_CHANNEL_NAME = DEFAULT_LEAGUE_CHANNEL_NAMES.nba;
-export const DEFAULT_NEWS_CHANNEL_NAME = 'nba-news';
+export const DEFAULT_CHANNEL_NAME = 'general';
+export const DEFAULT_NEWS_CHANNEL_NAME = 'news';
 export const DEFAULT_HEALTH_CHANNEL_NAME = 'health';
 export const NEUTRAL_EMBED_COLOR = 0x4f545c;
 
@@ -63,36 +57,23 @@ export type OnboardingResult =
   | { status: 'missing_permission' };
 
 export function buildWelcomeEmbed(): EmbedBuilder {
-  return buildLeagueWelcomeEmbed('nba');
-}
-
-export function buildLeagueWelcomeEmbed(leagueCode: LeagueCode): EmbedBuilder {
-  const label = LEAGUE_LABELS[leagueCode];
-  const leagueTips =
-    leagueCode === 'nba'
-      ? [
-          'This channel receives NBA pre-game lineups, quarter Living Match Cards, and spoiler-hidden final results.',
-          'Click **Reveal Box Score & Graphs** on any Living Card or use `/nba standings`, `/nba schedule`, `/nba last`.',
-        ]
-      : [
-          `This channel receives **${label}** pre-game rosters and spoiler-hidden final results (\`||...||\`).`,
-        ];
-
   return new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle(`Sport Reporter — ${label} Ready`)
+    .setTitle('Sport Reporter is ready')
     .setDescription(
       [
-        ...leagueTips,
+        'This channel receives pre-game rosters, live quarter updates, and spoiler-hidden results across **🏀 NBA**, **⚽ English Premier League**, and **🎮 LoL Esports**.',
+        'Each post shows its sport badge, league header, and league accent color so you can tell every sport apart at a glance.',
         '',
         '**Available commands right now:**',
         '• `/team add` — follow a team (NBA, Premier League, or LCK)',
         '• `/team list` — see all followed teams and update channels',
         '• `/team remove` — unfollow a team',
+        '• `/nba` — NBA standings, schedules, and last-game graphs',
         '• `/channel show` — see where updates currently go',
         '• `/channel set` — change default or per-league channels',
-        '• `/channel news` — move the scheduled news digest channel',
-        '• `/channel health` — move the silent feed health channel',
+        '• `/channel news` — move scheduled news digests (default: `#news`)',
+        '• `/channel health` — move silent feed health alerts (default: `#health`)',
         '• `/help` — show all available commands and options',
       ].join('\n')
     );
@@ -101,10 +82,10 @@ export function buildLeagueWelcomeEmbed(leagueCode: LeagueCode): EmbedBuilder {
 export function buildNewsWelcomeEmbed(): EmbedBuilder {
   return new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
-    .setTitle('Sport Reporter — NBA News Ready')
+    .setTitle('Sport Reporter — News Channel Ready')
     .setDescription(
       [
-        'This channel receives scheduled NBA news digests, transactions/trades, and Last Two Minute (L2M) referee reports.',
+        'This shared channel receives scheduled news digests, trades/transfers, and official reports across all followed sports, clearly tagged by sport and league.',
         '',
         'Headlines posted within 24 hours of a match are wrapped in spoiler bars (`||...||`) to protect results.',
         'Use `/channel news` anytime to route news digests elsewhere.',
@@ -230,7 +211,10 @@ async function ensureNamedChannel(
       const savedChannel = guild.channels.cache.find(
         (ch) => ch.id === savedId && ch.type === ChannelType.GuildText
       );
-      if (savedChannel && savedChannel.name.toLowerCase() === spec.channelName) {
+      if (
+        savedChannel &&
+        savedChannel.name.toLowerCase().startsWith('sport-reporter')
+      ) {
         await maybeMoveIntoCategory(savedChannel, options.categoryId, guild, logger);
       }
     }
@@ -249,20 +233,14 @@ async function ensureNamedChannel(
     });
   }
 
-  const existingChannel =
-    (options.categoryId
-      ? guild.channels.cache.find(
-          (ch) =>
-            ch.type === ChannelType.GuildText &&
-            ch.parentId === options.categoryId &&
-            ch.name.toLowerCase() === spec.channelName
-        )
-      : undefined) ??
-    guild.channels.cache.find(
-      (ch) =>
-        ch.type === ChannelType.GuildText &&
-        ch.name.toLowerCase() === spec.channelName
-    );
+  // When organizing under the Sport Reporter category, only match channels inside that category
+  // so we never hijack a server's pre-existing top-level #general channel.
+  const existingChannel = guild.channels.cache.find(
+    (ch) =>
+      ch.type === ChannelType.GuildText &&
+      ch.name.toLowerCase() === spec.channelName &&
+      (!options.categoryId || ch.parentId === options.categoryId)
+  );
 
   if (existingChannel) {
     await maybeMoveIntoCategory(existingChannel, options.categoryId, guild, logger);
@@ -338,55 +316,15 @@ export async function ensureOnboardingChannel(
     logger,
     {
       channelName: DEFAULT_CHANNEL_NAME,
-      topic: 'Spoiler-safe NBA rosters, quarter Living Cards, and final results.',
+      topic: 'Spoiler-safe rosters and match results for NBA, English Premier League, and LoL Esports.',
       reason: 'Sport Reporter initial server onboarding',
       linkedAction: 'channel_linked',
       createdAction: 'channel_created',
       auditLabel: 'default updates channel',
       getSavedId: (guildId) => repo.getServerSettings(guildId)?.defaultChannelId ?? null,
-      saveChannelId: (guildId, channelId) => {
-        repo.setDefaultChannel(guildId, channelId, 'system:onboarding');
-        if (!repo.getLeagueChannelRoutes(guildId).some((r) => r.leagueCode === 'nba')) {
-          repo.setLeagueChannelRoute(guildId, 'nba', channelId, 'system:onboarding');
-        }
-      },
+      saveChannelId: (guildId, channelId) =>
+        repo.setDefaultChannel(guildId, channelId, 'system:onboarding'),
       buildEmbed: buildWelcomeEmbed,
-    },
-    options
-  );
-}
-
-export async function ensureLeagueChannel(
-  guild: OnboardingGuild,
-  repo: SettingsRepository,
-  logger: AppLogger,
-  leagueCode: LeagueCode,
-  options: OnboardingChannelOptions = {}
-): Promise<OnboardingResult> {
-  const channelName = DEFAULT_LEAGUE_CHANNEL_NAMES[leagueCode];
-  const label = LEAGUE_LABELS[leagueCode];
-
-  return ensureNamedChannel(
-    guild,
-    repo,
-    logger,
-    {
-      channelName,
-      topic: `Spoiler-safe ${label} rosters and match results.`,
-      reason: `Sport Reporter ${label} channel onboarding`,
-      linkedAction: 'league_channel_linked',
-      createdAction: 'league_channel_created',
-      auditLabel: `${label} updates channel`,
-      getSavedId: (guildId) =>
-        repo.getLeagueChannelRoutes(guildId).find((r) => r.leagueCode === leagueCode)?.channelId ??
-        null,
-      saveChannelId: (guildId, channelId) => {
-        repo.setLeagueChannelRoute(guildId, leagueCode, channelId, 'system:onboarding');
-        if (leagueCode === 'nba' && !repo.getServerSettings(guildId)?.defaultChannelId) {
-          repo.setDefaultChannel(guildId, channelId, 'system:onboarding');
-        }
-      },
-      buildEmbed: () => buildLeagueWelcomeEmbed(leagueCode),
     },
     options
   );
@@ -404,11 +342,11 @@ export async function ensureNewsChannel(
     logger,
     {
       channelName: DEFAULT_NEWS_CHANNEL_NAME,
-      topic: 'Spoiler-safe scheduled NBA news, trades, and L2M referee digests.',
-      reason: 'Sport Reporter news channel onboarding',
+      topic: 'Spoiler-safe scheduled news, trades, transfers, and reports across all followed sports.',
+      reason: 'Sport Reporter shared sports news channel onboarding',
       linkedAction: 'news_channel_linked',
       createdAction: 'news_channel_created',
-      auditLabel: 'news digest channel',
+      auditLabel: 'sports news digest channel',
       getSavedId: (guildId) => repo.getServerSettings(guildId)?.newsChannelId ?? null,
       saveChannelId: (guildId, channelId) =>
         repo.setNewsChannel(guildId, channelId, 'system:onboarding'),
@@ -451,7 +389,7 @@ export async function ensureAllOnboardingChannels(
   logger: AppLogger
 ): Promise<{
   categoryId: string | null;
-  leagues: Record<LeagueCode, OnboardingResult>;
+  updates: OnboardingResult;
   news: OnboardingResult;
   health: OnboardingResult;
 }> {
@@ -464,16 +402,9 @@ export async function ensureAllOnboardingChannels(
   const categoryId = await ensureSportReporterCategory(guild, logger, { skipFetch: true });
   const childOpts: OnboardingChannelOptions = { categoryId, skipFetch: true };
 
-  const nba = await ensureLeagueChannel(guild, repo, logger, 'nba', childOpts);
-  const epl = await ensureLeagueChannel(guild, repo, logger, 'epl', childOpts);
-  const lol = await ensureLeagueChannel(guild, repo, logger, 'lol', childOpts);
+  const updates = await ensureOnboardingChannel(guild, repo, logger, childOpts);
   const news = await ensureNewsChannel(guild, repo, logger, childOpts);
   const health = await ensureHealthChannel(guild, repo, logger, childOpts);
 
-  return {
-    categoryId,
-    leagues: { nba, epl, lol },
-    news,
-    health,
-  };
+  return { categoryId, updates, news, health };
 }

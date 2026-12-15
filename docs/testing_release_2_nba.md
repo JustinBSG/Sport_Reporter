@@ -72,21 +72,22 @@ This runbook walks through testing Features 9–13 one by one in your local **Se
 
 ---
 
-## Feature 12 — Scheduled NBA News, Trades & L2M Digest (`#nba-news` & `#health`)
+## Feature 12 — Scheduled News, Trades & L2M Digest (`#news`, `#health` & Sport Branding)
 
-* **Modules:** [`migrations/002_release2_nba.sql`](../migrations/002_release2_nba.sql), [`src/discord/onboarding.ts`](../src/discord/onboarding.ts), [`src/providers/nba/newsProvider.ts`](../src/providers/nba/newsProvider.ts), [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts), [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts), [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts)
-* **Automated Test:** `npx vitest run tests/nbaNewsDigest.test.ts tests/onboarding.test.ts tests/healthWatchdog.test.ts`
+* **Modules:** [`migrations/002_release2_nba.sql`](../migrations/002_release2_nba.sql), [`src/discord/onboarding.ts`](../src/discord/onboarding.ts), [`src/core/leagueBranding.ts`](../src/core/leagueBranding.ts), [`src/providers/nba/newsProvider.ts`](../src/providers/nba/newsProvider.ts), [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts), [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts), [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts)
+* **Automated Test:** `npx vitest run tests/nbaNewsDigest.test.ts tests/onboarding.test.ts tests/healthWatchdog.test.ts tests/spoilerFormatter.test.ts`
 * **Setup + Live Preview:**
-  1. In Server A, verify the **`Sport Reporter`** category was auto-created (or linked) on startup/join with `#nba-general`, `#epl-general`, `#lol-general`, `#nba-news`, and `#health` placed inside it, and check `/channel show` under **News Digest Channel**, **Health Alert Channel**, and **League Routes**. *(Optionally run `/channel news`, `/channel health`, or `/channel set` to move any channel anytime.)*
+  1. In Server A, verify the **`Sport Reporter`** category was auto-created (or linked) on startup/join with `#general`, `#news`, and `#health` placed inside it (leaving any pre-existing top-level server `#general` untouched), and check `/channel show`. *(Optionally run `/channel set`, `/channel news`, or `/channel health` to move any channel anytime.)*
   2. Confirm that the welcome message inside `#health` is marked as silent (`@silent`, zero push/ping notification).
-  3. Ensure Lakers (`Los Angeles Lakers`) are followed (`/team add`).
-  4. Inspect JSON and post live preview:
+  3. Confirm that NBA (`🏀`, `#E85D04`), EPL (`⚽`, `#7C3AED`), and LoL Esports (`🎮`, `#0EA5E9`) posts in `#general` and `#news` each display distinct sport headers, emoji prefixes, and sidebar colors.
+  4. Ensure Lakers (`Los Angeles Lakers`) are followed (`/team add`).
+  5. Inspect JSON and post live preview:
      ```powershell
      npm run preview:nba-news dry-run
      npm run preview:nba-news
      ```
 * **Checklist in Discord:**
-  - [ ] Embed arrives in `#nba-news` (or your custom `/channel news` target, falling back to your league/default channel only if no news channel is set).
+  - [ ] Embed arrives in `#news` (or your custom `/channel news` target, falling back to `#general`/default only if no news channel is set).
   - [ ] Includes ESPN NBA transactions for Lakers & Pelicans, team news headlines wrapped behind `||...||` when a match occurred within 24h (e.g., `||Austin Reaves scores 31, Lakers hold off Pelicans 111-103...||`), and Google News L2M RSS headlines.
   - [ ] Re-running `/config export` includes `"newsChannelId"` cleanly in the backup JSON.
   - [ ] Scheduled jobs run automatically at **09:00 HKT (`01:00 UTC`)** and **21:00 HKT (`13:00 UTC`)** without posting duplicates thanks to `seen_news_items`.
