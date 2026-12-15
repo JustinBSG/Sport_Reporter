@@ -52,26 +52,98 @@ const TERMINAL_STATES = new Set<TrackedMatchState>([
 ]);
 
 export class MatchRepository {
-  constructor(private readonly db: Database.Database) {}
+  private readonly countStmt: Database.Statement;
+  private readonly getByDedupStmt: Database.Statement;
+  private readonly insertScheduledStmt: Database.Statement;
+  private readonly updateScheduledStmt: Database.Statement;
+  private readonly updateStateStmt: Database.Statement;
+  private readonly listActiveWindowStmt: Database.Statement;
+  private readonly listUpcomingStmt: Database.Statement;
+  private readonly hasDispatchedStmt: Database.Statement;
+  private readonly insertDispatchedStmt: Database.Statement;
+
+  constructor(private readonly db: Database.Database) {
+    this.countStmt = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches');
+    this.getByDedupStmt = this.db.prepare(
+      `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
+              home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
+              status, final_confirm_count, last_payload_json, updated_at
+       FROM tracked_matches
+       WHERE dedup_key = ?`
+    );
+    this.insertScheduledStmt = this.db.prepare(
+      `INSERT INTO tracked_matches (
+         league_code, source, external_match_id, dedup_key, tournament_name,
+         home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
+         status, final_confirm_count, last_payload_json, updated_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', ?)`
+    );
+    this.updateScheduledStmt = this.db.prepare(
+      `UPDATE tracked_matches
+       SET source = ?,
+           external_match_id = ?,
+           tournament_name = ?,
+           home_name = ?,
+           away_name = ?,
+           scheduled_start_utc = ?,
+           updated_at = ?
+       WHERE dedup_key = ?`
+    );
+    this.updateStateStmt = this.db.prepare(
+      `UPDATE tracked_matches
+       SET status = ?,
+           final_confirm_count = ?,
+           last_payload_json = ?,
+           updated_at = ?
+       WHERE dedup_key = ?`
+    );
+    this.listActiveWindowStmt = this.db.prepare(
+      `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key,
+              tm.tournament_name, tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name,
+              tm.scheduled_start_utc, tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
+       FROM tracked_matches tm
+       INNER JOIN subscriptions s
+         ON s.guild_id = ?
+        AND s.league_code = tm.league_code
+        AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
+       WHERE tm.league_code = ?
+         AND tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
+       ORDER BY tm.scheduled_start_utc ASC`
+    );
+    this.listUpcomingStmt = this.db.prepare(
+      `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key, tm.tournament_name,
+              tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name, tm.scheduled_start_utc,
+              tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
+       FROM tracked_matches tm
+       INNER JOIN subscriptions s
+         ON s.guild_id = ?
+         AND s.league_code = tm.league_code
+         AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
+       WHERE tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
+         AND (tm.status IN ('IN_PROGRESS', 'FINAL_PENDING') OR tm.scheduled_start_utc >= ?)
+       ORDER BY tm.scheduled_start_utc ASC
+       LIMIT ?`
+    );
+    this.hasDispatchedStmt = this.db.prepare(
+      `SELECT 1 FROM dispatched_events
+       WHERE guild_id = ? AND channel_id = ? AND match_dedup_key = ? AND event_type = ?`
+    );
+    this.insertDispatchedStmt = this.db.prepare(
+      `INSERT OR IGNORE INTO dispatched_events (
+         guild_id, channel_id, match_dedup_key, event_type, discord_message_id, sent_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+  }
 
   countTrackedMatches(): number {
-    const row = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches').get() as {
-      count: number;
-    };
+    const row = this.countStmt.get() as { count: number };
     return row.count;
   }
 
   getByDedupKey(dedupKey: string): TrackedMatchRecord | null {
-    const row = this.db
-      .prepare(
-        `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
-                home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
-                status, final_confirm_count, last_payload_json, updated_at
-         FROM tracked_matches
-         WHERE dedup_key = ?`
-      )
-      .get(dedupKey) as TrackedMatchRow | undefined;
-
+    const row = this.getByDedupStmt.get(dedupKey) as TrackedMatchRow | undefined;
     return row ? mapTrackedMatchRow(row) : null;
   }
 
@@ -83,29 +155,20 @@ export class MatchRepository {
     const existing = this.getByDedupKey(match.dedupKey);
 
     if (!existing) {
-      this.db
-        .prepare(
-          `INSERT INTO tracked_matches (
-             league_code, source, external_match_id, dedup_key, tournament_name,
-             home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
-             status, final_confirm_count, last_payload_json, updated_at
-           )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', ?)`
-        )
-        .run(
-          match.leagueCode,
-          match.source,
-          match.externalMatchId,
-          match.dedupKey,
-          match.tournamentName,
-          match.homeTeamId,
-          match.awayTeamId,
-          match.homeName,
-          match.awayName,
-          match.scheduledStartUtc,
-          initialState,
-          now
-        );
+      this.insertScheduledStmt.run(
+        match.leagueCode,
+        match.source,
+        match.externalMatchId,
+        match.dedupKey,
+        match.tournamentName,
+        match.homeTeamId,
+        match.awayTeamId,
+        match.homeName,
+        match.awayName,
+        match.scheduledStartUtc,
+        initialState,
+        now
+      );
 
       return this.getByDedupKey(match.dedupKey)!;
     }
@@ -114,28 +177,16 @@ export class MatchRepository {
       return existing;
     }
 
-    this.db
-      .prepare(
-        `UPDATE tracked_matches
-         SET source = ?,
-             external_match_id = ?,
-             tournament_name = ?,
-             home_name = ?,
-             away_name = ?,
-             scheduled_start_utc = ?,
-             updated_at = ?
-         WHERE dedup_key = ?`
-      )
-      .run(
-        match.source,
-        match.externalMatchId,
-        match.tournamentName,
-        match.homeName,
-        match.awayName,
-        match.scheduledStartUtc,
-        now,
-        match.dedupKey
-      );
+    this.updateScheduledStmt.run(
+      match.source,
+      match.externalMatchId,
+      match.tournamentName,
+      match.homeName,
+      match.awayName,
+      match.scheduledStartUtc,
+      now,
+      match.dedupKey
+    );
 
     return this.getByDedupKey(match.dedupKey)!;
   }
@@ -147,16 +198,7 @@ export class MatchRepository {
     lastPayloadJson: string,
     updatedAt: string = new Date().toISOString()
   ): void {
-    this.db
-      .prepare(
-        `UPDATE tracked_matches
-         SET status = ?,
-             final_confirm_count = ?,
-             last_payload_json = ?,
-             updated_at = ?
-         WHERE dedup_key = ?`
-      )
-      .run(state, finalConfirmCount, lastPayloadJson, updatedAt, dedupKey);
+    this.updateStateStmt.run(state, finalConfirmCount, lastPayloadJson, updatedAt, dedupKey);
   }
 
   listActiveWindowMatches(
@@ -164,21 +206,7 @@ export class MatchRepository {
     leagueCode: LeagueCode,
     now: Date = new Date()
   ): TrackedMatchRecord[] {
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key,
-                tm.tournament_name, tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name,
-                tm.scheduled_start_utc, tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
-         FROM tracked_matches tm
-         INNER JOIN subscriptions s
-           ON s.guild_id = ?
-          AND s.league_code = tm.league_code
-          AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
-         WHERE tm.league_code = ?
-           AND tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
-         ORDER BY tm.scheduled_start_utc ASC`
-      )
-      .all(guildId, leagueCode) as TrackedMatchRow[];
+    const rows = this.listActiveWindowStmt.all(guildId, leagueCode) as TrackedMatchRow[];
 
     const nowMs = now.getTime();
     const preWindowMs = 75 * 60 * 1000;
@@ -211,23 +239,7 @@ export class MatchRepository {
     now: Date = new Date()
   ): TrackedMatchRecord[] {
     const lookbackIso = new Date(now.getTime() - 6 * 60 * 60 * 1000).toISOString();
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key, tm.tournament_name,
-                tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name, tm.scheduled_start_utc,
-                tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
-         FROM tracked_matches tm
-         INNER JOIN subscriptions s
-           ON s.guild_id = ?
-           AND s.league_code = tm.league_code
-           AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
-         WHERE tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
-           AND (tm.status IN ('IN_PROGRESS', 'FINAL_PENDING') OR tm.scheduled_start_utc >= ?)
-         ORDER BY tm.scheduled_start_utc ASC
-         LIMIT ?`
-      )
-      .all(guildId, lookbackIso, limit) as TrackedMatchRow[];
-
+    const rows = this.listUpcomingStmt.all(guildId, lookbackIso, limit) as TrackedMatchRow[];
     return rows.map(mapTrackedMatchRow);
   }
 
@@ -237,13 +249,7 @@ export class MatchRepository {
     matchDedupKey: string,
     eventType: string
   ): boolean {
-    const row = this.db
-      .prepare(
-        `SELECT 1 FROM dispatched_events
-         WHERE guild_id = ? AND channel_id = ? AND match_dedup_key = ? AND event_type = ?`
-      )
-      .get(guildId, channelId, matchDedupKey, eventType);
-
+    const row = this.hasDispatchedStmt.get(guildId, channelId, matchDedupKey, eventType);
     return row !== undefined;
   }
 
@@ -254,21 +260,14 @@ export class MatchRepository {
     eventType: string,
     discordMessageId: string | null
   ): boolean {
-    const result = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO dispatched_events (
-           guild_id, channel_id, match_dedup_key, event_type, discord_message_id, sent_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        guildId,
-        channelId,
-        matchDedupKey,
-        eventType,
-        discordMessageId,
-        new Date().toISOString()
-      );
+    const result = this.insertDispatchedStmt.run(
+      guildId,
+      channelId,
+      matchDedupKey,
+      eventType,
+      discordMessageId,
+      new Date().toISOString()
+    );
 
     return result.changes > 0;
   }

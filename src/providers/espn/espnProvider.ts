@@ -294,6 +294,19 @@ export function createEspnProvider(
     return results;
   }
 
+  async function fetchScoreboardsByDateKeys(dateKeys: Iterable<string>): Promise<CanonicalMatch[]> {
+    const dayBatches = await Promise.all(
+      Array.from(dateKeys, (dateKey) => fetchScoreboardForDate(dateKey))
+    );
+    const deduped = new Map<string, CanonicalMatch>();
+    for (const dayMatches of dayBatches) {
+      for (const match of dayMatches) {
+        deduped.set(match.dedupKey, match);
+      }
+    }
+    return Array.from(deduped.values());
+  }
+
   return {
     name: config.name,
     leagueCode: config.leagueCode,
@@ -301,17 +314,13 @@ export function createEspnProvider(
     async fetchSchedule(daysAhead: number): Promise<CanonicalMatch[]> {
       const days = Math.max(1, daysAhead);
       const base = nowProvider();
-      const deduped = new Map<string, CanonicalMatch>();
+      const dateKeys: string[] = [];
 
       for (let offset = 0; offset < days; offset += 1) {
-        const dateKey = formatEspnDate(addUtcDays(base, offset));
-        const matches = await fetchScoreboardForDate(dateKey);
-        for (const match of matches) {
-          deduped.set(match.dedupKey, match);
-        }
+        dateKeys.push(formatEspnDate(addUtcDays(base, offset)));
       }
 
-      return Array.from(deduped.values());
+      return fetchScoreboardsByDateKeys(dateKeys);
     },
 
     async fetchActiveMatches(matches: TrackedMatchRecord[]): Promise<CanonicalMatch[]> {
@@ -331,15 +340,7 @@ export function createEspnProvider(
         }
       }
 
-      const deduped = new Map<string, CanonicalMatch>();
-      for (const dateKey of dateKeys) {
-        const dayMatches = await fetchScoreboardForDate(dateKey);
-        for (const match of dayMatches) {
-          deduped.set(match.dedupKey, match);
-        }
-      }
-
-      return Array.from(deduped.values());
+      return fetchScoreboardsByDateKeys(dateKeys);
     },
 
     async fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster> {

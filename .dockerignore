@@ -1,0 +1,16 @@
+.git
+node_modules
+dist
+data
+logs
+backups
+tests
+docs
+coverage
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.md
