@@ -62,6 +62,7 @@ export function buildWelcomeEmbed(): EmbedBuilder {
         '• `/channel show` — see where updates currently go',
         '• `/channel set` — change the default channel or pick a separate channel per league',
         '• `/channel reset` — send a league back to the default channel',
+        '• `/help` — show all available commands and options',
       ].join('\n')
     );
 }

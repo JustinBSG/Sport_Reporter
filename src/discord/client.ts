@@ -26,6 +26,11 @@ import {
   type ConfigCommandInteraction,
 } from './commands/config.js';
 import {
+  handleHelpCommand,
+  helpCommandData,
+  type HelpCommandInteraction,
+} from './commands/help.js';
+import {
   handleStatusCommand,
   statusCommandData,
   type StatusCommandInteraction,
@@ -74,6 +79,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     teamCommandData.toJSON(),
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
+    helpCommandData.toJSON(),
   ];
 
   async function registerGuildCommands(): Promise<void> {
@@ -210,6 +216,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           subRepo,
           logger,
         });
+        return;
+      }
+
+      if (interaction.commandName === 'help') {
+        await handleHelpCommand(
+          interaction as unknown as HelpCommandInteraction,
+          commandPayload
+        );
         return;
       }
 
