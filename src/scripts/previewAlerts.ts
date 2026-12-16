@@ -3,6 +3,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
+import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
+import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
 import {
   buildNbaNewsDigestEmbed,
@@ -37,6 +39,8 @@ import {
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
+import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
+import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 import {
   fetchNbaRefereeRss,
   fetchNbaTeamNews,
@@ -56,6 +60,7 @@ export type PreviewTarget =
   | 'nba-news'
   | 'epl'
   | 'lol'
+  | 'lol-graphs'
   | 'worlds'
   | 'ewc';
 
@@ -80,6 +85,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-news' ||
     value === 'epl' ||
     value === 'lol' ||
+    value === 'lol-graphs' ||
     value === 'worlds' ||
     value === 'ewc'
   );
@@ -96,7 +102,7 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'worlds' || target === 'ewc'
+    target === 'worlds' || target === 'ewc' || target === 'lol-graphs'
       ? 'lol'
       : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
         ? 'nba'
@@ -318,6 +324,41 @@ export interface PreviewFileAttachment {
   contentType: string;
 }
 
+export async function buildLolGraphsPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<{
+  statsEmbed: EmbedBuilder;
+  files: PreviewFileAttachment[];
+}> {
+  const matchId = options.eventId ?? '115660540726095121';
+  const series = await fetchLolSeriesSummary({
+    matchId,
+    teamAId: 'blg',
+    teamBId: 't1',
+    fetcher: options.riotFetcher,
+    riotApiKey: options.apiKey,
+    leaguepediaPacingMs: options.minIntervalMs ?? 1550,
+  });
+  const assets = await loadLolChartAssets(series, { includeMvp: series.completed });
+  const files: PreviewFileAttachment[] = series.games.map((g) => ({
+    name: `lol-game-${g.gameNumber}.png`,
+    data: renderLolGameDataChartPng(series, g.gameNumber, assets),
+    contentType: 'image/png',
+  }));
+  const mvpPng = renderLolSeriesMvpCardPng(series, assets);
+  if (mvpPng) {
+    files.push({
+      name: 'lol-series-mvp.png',
+      data: mvpPng,
+      contentType: 'image/png',
+    });
+  }
+  return {
+    statsEmbed: formatLolSeriesStatsEmbed(series),
+    files,
+  };
+}
+
 export async function buildNbaGraphsPreview(options: BuildSampleEmbedsOptions = {}): Promise<{
   boxScoreEmbed: EmbedBuilder;
   files: PreviewFileAttachment[];
@@ -401,7 +442,7 @@ export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
 ) {
-  if (target === 'worlds') {
+  if (target === 'worlds' || target === 'lol-graphs') {
     return buildWorldsPreview(options);
   }
   if (target === 'lol') {
@@ -410,10 +451,7 @@ export async function buildSampleEmbeds(
   if (target === 'ewc') {
     return buildEwcPreview(options);
   }
-  return buildEspnPreview(
-    target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news' ? 'nba' : target,
-    options
-  );
+  return buildEspnPreview(target === 'epl' ? 'epl' : 'nba', options);
 }
 
 export interface RestPoster {
@@ -463,6 +501,22 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           boxScoreEmbed: graphsBundle.boxScoreEmbed.toJSON(),
           charts: graphsBundle.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'lol-graphs') {
+    const lolGraphs = await buildLolGraphsPreview(opts);
+    graphsBundle = { boxScoreEmbed: lolGraphs.statsEmbed, files: lolGraphs.files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '115660540726095121',
+          statsEmbed: lolGraphs.statsEmbed.toJSON(),
+          charts: lolGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
         },
         null,
         2

@@ -75,6 +75,27 @@ function setBoundedCache(url: string, dataUri: string | null): void {
   imageDataUriCache.set(url, dataUri);
 }
 
+function detectImageMimeType(buf: Buffer, headerContentType: string | null): string | null {
+  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return 'image/png';
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  const cleanHeader = headerContentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (cleanHeader.startsWith('image/')) {
+    return cleanHeader;
+  }
+  return null;
+}
+
 async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<string | null> {
   const url = normalizeAssetUrl(rawUrl);
   if (!url) {
@@ -94,17 +115,17 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
       setBoundedCache(url, null);
       return null;
     }
-    const contentType = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/png';
-    if (!contentType.startsWith('image/')) {
-      setBoundedCache(url, null);
-      return null;
-    }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
       setBoundedCache(url, null);
       return null;
     }
-    const dataUri = `data:${contentType};base64,${buf.toString('base64')}`;
+    const mime = detectImageMimeType(buf, res.headers.get('content-type'));
+    if (!mime) {
+      setBoundedCache(url, null);
+      return null;
+    }
+    const dataUri = `data:${mime};base64,${buf.toString('base64')}`;
     setBoundedCache(url, dataUri);
     return dataUri;
   } catch {
