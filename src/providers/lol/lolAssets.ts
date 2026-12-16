@@ -1,3 +1,4 @@
+import { normalizeChampionLookupKey, registerChampionZhTw } from './championNamesZhTw.js';
 import type { LolSeriesSummary } from './lolSeriesSummary.js';
 
 const DDRAGON_VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
@@ -42,13 +43,6 @@ export function createEmptyLolChartAssets(): LolChartAssetBundle {
     championSplashes: new Map(),
     teamLogos: new Map(),
   };
-}
-
-function normalizeChampionLookupKey(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
 }
 
 export function normalizeAssetUrl(rawUrl: string | null | undefined): string | null {
@@ -153,10 +147,21 @@ async function getDdragonMetadata(): Promise<{
         version = versions[0];
       }
     }
-    const champRes = await fetch(
-      `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`,
-      { signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS) }
-    );
+    const [champRes, champTwRes] = await Promise.all([
+      fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`, {
+        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+      }),
+      fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/zh_TW/champion.json`, {
+        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+      }).catch(() => null),
+    ]);
+    let twData: Record<string, { id?: string; name?: string }> = {};
+    if (champTwRes?.ok) {
+      const twJson = (await champTwRes.json()) as {
+        data?: Record<string, { id?: string; name?: string }>;
+      };
+      twData = twJson.data ?? {};
+    }
     if (champRes.ok) {
       const json = (await champRes.json()) as {
         data?: Record<string, { id?: string; name?: string }>;
@@ -166,6 +171,13 @@ async function getDdragonMetadata(): Promise<{
           championKeyByNorm.set(normalizeChampionLookupKey(entry.id), entry.id);
           if (entry.name) {
             championKeyByNorm.set(normalizeChampionLookupKey(entry.name), entry.id);
+          }
+          const twName = twData[entry.id]?.name;
+          if (twName) {
+            registerChampionZhTw(entry.id, twName);
+            if (entry.name) {
+              registerChampionZhTw(entry.name, twName);
+            }
           }
         }
       }

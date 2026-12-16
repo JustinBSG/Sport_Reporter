@@ -1,9 +1,17 @@
 import { EmbedBuilder } from 'discord.js';
+import { formatLolChampionWithZhTw } from '../providers/lol/championNamesZhTw.js';
 import type { LolGameSummary, LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 
 function formatK(value: number): string {
   return value >= 1000 ? `${(value / 1000).toFixed(1)}K` : String(Math.round(value));
+}
+
+function formatBanList(bans: readonly string[]): string {
+  if (bans.length === 0) {
+    return 'None';
+  }
+  return bans.map((champ) => formatLolChampionWithZhTw(champ)).join(', ');
 }
 
 function summarizeGameLine(game: LolGameSummary): string {
@@ -15,8 +23,10 @@ function summarizeGameLine(game: LolGameSummary): string {
     `**K/D/A:** ${b.code} ${b.kills}/${b.deaths}/${b.assists} vs ${r.code} ${r.kills}/${r.deaths}/${r.assists}`,
     `**Gold:** ${b.code} ${formatK(b.gold)} vs ${r.code} ${formatK(r.gold)}`,
     `**Obj (T / D / B):** ${b.code} ${b.towers}/${b.dragons}/${b.barons} vs ${r.code} ${r.towers}/${r.dragons}/${r.barons}`,
-    `**Bans:** ${b.code} [${b.bans.join(', ') || 'None'}] | ${r.code} [${r.bans.join(', ') || 'None'}]`,
-  ].join('\n');
+    `**Bans:** ${b.code} [${formatBanList(b.bans)}] | ${r.code} [${formatBanList(r.bans)}]`,
+  ]
+    .join('\n')
+    .slice(0, 1024);
 }
 
 export function formatLolSeriesStatsEmbed(
