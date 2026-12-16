@@ -3,6 +3,8 @@ import type { AppLogger } from './logger.js';
 import type { MatchEvaluator } from './matchEvaluator.js';
 import type { LeagueProvider } from '../domain/types.js';
 
+export type PollingMode = 'normal' | 'fast-closing';
+
 export interface SchedulerOptions {
   guildId: string;
   providers: LeagueProvider[];
@@ -10,35 +12,86 @@ export interface SchedulerOptions {
   logger: AppLogger;
   watchdog?: HealthWatchdog;
   onDailyBackup?: () => Promise<void>;
+  onNewsDigest?: (now: Date) => Promise<void>;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
+  fastPollIntervalMs?: number;
   dailyBackupIntervalMs?: number;
+  newsDigestCheckIntervalMs?: number;
+  nowProvider?: () => Date;
 }
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWO_AND_HALF_MINUTES_MS = 150 * 1000;
+const TWENTY_FIVE_SECONDS_MS = 25 * 1000;
+const SIXTY_SECONDS_MS = 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+export function getHktDigestSlotKey(now: Date): string | null {
+  const hkt = new Date(now.getTime() + HKT_OFFSET_MS);
+  const hour = hkt.getUTCHours();
+  const minute = hkt.getUTCMinutes();
+  if ((hour !== 9 && hour !== 21) || minute >= 15) {
+    return null;
+  }
+  const ymd = hkt.toISOString().slice(0, 10);
+  const hh = String(hour).padStart(2, '0');
+  return `${ymd}@${hh}:00-HKT`;
+}
 
 export class AdaptiveScheduler {
   private syncTimer: NodeJS.Timeout | undefined;
   private pollTimer: NodeJS.Timeout | undefined;
   private backupTimer: NodeJS.Timeout | undefined;
+  private newsTimer: NodeJS.Timeout | undefined;
   private syncing = false;
   private polling = false;
   private backingUp = false;
+  private digesting = false;
+  private lastDigestSlotKey: string | null = null;
   private stopped = false;
 
   constructor(private readonly options: SchedulerOptions) {}
 
+  getPollingMode(): PollingMode {
+    return this.options.evaluator.hasClosingNbaMatch(this.options.guildId)
+      ? 'fast-closing'
+      : 'normal';
+  }
+
+  private getNextPollIntervalMs(): number {
+    const mode = this.getPollingMode();
+    return mode === 'fast-closing'
+      ? (this.options.fastPollIntervalMs ?? TWENTY_FIVE_SECONDS_MS)
+      : (this.options.activePollIntervalMs ?? TWO_AND_HALF_MINUTES_MS);
+  }
+
+  private scheduleNextPoll(): void {
+    if (this.stopped) {
+      return;
+    }
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+    }
+    const delayMs = this.getNextPollIntervalMs();
+    this.pollTimer = setTimeout(() => {
+      void this.runActivePoll().then(() => {
+        this.scheduleNextPoll();
+      });
+    }, delayMs);
+  }
+
   start(): void {
     this.stopped = false;
     const syncMs = this.options.scheduleSyncIntervalMs ?? SIX_HOURS_MS;
-    const pollMs = this.options.activePollIntervalMs ?? TWO_AND_HALF_MINUTES_MS;
     const backupMs = this.options.dailyBackupIntervalMs ?? TWENTY_FOUR_HOURS_MS;
 
     void this.runScheduleSync().then(() => {
       if (!this.stopped) {
-        return this.runActivePoll();
+        return this.runActivePoll().then(() => {
+          this.scheduleNextPoll();
+        });
       }
       return undefined;
     });
@@ -50,13 +103,17 @@ export class AdaptiveScheduler {
       }, backupMs);
     }
 
+    if (this.options.onNewsDigest) {
+      const newsCheckMs = this.options.newsDigestCheckIntervalMs ?? SIXTY_SECONDS_MS;
+      void this.runNewsDigestIfDue();
+      this.newsTimer = setInterval(() => {
+        void this.runNewsDigestIfDue();
+      }, newsCheckMs);
+    }
+
     this.syncTimer = setInterval(() => {
       void this.runScheduleSync();
     }, syncMs);
-
-    this.pollTimer = setInterval(() => {
-      void this.runActivePoll();
-    }, pollMs);
   }
 
   stop(): void {
@@ -66,12 +123,38 @@ export class AdaptiveScheduler {
       this.syncTimer = undefined;
     }
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
     if (this.backupTimer) {
       clearInterval(this.backupTimer);
       this.backupTimer = undefined;
+    }
+    if (this.newsTimer) {
+      clearInterval(this.newsTimer);
+      this.newsTimer = undefined;
+    }
+  }
+
+  async runNewsDigestIfDue(nowInput?: Date): Promise<boolean> {
+    if (!this.options.onNewsDigest || this.digesting || this.stopped) {
+      return false;
+    }
+    const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
+    const slotKey = getHktDigestSlotKey(now);
+    if (!slotKey || slotKey === this.lastDigestSlotKey) {
+      return false;
+    }
+    this.digesting = true;
+    this.lastDigestSlotKey = slotKey;
+    try {
+      await this.options.onNewsDigest(now);
+      return true;
+    } catch (err) {
+      this.options.logger.error({ err, slotKey }, 'Failed scheduled NBA news digest task');
+      return false;
+    } finally {
+      this.digesting = false;
     }
   }
 

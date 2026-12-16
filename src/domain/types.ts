@@ -12,6 +12,7 @@ export interface ServerSettings {
   guildId: string;
   defaultChannelId: string | null;
   healthChannelId: string | null;
+  newsChannelId: string | null;
   updatedBy: string;
   updatedAt: string;
 }
@@ -104,6 +105,9 @@ export interface CanonicalMatch {
   awayName: string;
   scheduledStartUtc: string;
   status: MatchStatus;
+  period?: number;
+  displayClock?: string;
+  statusDetailName?: string;
   result?: CanonicalResult;
 }
 

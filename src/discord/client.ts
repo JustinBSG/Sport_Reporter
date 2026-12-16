@@ -7,14 +7,23 @@ import {
   MessageFlags,
   REST,
   Routes,
+  type ActionRowBuilder,
+  type ButtonBuilder,
 } from 'discord.js';
 import type { AppConfig } from '../config/env.js';
 import type { AlertDispatcher } from '../core/healthWatchdog.js';
 import type { AppLogger } from '../core/logger.js';
+import type { EmbedSender } from '../core/matchEvaluator.js';
+import type { PollingMode } from '../core/scheduler.js';
 import type { HealthRepository } from '../db/health.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
+import {
+  handleNbaRevealButton,
+  NBA_REVEAL_BUTTON_PREFIX,
+  type NbaRevealButtonInteraction,
+} from './interactions/nbaReveal.js';
 import {
   channelCommandData,
   handleChannelCommand,
@@ -31,6 +40,13 @@ import {
   type HelpCommandInteraction,
 } from './commands/help.js';
 import {
+  handleNbaAutocomplete,
+  handleNbaCommand,
+  nbaCommandData,
+  type NbaAutocompleteInteraction,
+  type NbaCommandInteraction,
+} from './commands/nba.js';
+import {
   handleStatusCommand,
   statusCommandData,
   type StatusCommandInteraction,
@@ -46,7 +62,10 @@ import {
   type TeamButtonInteraction,
   type TeamCommandInteraction,
 } from './commands/team.js';
-import { ensureOnboardingChannel, type OnboardingGuild } from './onboarding.js';
+import {
+  ensureAllOnboardingChannels,
+  type OnboardingGuild,
+} from './onboarding.js';
 
 export interface DiscordBotOptions {
   config: AppConfig;
@@ -58,10 +77,11 @@ export interface DiscordBotOptions {
   logger: AppLogger;
   startedAtMs?: number;
   providerNames?: readonly string[];
+  getPollingMode?: () => PollingMode;
   onReady?: () => void;
 }
 
-export interface DiscordBotHandle extends AlertDispatcher {
+export interface DiscordBotHandle extends AlertDispatcher, EmbedSender {
   client: Client;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -79,6 +99,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     teamCommandData.toJSON(),
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
+    nbaCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -102,7 +123,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
     try {
       const guild = await readyClient.guilds.fetch(config.discordGuildId);
-      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+      await ensureAllOnboardingChannels(guild as unknown as OnboardingGuild, repo, logger);
     } catch (err) {
       logger.error(
         { err, guildId: config.discordGuildId },
@@ -123,7 +144,13 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     }
 
     try {
-      await ensureOnboardingChannel(guild as unknown as OnboardingGuild, repo, logger);
+      await registerGuildCommands();
+    } catch (err) {
+      logger.error({ err, guildId: guild.id }, 'Failed to register commands on newly joined guild');
+    }
+
+    try {
+      await ensureAllOnboardingChannels(guild as unknown as OnboardingGuild, repo, logger);
     } catch (err) {
       logger.error({ err, guildId: guild.id }, 'Failed to onboard newly joined guild');
     }
@@ -135,6 +162,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         try {
           await handleTeamAutocomplete(
             interaction as unknown as TeamAutocompleteInteraction,
+            subRepo
+          );
+        } catch (err) {
+          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+          await interaction.respond([]).catch(() => undefined);
+        }
+      } else if (interaction.commandName === 'nba') {
+        try {
+          await handleNbaAutocomplete(
+            interaction as unknown as NbaAutocompleteInteraction,
             subRepo
           );
         } catch (err) {
@@ -169,6 +206,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
             await interaction.reply(errorReply).catch(() => undefined);
           }
         }
+        return;
+      }
+
+      if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
+        await handleNbaRevealButton(
+          interaction as unknown as NbaRevealButtonInteraction,
+          { logger }
+        );
       }
       return;
     }
@@ -205,6 +250,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           matchRepo,
           startedAtMs,
           providerNames: options.providerNames,
+          getPollingMode: options.getPollingMode,
         });
         return;
       }
@@ -213,6 +259,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleConfigCommand(interaction as unknown as ConfigCommandInteraction, {
           db,
           settingsRepo: repo,
+          subRepo,
+          logger,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'nba') {
+        await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
           subRepo,
           logger,
         });
@@ -248,13 +302,56 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
   return {
     client,
-    async sendEmbed(channelId: string, embed: EmbedBuilder): Promise<string | null> {
+    async sendEmbed(
+      channelId: string,
+      embed: EmbedBuilder,
+      sendOptions?: { silent?: boolean }
+    ): Promise<string | null> {
       const channel = await client.channels.fetch(channelId);
       if (!channel || !channel.isSendable()) {
         throw new Error(`Discord channel ${channelId} is missing or not sendable`);
       }
-      const message = await channel.send({ embeds: [embed] });
+      const message = await channel.send(
+        sendOptions?.silent
+          ? { embeds: [embed], flags: [MessageFlags.SuppressNotifications] }
+          : { embeds: [embed] }
+      );
       return message.id;
+    },
+    async sendEmbedWithComponents(
+      channelId: string,
+      embed: EmbedBuilder,
+      components: ActionRowBuilder<ButtonBuilder>[]
+    ): Promise<string | null> {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel || !channel.isSendable()) {
+        throw new Error(`Discord channel ${channelId} is missing or not sendable`);
+      }
+      const message = await channel.send({ embeds: [embed], components });
+      return message.id;
+    },
+    async editEmbed(
+      channelId: string,
+      messageId: string,
+      embed: EmbedBuilder,
+      components: ActionRowBuilder<ButtonBuilder>[] = []
+    ): Promise<string | null> {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel || !channel.isSendable()) {
+        throw new Error(`Discord channel ${channelId} is missing or not sendable`);
+      }
+      try {
+        const message = await channel.messages.fetch(messageId);
+        const edited = await message.edit({ embeds: [embed], components });
+        return edited.id;
+      } catch (err) {
+        logger.warn(
+          { err, channelId, messageId },
+          'Failed to edit living card message; sending replacement card'
+        );
+        const replacement = await channel.send({ embeds: [embed], components });
+        return replacement.id;
+      }
     },
     async sendOwnerDm(userId: string, embed: EmbedBuilder): Promise<string | null> {
       const user = await client.users.fetch(userId);

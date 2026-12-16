@@ -27,7 +27,7 @@ Complete step-by-step instructions to create the Discord bot, verify features lo
    * `View Channels`
    * `Send Messages`
    * `Embed Links`
-   * `Manage Channels` *(recommended so the bot auto-creates `#sport-reporter` on join; without it, run `/channel set` manually)*
+   * `Manage Channels` *(recommended so the bot auto-creates the **`Sport Reporter`** category and places `#general`, `#news`, and `#health` inside it on join without touching existing server `#general` channels; without it, run `/channel set`, `/channel news`, and `/channel health` manually)*
 4. Open the generated URL, choose your private Discord server, and click **Authorize**.
 
 ---
@@ -53,7 +53,7 @@ Build and run:
 npm run build
 npm start
 ```
-You should see structured logs confirming `"Connected to Discord"`, `"Synced guild slash commands"`, and `#sport-reporter` onboarding.
+You should see structured logs confirming `"Connected to Discord"`, `"Synced guild slash commands"`, and `Sport Reporter` category + channel onboarding (`#general`, `#news`, `#health`).
 
 ### 2. Optional Upstream Credentials (`LOL_ESPORTS_API_KEY` & Leaguepedia)
 * **Riot LoL Esports (`LOL_ESPORTS_API_KEY`):** **Nothing required.** Riot's public web key is built in cleanly. Leave `LOL_ESPORTS_API_KEY=` blank unless Riot rotates it later.
@@ -63,20 +63,31 @@ You should see structured logs confirming `"Connected to Discord"`, `"Synced gui
 ### 3. Live API Alert Previews (Desktop & Mobile)
 Verify Discord spoiler rendering anytime (even while `npm start` runs or between match days). Each command queries live upstream APIs, runs `assertNoSpoilerLeak`, prints the embed JSON, and posts cards to your configured channel:
 ```powershell
-npm run preview:nba      # Live ESPN NBA Starting 5 + spoiler-safe final result
-npm run preview:epl      # Live ESPN EPL Starting XI (with formation) + final result
-npm run preview:lol      # Live Riot LCK match + Leaguepedia tournament roster
-npm run preview:worlds   # Live 2026 Worlds Semifinals card
-npm run preview:ewc      # Live Leaguepedia Esports World Cup card
+npm run preview:nba         # Live ESPN NBA Starting 5 + spoiler-safe final result
+npm run preview:nba-lakers  # Dec 15, 2026 LAL vs NOP (401910114) Box Score + 3 PNG charts
+npm run preview:nba-living  # Dec 15, 2026 LAL vs NOP Living Match Card + Reveal button
+npm run preview:nba-news    # Live NBA transactions, Lakers/Pelicans news & L2M RSS digest
+npm run preview:epl         # Live ESPN EPL Starting XI (with formation) + final result
+npm run preview:lol         # Live Riot LCK match + Leaguepedia tournament roster
+npm run preview:worlds      # Live 2026 Worlds Semifinals card
+npm run preview:ewc         # Live Leaguepedia Esports World Cup card
 ```
-Append `dry-run` (e.g., `npm run preview:worlds dry-run`) to inspect the live JSON without posting to Discord.
+Append `dry-run` (e.g., `npm run preview:nba-lakers dry-run`) to inspect the live JSON without posting to Discord. For a full Feature 9–13 test walkthrough, see [testing_release_2_nba.md](testing_release_2_nba.md).
 
 ### 4. Slash Command Verification Checklist
-* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#bot-health` (refuses missing permissions before saving).
+* **Channels & onboarding (`/channel`):** `/channel show`, `/channel set`, `/channel reset`, `/channel health channel:#health`, `/channel news channel:#news` (the **`Sport Reporter`** category plus `#general`, `#news`, and silent `#health` inside it are verified on every startup/redeploy and recreated automatically if missing when `Manage Channels` is granted; `/channel health` sends alerts silently with `MessageFlags.SuppressNotifications` by default, and all subcommands refuse missing permissions before saving).
 * **Teams (`/team`):** `/team add` (60 seeded NBA/EPL/LCK teams with alias autocomplete), `/team list`, `/team remove` (1-click confirmation prompt when removing another friend's team).
-* **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.
+* **NBA Commands (`/nba`):** `/nba standings [conference]`, `/nba schedule [team]`, `/nba last <team> [player]` (ephemeral box score + 3 PNG charts; also triggered by the `Reveal Box Score & Graphs` button on Living Match Cards).
+* **Diagnostics (`/bot-status`):** Shows uptime, tracked teams, channels, active polling mode (`Normal 2.5m` vs `Fast-Closing 25s`), per-provider health (`espn-nba`, `espn-epl`, `lol-hybrid`), and up to 5 upcoming/active match windows.
 * **Help (`/help`):** Replies privately (*ephemeral*) with a dynamically generated list of every registered slash command, subcommand, and parameter.
 * **Backups (`/config`):** `/config export` (ephemeral `.json` download) and `/config import file:<json>` (schema-validated atomic restore). Daily `.backup()` snapshots are also written automatically to `<DATA_DIR>/backups/` with 7-day retention.
+
+### 5. Running Local UAT (Server A) Alongside Production (Server B)
+Never run a local UAT instance and a live Railway instance using the **same `DISCORD_BOT_TOKEN`** (two Gateway connections for one bot race on slash-command interactions). Instead, create a second free Discord Application (`Sport Reporter UAT`) in the Developer Portal:
+* **Production (Railway → Server B):** App #1 token + Application ID + Server B `DISCORD_GUILD_ID` + `DATA_DIR=/data` (deployed from `main`).
+* **Local UAT (Your PC → Server A):** App #2 token + Application ID + Server A `DISCORD_GUILD_ID` + `DATA_DIR=./data` inside your local gitignored `.env` (running on `uat` or `features/*`).
+
+Both bots can run 24/7 simultaneously with zero token collisions or accidental test spam in your friends' server.
 
 ---
 
@@ -91,7 +102,7 @@ Sport Reporter runs outbound-only via [Dockerfile](../Dockerfile) and [railway.j
 ### Step 2: Deploy from GitHub
 1. Click **New Project → Deploy from GitHub Repo** and select `JustinBSG/Sport_Reporter`.
 2. In **Service → Settings → Source**, set **Branch** to `main` (production) or `uat` (staging).
-3. Railway detects `railway.json` (`DOCKERFILE` builder) and compiles `Dockerfile` (`NODE_ENV=production`). Keep **No Public Domain**.
+3. Railway detects `railway.json` (`DOCKERFILE` builder) and compiles `Dockerfile` (`NODE_ENV=production`, including `fonts-dejavu-core` for `@resvg/resvg-js` NBA PNG chart rendering). Keep **No Public Domain**.
 
 ### Step 3: Attach the Persistent Volume (Critical)
 1. Click **+ New / Create Volume** inside your service.
@@ -122,7 +133,7 @@ Open **Service → Settings → Deploy** and confirm **Serverless / App Sleeping
 ### Step 6: Verify Live Startup & Volume Persistence
 1. Stop any local `npm start` on your PC so two instances do not run concurrently.
 2. In **Deployments → View Logs**, verify: `Connected to Discord`, `Synced guild slash commands`, `Synced upcoming league schedule`, and `Completed daily SQLite online backup`.
-3. Run `/bot-status` and `/team list` in Discord, click **Redeploy** once in Railway, and confirm your teams persist after restart.
+3. Run `/bot-status` and `/team list` in Discord, click **Redeploy** once in Railway, and confirm your teams persist after restart. When upgrading an existing Stage 1 database, `initDatabase()` automatically saves a `pre_migration_002_*.db` snapshot in `/data/backups/` before applying `migrations/002_release2_nba.sql`.
 
 ---
 

@@ -25,7 +25,9 @@ describe('SpoilerSafeFormatter and assertNoSpoilerLeak', () => {
 
     expect(() => assertNoSpoilerLeak(winEmbed)).not.toThrow();
     const winJson = winEmbed.toJSON();
-    expect(winJson.title).toBe('[NBA] Los Angeles Lakers vs Boston Celtics — Final Result');
+    expect(winJson.color).toBe(0xe85d04);
+    expect(winJson.author?.name).toBe('🏀 NBA • Basketball');
+    expect(winJson.title).toBe('🏀 [NBA] Los Angeles Lakers vs Boston Celtics — Final Result');
     expect(winJson.description).toContain('||Winner: Los Angeles Lakers — Los Angeles Lakers 114 - 108 Boston Celtics||');
 
     const drawEmbed = formatFinalResultEmbed(
@@ -45,7 +47,30 @@ describe('SpoilerSafeFormatter and assertNoSpoilerLeak', () => {
     );
 
     expect(() => assertNoSpoilerLeak(drawEmbed)).not.toThrow();
-    expect(drawEmbed.toJSON().description).toContain('||Draw — Arsenal 2 - 2 Liverpool||');
+    const drawJson = drawEmbed.toJSON();
+    expect(drawJson.color).toBe(0x7c3aed);
+    expect(drawJson.author?.name).toBe('⚽ English Premier League • Football');
+    expect(drawJson.title).toBe('⚽ [English Premier League] Arsenal vs Liverpool — Final Result');
+    expect(drawJson.description).toContain('||Draw — Arsenal 2 - 2 Liverpool||');
+
+    const lolEmbed = formatPreGameEmbed(
+      {
+        leagueCode: 'lol',
+        tournamentName: 'LCK Cup',
+        homeName: 'T1',
+        awayName: 'Gen.G',
+        scheduledStartUtc: '2026-12-15T10:00:00Z',
+      },
+      {
+        quality: 'expected',
+        home: { teamId: 't1', teamName: 'T1', players: [] },
+        away: { teamId: 'geng', teamName: 'Gen.G', players: [] },
+      }
+    );
+    const lolJson = lolEmbed.toJSON();
+    expect(lolJson.color).toBe(0x0ea5e9);
+    expect(lolJson.author?.name).toBe('🎮 LoL Esports • Esports');
+    expect(lolJson.title).toBe('🎮 [LCK Cup] T1 vs Gen.G — Pre-Game');
   });
 
   it('rejects score or outcome leaks in titles, footers, field names, or unspoilered text', () => {

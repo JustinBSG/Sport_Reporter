@@ -28,17 +28,20 @@ function sleep(ms: number): Promise<void> {
 }
 
 export type JsonFetcher = (url: string, options?: FetchJsonOptions) => Promise<unknown>;
+export type TextFetcher = (url: string, options?: FetchJsonOptions) => Promise<string>;
 
-export async function fetchJson(
+async function fetchWithRetry<T>(
   url: string,
-  options: FetchJsonOptions = {}
-): Promise<unknown> {
+  options: FetchJsonOptions,
+  defaultAccept: string,
+  parseBody: (response: Response) => Promise<T>
+): Promise<T> {
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxRetries = options.maxRetries ?? 3;
   const baseDelayMs = options.baseDelayMs ?? 500;
   const headers: Record<string, string> = {
     'User-Agent': DEFAULT_USER_AGENT,
-    Accept: 'application/json',
+    Accept: defaultAccept,
     ...options.headers,
   };
 
@@ -69,7 +72,7 @@ export async function fetchJson(
         throw err;
       }
 
-      return (await response.json()) as unknown;
+      return await parseBody(response);
     } catch (err) {
       if (err instanceof HttpFetchError) {
         throw err;
@@ -87,4 +90,23 @@ export async function fetchJson(
   throw lastError instanceof Error
     ? lastError
     : new HttpFetchError(`Failed fetching ${url}`, 0, url, '');
+}
+
+export async function fetchJson(
+  url: string,
+  options: FetchJsonOptions = {}
+): Promise<unknown> {
+  return fetchWithRetry(url, options, 'application/json', async (res) => (await res.json()) as unknown);
+}
+
+export async function fetchText(
+  url: string,
+  options: FetchJsonOptions = {}
+): Promise<string> {
+  return fetchWithRetry(
+    url,
+    options,
+    'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+    async (res) => res.text()
+  );
 }

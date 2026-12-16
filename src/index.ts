@@ -5,16 +5,19 @@ import { loadEnv } from './config/env.js';
 import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
+import { runNbaNewsDigest } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
 import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
 import { runDailyBackup } from './db/backup.js';
 import { initDatabase } from './db/database.js';
 import { HealthRepository } from './db/health.js';
 import { MatchRepository } from './db/matches.js';
+import { NewsRepository } from './db/news.js';
 import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
 import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
+import { fetchNbaGameSummary } from './providers/espn/nbaSummary.js';
 import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
@@ -37,6 +40,7 @@ export async function main(): Promise<void> {
   const subRepo = new SubscriptionRepository(db);
   const matchRepo = new MatchRepository(db);
   const healthRepo = new HealthRepository(db);
+  const newsRepo = new NewsRepository(db);
   const startedAtMs = Date.now();
   const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
   logger.info({ seededCount }, 'Synced default team catalog');
@@ -51,6 +55,7 @@ export async function main(): Promise<void> {
     healthRepo,
     matchRepo,
     startedAtMs,
+    getPollingMode: () => schedulerRef.current?.getPollingMode() ?? 'normal',
     logger,
     onReady: () => {
       schedulerRef.current?.start();
@@ -76,7 +81,9 @@ export async function main(): Promise<void> {
     logger,
   });
 
-  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger);
+  const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger, {
+    nbaSummaryFetcher: (eventId) => fetchNbaGameSummary(eventId),
+  });
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
@@ -84,6 +91,18 @@ export async function main(): Promise<void> {
     watchdog,
     onDailyBackup: async () => {
       await runDailyBackup(db, config.backupsDir, { logger });
+    },
+    onNewsDigest: async (now) => {
+      await runNbaNewsDigest({
+        guildId: config.discordGuildId,
+        subRepo,
+        matchRepo,
+        settingsRepo: repo,
+        newsRepo,
+        dispatcher: bot,
+        logger,
+        nowProvider: () => now,
+      });
     },
     logger,
   });

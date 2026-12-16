@@ -5,6 +5,7 @@ interface ServerSettingsRow {
   guild_id: string;
   default_channel_id: string | null;
   health_channel_id: string | null;
+  news_channel_id: string | null;
   updated_by: string;
   updated_at: string;
 }
@@ -31,6 +32,7 @@ export class SettingsRepository {
   private readonly getSettingsStmt: Database.Statement;
   private readonly upsertDefaultChannelStmt: Database.Statement;
   private readonly upsertHealthChannelStmt: Database.Statement;
+  private readonly upsertNewsChannelStmt: Database.Statement;
   private readonly upsertLeagueRouteStmt: Database.Statement;
   private readonly deleteLeagueRouteStmt: Database.Statement;
   private readonly getLeagueRoutesStmt: Database.Statement;
@@ -40,23 +42,31 @@ export class SettingsRepository {
 
   constructor(private readonly db: Database.Database) {
     this.getSettingsStmt = this.db.prepare(
-      `SELECT guild_id, default_channel_id, health_channel_id, updated_by, updated_at
+      `SELECT guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at
        FROM server_settings
        WHERE guild_id = ?`
     );
     this.upsertDefaultChannelStmt = this.db.prepare(
-      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
-       VALUES (?, ?, NULL, ?, ?)
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
+       VALUES (?, ?, NULL, NULL, ?, ?)
        ON CONFLICT(guild_id) DO UPDATE SET
          default_channel_id = excluded.default_channel_id,
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at`
     );
     this.upsertHealthChannelStmt = this.db.prepare(
-      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, updated_by, updated_at)
-       VALUES (?, NULL, ?, ?, ?)
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
+       VALUES (?, NULL, ?, NULL, ?, ?)
        ON CONFLICT(guild_id) DO UPDATE SET
          health_channel_id = excluded.health_channel_id,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    );
+    this.upsertNewsChannelStmt = this.db.prepare(
+      `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
+       VALUES (?, NULL, NULL, ?, ?, ?)
+       ON CONFLICT(guild_id) DO UPDATE SET
+         news_channel_id = excluded.news_channel_id,
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at`
     );
@@ -104,6 +114,7 @@ export class SettingsRepository {
       guildId: row.guild_id,
       defaultChannelId: row.default_channel_id,
       healthChannelId: row.health_channel_id,
+      newsChannelId: row.news_channel_id ?? null,
       updatedBy: row.updated_by,
       updatedAt: row.updated_at,
     };
@@ -118,6 +129,12 @@ export class SettingsRepository {
   setHealthChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
     this.upsertHealthChannelStmt.run(guildId, channelId, updatedBy, now);
+    return this.getServerSettings(guildId)!;
+  }
+
+  setNewsChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
+    const now = new Date().toISOString();
+    this.upsertNewsChannelStmt.run(guildId, channelId, updatedBy, now);
     return this.getServerSettings(guildId)!;
   }
 
@@ -166,6 +183,19 @@ export class SettingsRepository {
     }
 
     return this.getServerSettings(guildId)?.defaultChannelId ?? null;
+  }
+
+  resolveNewsChannel(guildId: string, fallbackLeague?: LeagueCode): string | null {
+    const settings = this.getServerSettings(guildId);
+    if (settings?.newsChannelId) {
+      return settings.newsChannelId;
+    }
+
+    if (fallbackLeague) {
+      return this.resolveChannelForLeague(guildId, fallbackLeague);
+    }
+
+    return settings?.defaultChannelId ?? null;
   }
 
   recordAudit(

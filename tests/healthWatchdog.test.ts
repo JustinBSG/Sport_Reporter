@@ -42,7 +42,7 @@ describe('HealthWatchdog and HealthRepository', () => {
       // Failure 3 triggers health alert
       await expect(watchdog.recordFailure('espn-nba', genericErr)).resolves.toBe(true);
       expect(sendEmbed).toHaveBeenCalledTimes(1);
-      expect(sendEmbed).toHaveBeenCalledWith('chan-health', expect.any(Object));
+      expect(sendEmbed).toHaveBeenCalledWith('chan-health', expect.any(Object), { silent: true });
       expect(sendOwnerDm).not.toHaveBeenCalled();
 
       // Failure 4 within 12h cooldown is suppressed
@@ -116,7 +116,7 @@ describe('HealthWatchdog and HealthRepository', () => {
       });
 
       await expect(watchdog2.recordFailure('lol-hybrid', authErr)).resolves.toBe(true);
-      expect(sendEmbed).toHaveBeenCalledWith('broken-chan', expect.any(Object));
+      expect(sendEmbed).toHaveBeenCalledWith('broken-chan', expect.any(Object), { silent: true });
       expect(sendOwnerDm).toHaveBeenCalledTimes(2);
     } finally {
       db.close();

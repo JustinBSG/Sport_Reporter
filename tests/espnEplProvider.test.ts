@@ -143,7 +143,7 @@ describe('ESPN English Premier League provider', () => {
     await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-14T17:05:00Z'));
     expect(sent).toHaveLength(1);
     expect(sent[0]?.title).toBe(
-      '[English Premier League] Manchester United vs Chelsea — Final Result'
+      '⚽ [English Premier League] Manchester United vs Chelsea — Final Result'
     );
     expect(sent[0]?.description).toContain('||Draw — Manchester United 2 - 2 Chelsea||');
 
