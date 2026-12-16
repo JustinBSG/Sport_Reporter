@@ -18,9 +18,9 @@ import {
   type LeaguepediaRosterRow,
 } from './leaguepediaSchemas.js';
 import {
+  ALL_TRACKED_LEAGUEPEDIA_TEAM_NAMES,
   buildLolDedupKey,
   getLeaguepediaTeamNames,
-  LCK_LEAGUEPEDIA_TEAM_NAMES,
   resolveLolTeamId,
 } from './teamMapper.js';
 
@@ -417,7 +417,7 @@ function createLeaguepediaClient(options: LolLeaguepediaProviderOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const minIntervalMs = options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
   const nowProvider = options.nowProvider ?? (() => new Date());
-  const trackedTeamNames = options.teamNames ?? LCK_LEAGUEPEDIA_TEAM_NAMES;
+  const trackedTeamNames = options.teamNames ?? ALL_TRACKED_LEAGUEPEDIA_TEAM_NAMES;
   const logger = options.logger;
 
   const MAX_OVERVIEW_CACHE_ENTRIES = 500;
