@@ -45,6 +45,13 @@ import {
   type HelpCommandInteraction,
 } from './commands/help.js';
 import {
+  handleLolAutocomplete,
+  handleLolCommand,
+  lolCommandData,
+  type LolAutocompleteInteraction,
+  type LolCommandInteraction,
+} from './commands/lol.js';
+import {
   handleNbaAutocomplete,
   handleNbaCommand,
   nbaCommandData,
@@ -105,6 +112,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
     nbaCommandData.toJSON(),
+    lolCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -177,6 +185,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         try {
           await handleNbaAutocomplete(
             interaction as unknown as NbaAutocompleteInteraction,
+            subRepo
+          );
+        } catch (err) {
+          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+          await interaction.respond([]).catch(() => undefined);
+        }
+      } else if (interaction.commandName === 'lol') {
+        try {
+          await handleLolAutocomplete(
+            interaction as unknown as LolAutocompleteInteraction,
             subRepo
           );
         } catch (err) {
@@ -282,6 +300,15 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
           subRepo,
           logger,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'lol') {
+        await handleLolCommand(interaction as unknown as LolCommandInteraction, {
+          subRepo,
+          logger,
+          riotApiKey: config.lolEsportsApiKey,
         });
         return;
       }

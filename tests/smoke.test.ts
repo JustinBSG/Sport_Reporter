@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { channelCommandData } from '../src/discord/commands/channel.js';
 import { configCommandData } from '../src/discord/commands/config.js';
 import { helpCommandData } from '../src/discord/commands/help.js';
+import { lolCommandData } from '../src/discord/commands/lol.js';
 import { nbaCommandData } from '../src/discord/commands/nba.js';
 import { statusCommandData } from '../src/discord/commands/status.js';
 import { teamCommandData } from '../src/discord/commands/team.js';
@@ -43,6 +44,14 @@ describe('Sport Reporter framework and slash command smoke check', () => {
     const nbaJson = nbaCommandData.toJSON();
     expect(nbaJson.name).toBe('nba');
     expect((nbaJson.options ?? []).map((opt) => opt.name)).toEqual([
+      'standings',
+      'schedule',
+      'last',
+    ]);
+
+    const lolJson = lolCommandData.toJSON();
+    expect(lolJson.name).toBe('lol');
+    expect((lolJson.options ?? []).map((opt) => opt.name)).toEqual([
       'standings',
       'schedule',
       'last',
