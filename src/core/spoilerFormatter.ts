@@ -1,6 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import { getLeagueBranding, LEAGUE_BRANDING } from './leagueBranding.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
+import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
@@ -163,6 +164,87 @@ export function formatNbaLivingCardEmbed(
       { name: 'Top Performers', value: `||${formatLivingTopPlayers(summary)}||` }
     )
     .setFooter({ text: 'Tap spoiler bars to reveal scores, or click below for box score & charts.' });
+}
+
+function padSpoilerContent(text: string, width: number = 46): string {
+  return text.length >= width ? text : `${text}${' '.repeat(width - text.length)}`;
+}
+
+function formatLolGoldCompact(gold: number): string {
+  return gold >= 1000 ? `${(gold / 1000).toFixed(1)}K` : String(Math.round(gold));
+}
+
+export function formatLolLivingCardEmbed(
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'> & {
+    leagueCode?: LeagueCode;
+  },
+  series: LolSeriesSummary,
+  stageLabel: string
+): EmbedBuilder {
+  const branding = LEAGUE_BRANDING.lol;
+  const ms = Date.parse(match.scheduledStartUtc);
+  const startText = Number.isNaN(ms)
+    ? match.scheduledStartUtc
+    : `<t:${Math.floor(ms / 1000)}:F>`;
+
+  const titleSuffix = series.completed ? 'Final Result' : 'Live Series';
+  const winnerTeam =
+    series.winnerTeamId === series.teamA.teamId
+      ? series.teamA
+      : series.winnerTeamId === series.teamB.teamId
+        ? series.teamB
+        : null;
+
+  const seriesScoreText = series.completed && winnerTeam
+    ? `${winnerTeam.name} wins — ${series.teamA.code} ${series.teamA.score} - ${series.teamB.score} ${series.teamB.code}`
+    : `${stageLabel}: ${series.teamA.code} ${series.teamA.score} - ${series.teamB.score} ${series.teamB.code}`;
+
+  const totalSlots = Math.max(1, Math.min(5, series.bestOf || series.games.length || 3));
+  const mapLines: string[] = [];
+  for (let slot = 1; slot <= totalSlots; slot += 1) {
+    const game = series.games.find((g) => g.gameNumber === slot);
+    if (game) {
+      const winnerCode = game.blueTeam.won ? game.blueTeam.code : game.redTeam.code;
+      const summary = `${winnerCode} win (${game.durationText}) | ${game.blueTeam.code} ${game.blueTeam.kills}-${game.redTeam.kills} ${game.redTeam.code}`;
+      mapLines.push(`Game ${slot}: ||${padSpoilerContent(summary)}||`);
+    } else if (series.completed) {
+      mapLines.push(`Game ${slot}: ||${padSpoilerContent('Not played (series concluded)')}||`);
+    } else {
+      mapLines.push(`Game ${slot}: ||${padSpoilerContent('Pending / Not yet completed')}||`);
+    }
+  }
+
+  const latestGame = series.games[series.games.length - 1];
+  const latestSummary = latestGame
+    ? [
+        `Map ${latestGame.gameNumber}: ${latestGame.blueTeam.code} (Blue) ${latestGame.blueTeam.kills}/${latestGame.blueTeam.deaths}/${latestGame.blueTeam.assists}, ${formatLolGoldCompact(latestGame.blueTeam.gold)}, ${latestGame.blueTeam.towers}T/${latestGame.blueTeam.dragons}D/${latestGame.blueTeam.barons}B`,
+        `vs ${latestGame.redTeam.code} (Red) ${latestGame.redTeam.kills}/${latestGame.redTeam.deaths}/${latestGame.redTeam.assists}, ${formatLolGoldCompact(latestGame.redTeam.gold)}, ${latestGame.redTeam.towers}T/${latestGame.redTeam.dragons}D/${latestGame.redTeam.barons}B`,
+      ].join('\n')
+    : 'Awaiting first completed map stats.';
+
+  const mvpLine =
+    series.completed && series.mvp
+      ? `\n**MVP:** ||${series.mvp.playerName} (${series.mvp.teamCode}, ${series.mvp.seriesKills}/${series.mvp.seriesDeaths}/${series.mvp.seriesAssists})||`
+      : '';
+
+  return new EmbedBuilder()
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
+    .setDescription(
+      [
+        `**Match Time:** ${startText}`,
+        `**Progress:** ${stageLabel}`,
+        `**Series Score:** ||${padSpoilerContent(seriesScoreText, 40)}||${mvpLine}`,
+      ].join('\n')
+    )
+    .addFields(
+      { name: 'Series Maps', value: mapLines.join('\n').slice(0, 1024) },
+      { name: 'Latest Map Summary', value: `||${padSpoilerContent(latestSummary)}||` }
+    )
+    .setFooter({
+      text: 'Tap spoiler bars to reveal scores, or click below for game graphs & post-series MVP.',
+    });
 }
 
 function checkTextForLeaks(label: string, text: string | undefined): void {
