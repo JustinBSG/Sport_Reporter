@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../src/core/lolCharts.js';
 import { formatLolSeriesStatsEmbed } from '../src/core/lolSeriesFormatter.js';
+import { formatLolChampionWithZhTw } from '../src/providers/lol/championNamesZhTw.js';
 import {
   cleanLeaguepediaPlayerName,
   parseLolSeriesFromSources,
@@ -109,5 +110,15 @@ describe('LoL Worlds 2026 Semifinal (BLG vs T1) parser & LCK-style charts', () =
     const embedJson = formatLolSeriesStatsEmbed(fullSeries).toJSON();
     expect(embedJson.title).toContain('BLG 3 - 1 T1');
     expect(embedJson.description).toContain('Bin');
+    const g1FieldValue = embedJson.fields?.[0]?.value ?? '';
+    expect(g1FieldValue).toContain('Lulu (露璐)');
+    expect(g1FieldValue).toContain('Cassiopeia (卡莎碧雅)');
+    expect(g1FieldValue).toContain('Renata Glasc (睿娜妲．格萊斯克)');
+    expect(g1FieldValue).toContain('Lee Sin (李星)');
+    expect(g1FieldValue).toContain('Jarvan IV (嘉文四世)');
+    const g4FieldValue = embedJson.fields?.[3]?.value ?? '';
+    expect(g4FieldValue).toContain('Xin Zhao (趙信)');
+    expect(formatLolChampionWithZhTw("K'Sante")).toBe("K'Sante (卡桑帝)");
+    expect(formatLolChampionWithZhTw('UnknownChamp')).toBe('UnknownChamp');
   });
 });
