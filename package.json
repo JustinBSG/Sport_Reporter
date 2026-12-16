@@ -22,6 +22,7 @@
     "preview:nba-news": "tsx src/scripts/previewAlerts.ts nba-news",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
+    "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
     "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
   },
