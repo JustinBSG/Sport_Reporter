@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 
-export type NewsCategory = 'transaction' | 'team_news' | 'referee_l2m';
+export type NewsCategory = 'transaction' | 'team_news' | 'referee_l2m' | 'lol_news';
 
 export class NewsRepository {
   private readonly hasSeenStmt: Database.Statement;

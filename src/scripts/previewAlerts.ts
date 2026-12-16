@@ -5,6 +5,10 @@ import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
+import {
+  buildLolNewsDigestEmbed,
+  type LolNewsDigestTeamSection,
+} from '../core/lolNewsDigest.js';
 import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
 import {
   buildNbaNewsDigestEmbed,
@@ -44,6 +48,10 @@ import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
 import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 import {
+  fetchLolGoogleNewsRss,
+  fetchLolRedditRss,
+} from '../providers/lol/newsProvider.js';
+import {
   fetchNbaRefereeRss,
   fetchNbaTeamNews,
   fetchNbaTransactions,
@@ -64,6 +72,7 @@ export type PreviewTarget =
   | 'lol'
   | 'lol-graphs'
   | 'lol-living'
+  | 'lol-news'
   | 'worlds'
   | 'ewc';
 
@@ -90,6 +99,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'lol' ||
     value === 'lol-graphs' ||
     value === 'lol-living' ||
+    value === 'lol-news' ||
     value === 'worlds' ||
     value === 'ewc'
   );
@@ -109,7 +119,8 @@ export function parsePreviewArgs(argv: string[]): {
     target === 'worlds' ||
     target === 'ewc' ||
     target === 'lol-graphs' ||
-    target === 'lol-living'
+    target === 'lol-living' ||
+    target === 'lol-news'
       ? 'lol'
       : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
         ? 'nba'
@@ -356,6 +367,26 @@ export async function buildLolLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
+export async function buildLolNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const rssFetcher = options.rssFetcher ?? fetchText;
+  const [t1Gnews, t1Reddit] = await Promise.all([
+    fetchLolGoogleNewsRss('T1', 3, rssFetcher).catch(() => []),
+    fetchLolRedditRss('T1', ['SKT'], 3, rssFetcher).catch(() => []),
+  ]);
+
+  const sections: LolNewsDigestTeamSection[] = [
+    {
+      teamId: 't1',
+      teamName: 'T1',
+      spoilerShieldActive: true,
+      items: [...t1Gnews, ...t1Reddit].slice(0, 3),
+    },
+  ];
+  const newsEmbed = buildLolNewsDigestEmbed({ generatedAt: now, sections });
+  return { newsEmbed };
+}
+
 export async function buildLolGraphsPreview(
   options: BuildSampleEmbedsOptions = {}
 ): Promise<{
@@ -474,7 +505,7 @@ export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
 ) {
-  if (target === 'worlds' || target === 'lol-graphs' || target === 'lol-living') {
+  if (target === 'worlds' || target === 'lol-graphs' || target === 'lol-living' || target === 'lol-news') {
     return buildWorldsPreview(options);
   }
   if (target === 'lol') {
@@ -584,6 +615,20 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'lol-news') {
+    const builtLolNews = await buildLolNewsPreview(opts);
+    newsEmbed = builtLolNews.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'nba-news') {
     const builtNews = await buildNbaNewsPreview(opts);
     newsEmbed = builtNews.newsEmbed;
@@ -632,8 +677,8 @@ async function run(): Promise<void> {
   try {
     const repo = new SettingsRepository(db);
     const channelId =
-      target === 'nba-news'
-        ? repo.resolveNewsChannel(config.discordGuildId, 'nba')
+      target === 'nba-news' || target === 'lol-news'
+        ? repo.resolveNewsChannel(config.discordGuildId, league)
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
       throw new Error(
