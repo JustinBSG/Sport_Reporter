@@ -20,6 +20,7 @@ import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/e
 import { fetchNbaGameSummary } from './providers/espn/nbaSummary.js';
 import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
+import { fetchLolSeriesSummary } from './providers/lol/lolSeriesSummary.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
 
 export async function main(): Promise<void> {
@@ -83,6 +84,14 @@ export async function main(): Promise<void> {
 
   const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger, {
     nbaSummaryFetcher: (eventId) => fetchNbaGameSummary(eventId),
+    lolSeriesSummaryFetcher: (match) =>
+      fetchLolSeriesSummary({
+        matchId: match.externalMatchId,
+        teamAId: match.homeTeamId,
+        teamBId: match.awayTeamId,
+        scheduledStartUtc: match.scheduledStartUtc,
+        riotApiKey: config.lolEsportsApiKey,
+      }),
   });
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,

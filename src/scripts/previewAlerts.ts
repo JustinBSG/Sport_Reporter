@@ -18,11 +18,13 @@ import {
 import {
   assertNoSpoilerLeak,
   formatFinalResultEmbed,
+  formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
   formatPreGameEmbed,
 } from '../core/spoilerFormatter.js';
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
+import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
   CanonicalMatch,
@@ -61,6 +63,7 @@ export type PreviewTarget =
   | 'epl'
   | 'lol'
   | 'lol-graphs'
+  | 'lol-living'
   | 'worlds'
   | 'ewc';
 
@@ -86,6 +89,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'epl' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
+    value === 'lol-living' ||
     value === 'worlds' ||
     value === 'ewc'
   );
@@ -102,7 +106,10 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'worlds' || target === 'ewc' || target === 'lol-graphs'
+    target === 'worlds' ||
+    target === 'ewc' ||
+    target === 'lol-graphs' ||
+    target === 'lol-living'
       ? 'lol'
       : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
         ? 'nba'
@@ -324,6 +331,31 @@ export interface PreviewFileAttachment {
   contentType: string;
 }
 
+export async function buildLolLivingPreview(options: BuildSampleEmbedsOptions = {}) {
+  const matchId = options.eventId ?? '115660540726095121';
+  const series = await fetchLolSeriesSummary({
+    matchId,
+    teamAId: 'blg',
+    teamBId: 't1',
+    fetcher: options.riotFetcher,
+    riotApiKey: options.apiKey,
+    leaguepediaPacingMs: options.minIntervalMs ?? 1550,
+  });
+  const matchInfo = {
+    tournamentName: series.tournamentName,
+    homeName: series.teamA.name,
+    awayName: series.teamB.name,
+    scheduledStartUtc: series.dateUtc,
+  };
+  const stageLabel = series.completed
+    ? 'Final'
+    : `Game ${Math.max(1, series.games.length)} Complete`;
+  const livingEmbed = formatLolLivingCardEmbed(matchInfo, series, stageLabel);
+  assertNoSpoilerLeak(livingEmbed);
+  const actionRow = buildLolRevealActionRow(matchId);
+  return { livingEmbed, actionRow };
+}
+
 export async function buildLolGraphsPreview(
   options: BuildSampleEmbedsOptions = {}
 ): Promise<{
@@ -442,7 +474,7 @@ export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
 ) {
-  if (target === 'worlds' || target === 'lol-graphs') {
+  if (target === 'worlds' || target === 'lol-graphs' || target === 'lol-living') {
     return buildWorldsPreview(options);
   }
   if (target === 'lol') {
@@ -517,6 +549,21 @@ async function run(): Promise<void> {
           eventId: eventId ?? '115660540726095121',
           statsEmbed: lolGraphs.statsEmbed.toJSON(),
           charts: lolGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'lol-living') {
+    livingBundle = await buildLolLivingPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '115660540726095121',
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
         },
         null,
         2
