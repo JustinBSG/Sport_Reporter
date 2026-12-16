@@ -1,8 +1,8 @@
-# Sport Reporter — Codebase Reference (Stage 1 + Release 2 NBA)
+# Sport Reporter — Codebase Reference (Stage 1 + Release 2 NBA + Release 3 LoL)
 
 * **Author:** Justin_Lau
 * **Runtime:** TypeScript (ESM, Node `>=22.0.0`)
-* **Release:** `v2.0.0` (`main` — Stage 1 + Release 2 NBA Deep Dive)
+* **Release:** `v2.0.0` (`main`) + Release 3 LoL Esports Deep Dive (`uat`)
 
 This document summarizes the implemented codebase structure, module responsibilities, Discord commands, database schema, provider architecture, and verification commands.
 
@@ -42,7 +42,7 @@ flowchart LR
 | `src/` | Application TypeScript source (`strict: true`, `noUncheckedIndexedAccess: true`, `NodeNext`) |
 | `migrations/` | Versioned SQLite schema migrations (`001_init.sql`, `002_release2_nba.sql`) |
 | `tests/` | Offline Vitest test suites (`*.test.ts`) and recorded JSON fixtures (`tests/fixtures/`) |
-| `docs/` | Deployment guide ([deployment.md](deployment.md)), codebase reference ([codebase.md](codebase.md)), Release 2 NBA testing guide ([testing_release_2_nba.md](testing_release_2_nba.md)), Stage 1 design ([designs/sport_reporter.md](designs/sport_reporter.md)), Release 2 NBA design ([designs/release_2_nba.md](designs/release_2_nba.md)), release notes ([releases/](releases/)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
+| `docs/` | Deployment guide ([deployment.md](deployment.md)), codebase reference ([codebase.md](codebase.md)), Release 2 & 3 testing guides ([testing_release_2_nba.md](testing_release_2_nba.md), [testing_release_3_lol.md](testing_release_3_lol.md)), design specs ([sport_reporter.md](designs/sport_reporter.md), [release_2_nba.md](designs/release_2_nba.md), [release_3_lol.md](designs/release_3_lol.md)), release notes ([releases/](releases/)), and brainstorm brief ([concepts_brief.md](concepts_brief.md)) |
 | `Dockerfile` | Multi-stage `node:22-slim` image compiling native `better-sqlite3`, pruning dev dependencies, and installing `fonts-dejavu-core` for `@resvg/resvg-js` PNG text rendering |
 | `railway.json` | Railway deployment config (`DOCKERFILE` builder, `ON_FAILURE` restart policy up to 10 retries) |
 
@@ -57,7 +57,7 @@ flowchart LR
 | [`src/config/env.ts`](../src/config/env.ts) | `loadEnv()` validates environment variables with `zod` (`DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, optional `OWNER_DISCORD_ID`, `DATA_DIR`, `LOL_ESPORTS_API_KEY` with built-in fallback, optional `LEAGUEPEDIA_BOT_USER`/`PASS`, `LOG_LEVEL`). |
 | [`src/core/logger.ts`](../src/core/logger.ts) | `createLogger()` creates the structured `pino` logger (`service: 'sport-reporter'`). ESLint forbids `console.*` in `src/`. |
 | [`src/domain/types.ts`](../src/domain/types.ts) | Canonical domain contracts (`LEAGUE_CODES`, `LeagueCode`, `CanonicalMatch`, `CanonicalRoster`, `CanonicalResult`, `TrackedMatchRecord`, `LeagueProvider`, `ProviderHealthRecord`, settings/audit/subscription interfaces). |
-| [`src/data/seedCatalog.ts`](../src/data/seedCatalog.ts) | `DEFAULT_TEAM_CATALOG` seeding **60** teams: 30 NBA clubs, 20 English Premier League clubs, and 10 active LCK teams with abbreviations and historical aliases. |
+| [`src/data/seedCatalog.ts`](../src/data/seedCatalog.ts) | `DEFAULT_TEAM_CATALOG` seeding **88** teams: 30 NBA clubs, 20 English Premier League clubs, and 38 LoL Esports teams across LCK (10), LPL (10), LEC (10), and LCS/LTA (8) with abbreviations and aliases. |
 
 ### Database & Backup Layer (`src/db/`)
 | File | Responsibilities |
@@ -73,12 +73,14 @@ flowchart LR
 ### Core Scheduling, Evaluation, Spoilers & Watchdog (`src/core/`)
 | File | Responsibilities |
 | :--- | :--- |
-| [`src/core/scheduler.ts`](../src/core/scheduler.ts) | `AdaptiveScheduler` orchestrates non-overlapping loops: 6-hour schedule sync, adaptive active match polling (`2.5m` normal / `25s` fast-closing in NBA Q4/OT), twice-daily HKT news digest (`09:00` & `21:00` HKT), and 24-hour online SQLite backup (`runDailyBackupTask`). |
-| [`src/core/matchEvaluator.ts`](../src/core/matchEvaluator.ts) | `MatchEvaluator` skips empty active windows cleanly, deduplicates head-to-head matchups via `dedup_key` + `dispatched_events`, enforces pre-game roster windows, tracks NBA quarter-break living match cards (`Q1` → `Halftime` → `Q3` → `OT` → `Final`), and requires **2 consecutive matching `FINAL` polls** (`FINAL_PENDING` → `FINAL_SENT`). |
+| [`src/core/scheduler.ts`](../src/core/scheduler.ts) | `AdaptiveScheduler` orchestrates non-overlapping loops: 6-hour schedule sync, adaptive active match polling (`2.5m` normal / `25s` fast-closing in NBA Q4/OT or live LoL series), twice-daily HKT NBA/LoL news digests (`09:00` & `21:00` HKT), and 24-hour online SQLite backup (`runDailyBackupTask`). |
+| [`src/core/matchEvaluator.ts`](../src/core/matchEvaluator.ts) | `MatchEvaluator` skips empty active windows cleanly, deduplicates head-to-head matchups via `dedup_key` + `dispatched_events`, enforces pre-game roster windows, tracks NBA quarter-break and LoL BO3/BO5 map Living Match Cards, detects fast-poll matches (`hasFastPollMatch`), and requires **2 consecutive matching `FINAL` polls**. |
 | [`src/core/leagueBranding.ts`](../src/core/leagueBranding.ts) | Defines distinct spoiler-safe sport/league indicators (`🏀 NBA • Basketball` `#E85D04`, `⚽ English Premier League • Football` `#7C3AED`, `🎮 LoL Esports • Esports` `#0EA5E9`) so multi-sport embeds stand out clearly inside shared `#general` and `#news`. |
-| [`src/core/nbaBoxScoreFormatter.ts`](../src/core/nbaBoxScoreFormatter.ts) & [`src/core/nbaCharts.ts`](../src/core/nbaCharts.ts) | Renders rich NBA box score embeds and 3 in-memory PNG charts via `@resvg/resvg-js` (side-by-side half-court shot chart with 5-zone FG%, scoring-run/lead-change timeline, and quarter/shooting splits bar chart). |
-| [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts) | Builds twice-daily NBA news, trade/waiver, and L2M RSS digests with sport/league branding (`🏀 NBA NEWS • Basketball`), `NewsRepository` deduplication, and automatic 24-hour post-match `\|\|spoiler\|\|` headline shielding. |
-| [`src/core/spoilerFormatter.ts`](../src/core/spoilerFormatter.ts) | `formatPreGameEmbed()`, `formatFinalResultEmbed()`, and `formatNbaLivingCardEmbed()` apply distinct league colors/authors/emojis (`🏀`/`⚽`/`🎮`) without leaking outcome/team colors, use Discord `<t:UNIX:F>` local timestamps, wrap results in inline `\|\|...\|\|` blocks, and run `assertNoSpoilerLeak()`. |
+| [`src/core/svgRenderer.ts`](../src/core/svgRenderer.ts) | Shared in-memory `@resvg/resvg-js` PNG renderer using cached direct `.ttf` font files (`DejaVu Sans` / `Arial`). |
+| [`src/core/nbaBoxScoreFormatter.ts`](../src/core/nbaBoxScoreFormatter.ts) & [`src/core/nbaCharts.ts`](../src/core/nbaCharts.ts) | Renders rich NBA box score embeds and 3 in-memory PNG charts (side-by-side half-court shot chart with 5-zone FG%, scoring-run/lead-change timeline, and quarter/shooting splits bar chart). |
+| [`src/core/lolSeriesFormatter.ts`](../src/core/lolSeriesFormatter.ts) & [`src/core/lolCharts.ts`](../src/core/lolCharts.ts) | Renders LoL series breakdown embeds, LCK-style Per-Game Data Graphics (1 per completed map), and post-series-only `PLAYER OF THE MATCH` MVP cards. |
+| [`src/core/nbaNewsDigest.ts`](../src/core/nbaNewsDigest.ts) & [`src/core/lolNewsDigest.ts`](../src/core/lolNewsDigest.ts) | Build twice-daily NBA and LoL news digests with sport/league branding, `NewsRepository` deduplication, and automatic 24-hour post-match `\|\|spoiler\|\|` headline shielding. |
+| [`src/core/spoilerFormatter.ts`](../src/core/spoilerFormatter.ts) | `formatPreGameEmbed()`, `formatFinalResultEmbed()`, `formatNbaLivingCardEmbed()`, and `formatLolLivingCardEmbed()` apply distinct league styling, uniform spoiler blocks, Discord `<t:UNIX:F>` local timestamps, and `assertNoSpoilerLeak()`. |
 | [`src/core/healthWatchdog.ts`](../src/core/healthWatchdog.ts) | `HealthWatchdog` raises diagnostic alerts after `3` consecutive failures (or `2` consecutive `HTTP 401`/`403`/`429` errors) with a 12-hour per-provider cooldown, sending silently (`MessageFlags.SuppressNotifications`) to `#health` or falling back to DMing `OWNER_DISCORD_ID`. |
 
 ### Upstream Feed Providers (`src/providers/`)
@@ -91,7 +93,8 @@ flowchart LR
 | [`src/providers/lol/teamMapper.ts`](../src/providers/lol/teamMapper.ts) | Maps 2026 LCK team codes/rebrands (`DNS` -> `dnf`, `KRX` -> `drx`, `BRO` -> `bro`) and international teams (`BLG`, `G2`), Riot slugs, Leaguepedia wiki names (`LCK_LEAGUEPEDIA_TEAM_NAMES`), and symmetric 6h-bucket `buildLolDedupKey()`. |
 | [`src/providers/lol/riotSchemas.ts`](../src/providers/lol/riotSchemas.ts) & [`src/providers/lol/riotProvider.ts`](../src/providers/lol/riotProvider.ts) | `createLolRiotProvider()` and `fetchRiotLeagueMatches()` poll official Riot leagues (`lck`, `first_stand`, `msi`, `worlds`), filter `TBD`, build round-aware tournament labels, and parse 5-role active squads. |
 | [`src/providers/lol/leaguepediaSchemas.ts`](../src/providers/lol/leaguepediaSchemas.ts) & [`src/providers/lol/leaguepediaProvider.ts`](../src/providers/lol/leaguepediaProvider.ts) | `createLolLeaguepediaProvider()` and `fetchLeaguepediaTournamentMatches()` query Leaguepedia Cargo (`MatchSchedule` + `TournamentRosters`) through a strict serial pacing queue (`>=1.5s`), optional 2-step MediaWiki bot cookie session, disambiguator/coach stripping, and tournament-year main-event roster scoring. |
-| [`src/providers/lol/lolHybridProvider.ts`](../src/providers/lol/lolHybridProvider.ts) | `createLolHybridProvider()` runs Riot + Leaguepedia in parallel, merges matches by shared `dedupKey` with Riot priority on overlapping official events, keeps third-party tournaments (EWC, KeSPA Cup, Red Bull), fails over to Leaguepedia after `3` consecutive Riot failures, and performs bidirectional roster failover. |
+| [`src/providers/lol/lolAssets.ts`](../src/providers/lol/lolAssets.ts), [`src/providers/lol/lolSeriesSummary.ts`](../src/providers/lol/lolSeriesSummary.ts), [`src/providers/lol/lolStandings.ts`](../src/providers/lol/lolStandings.ts), & [`src/providers/lol/newsProvider.ts`](../src/providers/lol/newsProvider.ts) | Fetch/cache Riot Data Dragon champion icons & splashes, parse Riot + Leaguepedia + LiveStats per-game/series stats and official/stats MVP, fetch Riot regional standings (`LCK`/`LPL`/`LEC`/`LCS`), and fetch disambiguated LoL Google News + Reddit RSS feeds. |
+| [`src/providers/lol/lolHybridProvider.ts`](../src/providers/lol/lolHybridProvider.ts) | `createLolHybridProvider()` runs Riot (`lck`, `lpl`, `lec`, `lcs`, `lta_n`, `first_stand`, `msi`, `worlds`) + Leaguepedia in parallel with Riot priority, `120s` Leaguepedia active-poll cooldown during 25s fast polling, automatic 3-failure failover, and bidirectional roster failover. |
 
 ### Discord Bot & Preview CLI (`src/discord/`, `src/scripts/`)
 | File | Responsibilities |
@@ -99,12 +102,13 @@ flowchart LR
 | [`src/discord/client.ts`](../src/discord/client.ts) | `createDiscordBot()` uses minimal `GatewayIntentBits.Guilds`, syncs guild slash commands on `ClientReady` and `GuildCreate`, triggers onboarding, routes commands/autocomplete/buttons, and implements `sendEmbed`, `sendEmbedWithComponents`, `editEmbed`, and `sendOwnerDm`. |
 | [`src/discord/onboarding.ts`](../src/discord/onboarding.ts) | `ensureAllOnboardingChannels()` & `ensureSportReporterCategory()` verify the live existence of the **`Sport Reporter`** category, `#general`, `#news`, silent `#health`, and custom league routes on every startup/redeploy (recreating missing channels/categories, moving orphaned channels back in, and pruning deleted league overrides) without hijacking unrelated top-level server channels. |
 | [`src/discord/commands/channel.ts`](../src/discord/commands/channel.ts) | `/channel set`, `/channel reset`, `/channel show`, `/channel health`, `/channel news` — validates `ViewChannel`, `SendMessages`, and `EmbedLinks` before persisting and logs audit entries. |
-| [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs via shared `buildNbaRevealPayload()`. |
+| [`src/discord/commands/nba.ts`](../src/discord/commands/nba.ts) & [`src/discord/interactions/nbaReveal.ts`](../src/discord/interactions/nbaReveal.ts) | `/nba standings`, `/nba schedule`, `/nba last` and the persistent `Reveal Box Score & Graphs` (`nba_reveal:<eventId>`) button handler replying ephemerally with box score + 3 PNG graphs. |
+| [`src/discord/commands/lol.ts`](../src/discord/commands/lol.ts) & [`src/discord/interactions/lolReveal.ts`](../src/discord/interactions/lolReveal.ts) | `/lol standings`, `/lol schedule`, `/lol last` and the persistent `Reveal Match Stats & Graphs` (`lol_reveal:<matchId>`) button handler replying ephemerally with per-game LCK-style PNG graphics (plus post-series-only MVP card). |
 | [`src/discord/commands/team.ts`](../src/discord/commands/team.ts) | `/team add`, `/team remove`, `/team list` — catalog/subscription autocomplete, confirmation buttons (`TEAM_REMOVE_CONFIRM_PREFIX` / `CANCEL`) when removing another user's team, and visible in-channel audit notices. |
 | [`src/discord/commands/status.ts`](../src/discord/commands/status.ts) | `/bot-status` — renders uptime, tracked team counts, channel routes, active polling mode (`Normal (2.5m)` vs `Fast-Closing (25s)`), per-provider health states, and up to 5 upcoming/active tracked match windows. |
 | [`src/discord/commands/config.ts`](../src/discord/commands/config.ts) | `/config export` and `/config import` — exports ephemeral JSON snapshots (`AttachmentBuilder`) and restores validated JSON configs with `<=1 MB` size limits. |
 | [`src/discord/commands/help.ts`](../src/discord/commands/help.ts) | `/help` — dynamically builds an ephemeral command reference from registered slash command definitions (`commandPayload`), grouping subcommands and standalone commands with `<required>` / `[optional]` arguments. |
-| [`src/scripts/previewAlerts.ts`](../src/scripts/previewAlerts.ts) | CLI script powering `npm run preview:{nba,nba-graphs,nba-lakers,nba-living,nba-news,epl,lol,worlds,ewc}` (`dry-run` supported): connects to live ESPN, Google News RSS, Riot, and Leaguepedia feeds and prints or posts via Discord REST. |
+| [`src/scripts/previewAlerts.ts`](../src/scripts/previewAlerts.ts) | CLI script powering `npm run preview:{nba,nba-graphs,nba-lakers,nba-living,nba-news,epl,lol,lol-worlds,lol-living,lol-news,worlds,ewc}` (`dry-run` supported): connects to live ESPN, Google News/Reddit RSS, Riot, and Leaguepedia feeds and prints or posts via Discord REST. |
 
 ---
 
@@ -115,6 +119,7 @@ flowchart LR
 | `/channel` | `set`, `reset`, `show`, `health`, `news` | Routes shared `#general` or per-league overrides, silent `#health` alerts, and shared `#news` digests with upfront Discord permission verification. |
 | `/team` | `add`, `remove`, `list` | Unlimited team subscriptions across NBA, EPL, and LCK with autocomplete and cross-user removal confirmation. |
 | `/nba` | `standings`, `schedule`, `last` | Ephemeral NBA conference tables, spoiler-free upcoming schedules, and on-demand box score + 3 PNG charts (with optional player filter). |
+| `/lol` | `standings`, `schedule`, `last` | Ephemeral regional LoL standings (`LCK`/`LPL`/`LEC`/`LCS`), spoiler-free upcoming schedules, and per-game LCK-style PNGs + post-series MVP card. |
 | `/bot-status` | — | Live uptime, active polling mode (`Normal 2.5m` / `Fast-Closing 25s`), feed health (`🟢`/`🟡`/`🔴`), channel configuration, and upcoming match windows. |
 | `/config` | `export`, `import` | Portable JSON backup export (ephemeral) and atomic schema-validated restore. |
 | `/help` | — | Ephemeral reference listing every registered command, subcommand, and parameter dynamically. |
@@ -146,11 +151,11 @@ flowchart LR
 * `npm run build` — `tsc` (compiles `src/` → `dist/`)
 * `npm test` — `vitest run`
 * `npm start` — `node dist/index.js` (`npm run dev` runs `tsx watch src/index.ts`)
-* Live API preview commands: `npm run preview:nba`, `npm run preview:nba-graphs`, `npm run preview:nba-lakers`, `npm run preview:nba-living`, `npm run preview:nba-news`, `npm run preview:epl`, `npm run preview:lol`, `npm run preview:worlds`, `npm run preview:ewc` (append `dry-run` to inspect JSON without posting to Discord)
+* Live API preview commands: `npm run preview:nba`, `npm run preview:nba-graphs`, `npm run preview:nba-lakers`, `npm run preview:nba-living`, `npm run preview:nba-news`, `npm run preview:epl`, `npm run preview:lol`, `npm run preview:lol-worlds`, `npm run preview:lol-living`, `npm run preview:lol-news`, `npm run preview:worlds`, `npm run preview:ewc` (append `dry-run` to inspect JSON without posting to Discord)
 
-### Automated Test Suites (`tests/` — 24 files, 74 tests)
+### Automated Test Suites (`tests/` — 30 files, 85 tests)
 * **Database & Portability:** `tests/database.test.ts`, `tests/subscriptions.test.ts`, `tests/backup.test.ts`
-* **Core Logic:** `tests/spoilerFormatter.test.ts`, `tests/matchEvaluator.test.ts`, `tests/fastClosingPoll.test.ts`, `tests/nbaSummaryAndCharts.test.ts`, `tests/nbaLivingCard.test.ts`, `tests/nbaNewsDigest.test.ts`, `tests/healthWatchdog.test.ts`
-* **Providers:** `tests/espnNbaProvider.test.ts`, `tests/espnEplProvider.test.ts`, `tests/lolRiotProvider.test.ts`, `tests/lolLeaguepediaProvider.test.ts`, `tests/lolHybridProvider.test.ts`
-* **Discord Onboarding & Commands:** `tests/onboarding.test.ts`, `tests/channelCommand.test.ts`, `tests/teamCommand.test.ts`, `tests/nbaCommand.test.ts`, `tests/statusCommand.test.ts`, `tests/configCommand.test.ts`, `tests/helpCommand.test.ts`
+* **Core Logic:** `tests/spoilerFormatter.test.ts`, `tests/matchEvaluator.test.ts`, `tests/fastClosingPoll.test.ts`, `tests/lolFastLivePoll.test.ts`, `tests/nbaSummaryAndCharts.test.ts`, `tests/nbaLivingCard.test.ts`, `tests/nbaNewsDigest.test.ts`, `tests/lolSummaryAndCharts.test.ts`, `tests/lolLivingCard.test.ts`, `tests/lolNewsDigest.test.ts`, `tests/healthWatchdog.test.ts`
+* **Providers:** `tests/espnNbaProvider.test.ts`, `tests/espnEplProvider.test.ts`, `tests/lolRiotProvider.test.ts`, `tests/lolLeaguepediaProvider.test.ts`, `tests/lolHybridProvider.test.ts`, `tests/lolMultiRegion.test.ts`
+* **Discord Onboarding & Commands:** `tests/onboarding.test.ts`, `tests/channelCommand.test.ts`, `tests/teamCommand.test.ts`, `tests/nbaCommand.test.ts`, `tests/lolCommand.test.ts`, `tests/statusCommand.test.ts`, `tests/configCommand.test.ts`, `tests/helpCommand.test.ts`
 * **CLI & Smoke:** `tests/previewAlerts.test.ts`, `tests/smoke.test.ts`
