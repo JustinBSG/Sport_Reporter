@@ -20,7 +20,16 @@ import { buildLolDedupKey, getRiotTeamSlug, resolveLolTeamId } from './teamMappe
 
 const RIOT_ESPORTS_BASE_URL = 'https://esports-api.lolesports.com/persisted/gw';
 
-export const OFFICIAL_RIOT_LEAGUE_SLUGS = ['lck', 'first_stand', 'msi', 'worlds'] as const;
+export const OFFICIAL_RIOT_LEAGUE_SLUGS = [
+  'lck',
+  'lpl',
+  'lec',
+  'lcs',
+  'lta_n',
+  'first_stand',
+  'msi',
+  'worlds',
+] as const;
 
 const ROLE_ORDER = ['top', 'jungle', 'mid', 'bottom', 'support'] as const;
 

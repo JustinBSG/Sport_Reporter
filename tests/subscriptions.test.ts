@@ -17,16 +17,16 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
     }
   });
 
-  it('seeds all 60 NBA, EPL, and LCK teams idempotently and matches aliases', async () => {
+  it('seeds all 88 NBA, EPL, and multi-region LoL teams idempotently and matches aliases', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SubscriptionRepository(db);
 
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(60);
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(60);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(88);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(88);
 
     expect(repo.listCatalogByLeague('nba')).toHaveLength(30);
     expect(repo.listCatalogByLeague('epl')).toHaveLength(20);
-    expect(repo.listCatalogByLeague('lol')).toHaveLength(10);
+    expect(repo.listCatalogByLeague('lol')).toHaveLength(38);
 
     // Search capping at Discord's 25-option autocomplete limit
     expect(repo.searchCatalog('nba', '', 100)).toHaveLength(25);
@@ -39,6 +39,11 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
     expect(repo.findCatalogTeamByQuery('lol', 'HLE')?.displayName).toBe('Hanwha Life Esports');
     expect(repo.findCatalogTeamByQuery('lol', 'GEN')?.displayName).toBe('Gen.G');
     expect(repo.findCatalogTeamByQuery('lol', 'T1')?.displayName).toBe('T1');
+    expect(repo.findCatalogTeamByQuery('lol', 'BLG')?.displayName).toBe('Bilibili Gaming');
+    expect(repo.findCatalogTeamByQuery('lol', 'G2')?.displayName).toBe('G2 Esports');
+    expect(repo.findCatalogTeamByQuery('lol', 'TL')?.displayName).toBe('Team Liquid');
+    expect(repo.findCatalogTeamByQuery('lol', 'FNC')?.displayName).toBe('Fnatic');
+    expect(repo.findCatalogTeamByQuery('lol', 'TES')?.displayName).toBe('Top Esports');
 
     db.close();
   });
