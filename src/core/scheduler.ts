@@ -55,9 +55,10 @@ export class AdaptiveScheduler {
   constructor(private readonly options: SchedulerOptions) {}
 
   getPollingMode(): PollingMode {
-    return this.options.evaluator.hasClosingNbaMatch(this.options.guildId)
-      ? 'fast-closing'
-      : 'normal';
+    const isFast = this.options.evaluator.hasFastPollMatch
+      ? this.options.evaluator.hasFastPollMatch(this.options.guildId)
+      : this.options.evaluator.hasClosingNbaMatch(this.options.guildId);
+    return isFast ? 'fast-closing' : 'normal';
   }
 
   private getNextPollIntervalMs(): number {

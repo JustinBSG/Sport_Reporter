@@ -11,6 +11,8 @@ export interface LolHybridProviderOptions {
   leaguepediaProvider: LeagueProvider;
   logger?: AppLogger;
   failoverThreshold?: number;
+  leaguepediaActivePollCooldownMs?: number;
+  nowProvider?: () => Date;
 }
 
 export interface LolHybridProvider extends LeagueProvider {
@@ -44,10 +46,14 @@ export function createLolHybridProvider(
   options: LolHybridProviderOptions
 ): LolHybridProvider {
   const failoverThreshold = Math.max(1, options.failoverThreshold ?? 3);
+  const lpActiveCooldownMs = Math.max(0, options.leaguepediaActivePollCooldownMs ?? 120_000);
+  const nowProvider = options.nowProvider ?? (() => new Date());
   const logger = options.logger;
 
   let riotConsecutiveFailures = 0;
   let failoverWarned = false;
+  let lastLpActivePollMs = -Infinity;
+  let cachedLpActiveMatches: CanonicalMatch[] = [];
 
   function recordRiotSuccess(): void {
     if (riotConsecutiveFailures > 0 || failoverWarned) {
@@ -149,10 +155,34 @@ export function createLolHybridProvider(
       if (matches.length === 0) {
         return [];
       }
+      const nowMs = nowProvider().getTime();
+      const shouldSkipLpCooldown =
+        riotConsecutiveFailures < failoverThreshold &&
+        lpActiveCooldownMs > 0 &&
+        nowMs - lastLpActivePollMs < lpActiveCooldownMs;
+
+      if (shouldSkipLpCooldown) {
+        try {
+          const riotMatches = await options.riotProvider.fetchActiveMatches(matches);
+          recordRiotSuccess();
+          return mergeLolMatches(cachedLpActiveMatches, riotMatches);
+        } catch (err) {
+          recordRiotFailure(err);
+          // Fall through to poll Leaguepedia if Riot failed
+        }
+      }
+
+      const lpCall = async () => {
+        const res = await options.leaguepediaProvider.fetchActiveMatches(matches);
+        lastLpActivePollMs = nowProvider().getTime();
+        cachedLpActiveMatches = res;
+        return res;
+      };
+
       return fetchDualSourceMatches(
         'fetchActiveMatches',
         () => options.riotProvider.fetchActiveMatches(matches),
-        () => options.leaguepediaProvider.fetchActiveMatches(matches)
+        lpCall
       );
     },
 
