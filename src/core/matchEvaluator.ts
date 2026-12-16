@@ -158,6 +158,17 @@ export class MatchEvaluator {
     });
   }
 
+  hasLiveLolMatch(guildId: string, now: Date = new Date()): boolean {
+    const activeLol = this.matchRepo.listActiveWindowMatches(guildId, 'lol', now);
+    return activeLol.some(
+      (match) => match.status === 'IN_PROGRESS' || match.status === 'FINAL_PENDING'
+    );
+  }
+
+  hasFastPollMatch(guildId: string, now: Date = new Date()): boolean {
+    return this.hasClosingNbaMatch(guildId, now) || this.hasLiveLolMatch(guildId, now);
+  }
+
   async syncSchedule(
     provider: LeagueProvider,
     daysAhead: number = 7,
