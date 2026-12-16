@@ -37,7 +37,7 @@ export const teamCommandData = new SlashCommandBuilder()
       .addStringOption((opt) =>
         opt
           .setName('team')
-          .setDescription('Search team name or abbreviation (e.g. Lakers, LAL, T1, Arsenal)')
+          .setDescription('Search team name or abbreviation (e.g. Lakers, T1, BLG, G2, Arsenal)')
           .setAutocomplete(true)
           .setRequired(true)
       )
