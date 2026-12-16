@@ -1,0 +1,279 @@
+import type { LolSeriesSummary } from './lolSeriesSummary.js';
+
+const DDRAGON_VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
+const FALLBACK_DDRAGON_VERSION = '16.24.1';
+const MAX_IMAGE_CACHE_ENTRIES = 160;
+const ASSET_FETCH_TIMEOUT_MS = 6000;
+
+const MANUAL_CHAMPION_KEY_MAP: Record<string, string> = {
+  wukong: 'MonkeyKing',
+  renataglasc: 'Renata',
+  nunuwillump: 'Nunu',
+  drmundo: 'DrMundo',
+  jarvaniv: 'JarvanIV',
+  leesin: 'LeeSin',
+  masteryi: 'MasterYi',
+  missfortune: 'MissFortune',
+  tahmkench: 'TahmKench',
+  twistedfate: 'TwistedFate',
+  xinzhao: 'XinZhao',
+  aurelionsol: 'AurelionSol',
+  ksante: 'KSante',
+  kogmaw: 'KogMaw',
+  reksai: 'RekSai',
+  khazix: 'Khazix',
+  velkoz: 'Velkoz',
+  chogath: 'Chogath',
+  kaisa: 'Kaisa',
+  leblanc: 'Leblanc',
+  belveth: 'Belveth',
+};
+
+export interface LolChartAssetBundle {
+  championIcons: Map<string, string>;
+  championSplashes: Map<string, string>;
+  teamLogos: Map<string, string>;
+  playerPortraitDataUri?: string;
+}
+
+export function createEmptyLolChartAssets(): LolChartAssetBundle {
+  return {
+    championIcons: new Map(),
+    championSplashes: new Map(),
+    teamLogos: new Map(),
+  };
+}
+
+function normalizeChampionLookupKey(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+export function normalizeAssetUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.startsWith('http://')) {
+    return `https://${trimmed.slice('http://'.length)}`;
+  }
+  return trimmed;
+}
+
+const imageDataUriCache = new Map<string, string | null>();
+let cachedDdragonMeta: { version: string; championKeyByNorm: Map<string, string> } | null = null;
+
+function setBoundedCache(url: string, dataUri: string | null): void {
+  if (imageDataUriCache.size >= MAX_IMAGE_CACHE_ENTRIES) {
+    const oldestKey = imageDataUriCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      imageDataUriCache.delete(oldestKey);
+    }
+  }
+  imageDataUriCache.set(url, dataUri);
+}
+
+async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<string | null> {
+  const url = normalizeAssetUrl(rawUrl);
+  if (!url) {
+    return null;
+  }
+  if (imageDataUriCache.has(url)) {
+    return imageDataUriCache.get(url) ?? null;
+  }
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)',
+      },
+      signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      setBoundedCache(url, null);
+      return null;
+    }
+    const contentType = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/png';
+    if (!contentType.startsWith('image/')) {
+      setBoundedCache(url, null);
+      return null;
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
+      setBoundedCache(url, null);
+      return null;
+    }
+    const dataUri = `data:${contentType};base64,${buf.toString('base64')}`;
+    setBoundedCache(url, dataUri);
+    return dataUri;
+  } catch {
+    setBoundedCache(url, null);
+    return null;
+  }
+}
+
+async function getDdragonMetadata(): Promise<{
+  version: string;
+  championKeyByNorm: Map<string, string>;
+}> {
+  if (cachedDdragonMeta) {
+    return cachedDdragonMeta;
+  }
+  let version = FALLBACK_DDRAGON_VERSION;
+  const championKeyByNorm = new Map<string, string>();
+  try {
+    const verRes = await fetch(DDRAGON_VERSIONS_URL, {
+      signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+    });
+    if (verRes.ok) {
+      const versions = (await verRes.json()) as unknown;
+      if (Array.isArray(versions) && typeof versions[0] === 'string') {
+        version = versions[0];
+      }
+    }
+    const champRes = await fetch(
+      `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`,
+      { signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS) }
+    );
+    if (champRes.ok) {
+      const json = (await champRes.json()) as {
+        data?: Record<string, { id?: string; name?: string }>;
+      };
+      for (const entry of Object.values(json.data ?? {})) {
+        if (entry.id) {
+          championKeyByNorm.set(normalizeChampionLookupKey(entry.id), entry.id);
+          if (entry.name) {
+            championKeyByNorm.set(normalizeChampionLookupKey(entry.name), entry.id);
+          }
+        }
+      }
+    }
+  } catch {
+    // Keep fallback version & manual champion key mapping
+  }
+
+  cachedDdragonMeta = { version, championKeyByNorm };
+  return cachedDdragonMeta;
+}
+
+export function resolveDdragonChampionKey(
+  championName: string,
+  championKeyByNorm?: ReadonlyMap<string, string>
+): string {
+  const norm = normalizeChampionLookupKey(championName);
+  const fromDdragon = championKeyByNorm?.get(norm);
+  if (fromDdragon) {
+    return fromDdragon;
+  }
+  const fromManual = MANUAL_CHAMPION_KEY_MAP[norm];
+  if (fromManual) {
+    return fromManual;
+  }
+  return championName
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+}
+
+export async function loadLolChartAssets(
+  series: LolSeriesSummary,
+  options: { gameNumber?: number; includeMvp?: boolean; offline?: boolean } = {}
+): Promise<LolChartAssetBundle> {
+  const bundle = createEmptyLolChartAssets();
+  if (options.offline) {
+    return bundle;
+  }
+
+  const meta = await getDdragonMetadata();
+  const targetGames =
+    options.gameNumber !== undefined
+      ? series.games.filter((g) => g.gameNumber === options.gameNumber)
+      : series.games;
+
+  const iconChampions = new Set<string>();
+  const splashChampions = new Set<string>();
+  const teamLogoJobs = new Map<string, string>();
+
+  if (series.teamA.logoUrl) {
+    teamLogoJobs.set(series.teamA.code, series.teamA.logoUrl);
+  }
+  if (series.teamB.logoUrl) {
+    teamLogoJobs.set(series.teamB.code, series.teamB.logoUrl);
+  }
+
+  for (const game of targetGames) {
+    for (const champ of [...game.blueTeam.bans, ...game.redTeam.bans]) {
+      if (champ) iconChampions.add(champ);
+    }
+    for (const player of [...game.blueTeam.players, ...game.redTeam.players]) {
+      if (player.champion) iconChampions.add(player.champion);
+    }
+    if (game.blueTeam.logoUrl) {
+      teamLogoJobs.set(game.blueTeam.code, game.blueTeam.logoUrl);
+    }
+    if (game.redTeam.logoUrl) {
+      teamLogoJobs.set(game.redTeam.code, game.redTeam.logoUrl);
+    }
+  }
+
+  if (options.includeMvp && series.mvp) {
+    for (const highlight of series.mvp.games) {
+      if (highlight.champion) {
+        splashChampions.add(highlight.champion);
+      }
+    }
+  }
+
+  const tasks: Array<Promise<void>> = [];
+
+  for (const champ of iconChampions) {
+    const key = resolveDdragonChampionKey(champ, meta.championKeyByNorm);
+    const url = `https://ddragon.leagueoflegends.com/cdn/${meta.version}/img/champion/${encodeURIComponent(key)}.png`;
+    tasks.push(
+      fetchImageDataUri(url).then((uri) => {
+        if (uri) {
+          bundle.championIcons.set(champ, uri);
+        }
+      })
+    );
+  }
+
+  for (const champ of splashChampions) {
+    const key = resolveDdragonChampionKey(champ, meta.championKeyByNorm);
+    const url = `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(key)}_0.jpg`;
+    tasks.push(
+      fetchImageDataUri(url).then((uri) => {
+        if (uri) {
+          bundle.championSplashes.set(champ, uri);
+        }
+      })
+    );
+  }
+
+  for (const [code, url] of teamLogoJobs.entries()) {
+    tasks.push(
+      fetchImageDataUri(url).then((uri) => {
+        if (uri) {
+          bundle.teamLogos.set(code, uri);
+        }
+      })
+    );
+  }
+
+  if (options.includeMvp && series.mvp?.playerImageUrl) {
+    tasks.push(
+      fetchImageDataUri(series.mvp.playerImageUrl).then((uri) => {
+        if (uri) {
+          bundle.playerPortraitDataUri = uri;
+        }
+      })
+    );
+  }
+
+  await Promise.all(tasks);
+  return bundle;
+}

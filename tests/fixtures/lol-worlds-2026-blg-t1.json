@@ -1,0 +1,3039 @@
+{
+  "matchId": "115660540726095121",
+  "eventDetails": {
+    "data": {
+      "event": {
+        "id": "115660540726095121",
+        "type": "match",
+        "tournament": {
+          "id": "115660540725177488"
+        },
+        "league": {
+          "id": "98767975604431411",
+          "slug": "worlds",
+          "image": "http://static.lolesports.com/leagues/1592594612171_WorldsDarkBG.png",
+          "name": "Worlds"
+        },
+        "match": {
+          "strategy": {
+            "count": 5
+          },
+          "teams": [
+            {
+              "id": "99566404853854212",
+              "name": "BILIBILI GAMING",
+              "code": "BLG",
+              "image": "http://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+              "result": {
+                "gameWins": 3
+              }
+            },
+            {
+              "id": "98767991853197861",
+              "name": "T1",
+              "code": "T1",
+              "image": "http://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+              "result": {
+                "gameWins": 1
+              }
+            }
+          ],
+          "games": [
+            {
+              "number": 1,
+              "id": "115660540726095122",
+              "state": "completed",
+              "teams": [
+                {
+                  "id": "99566404853854212",
+                  "side": "blue"
+                },
+                {
+                  "id": "98767991853197861",
+                  "side": "red"
+                }
+              ],
+              "vods": [
+                {
+                  "id": "117584123365432884",
+                  "parameter": "_xqyaHE6z84",
+                  "locale": "ar-AE",
+                  "mediaLocale": {
+                    "locale": "ar-AE",
+                    "englishName": "Arabic",
+                    "translatedName": "اَلْعَرَبِيَّةُ"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:43.332Z",
+                  "startMillis": 2693000,
+                  "endMillis": 4496000
+                },
+                {
+                  "id": "117584133680406089",
+                  "parameter": "2923333535",
+                  "locale": "de-DE",
+                  "mediaLocale": {
+                    "locale": "de-DE",
+                    "englishName": "German (Germany)",
+                    "translatedName": "Deutsch"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T18:06:04.839Z",
+                  "startMillis": 14906000,
+                  "endMillis": 16709000
+                },
+                {
+                  "id": "117584095918181290",
+                  "parameter": "gf50dvLAORc",
+                  "locale": "en-US",
+                  "mediaLocale": {
+                    "locale": "en-US",
+                    "englishName": "English (North America)",
+                    "translatedName": "English (North America)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T20:44:27.520Z",
+                  "startMillis": 5410000,
+                  "endMillis": 7213000
+                },
+                {
+                  "id": "117586201367600687",
+                  "parameter": "cIaBbRIvwvw",
+                  "locale": "es-ES",
+                  "mediaLocale": {
+                    "locale": "es-ES",
+                    "englishName": "Spanish (Spain)",
+                    "translatedName": "Español (España)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 326000,
+                  "endMillis": 2129000
+                },
+                {
+                  "id": "117583925010306529",
+                  "parameter": "bt2sO3ioJJ4",
+                  "locale": "es-MX",
+                  "mediaLocale": {
+                    "locale": "es-MX",
+                    "englishName": "Spanish (Mexico)",
+                    "translatedName": "Español (Latinoamérica)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:05:47.218Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117586216325754454",
+                  "parameter": "LIzklW6UkFk",
+                  "locale": "fr-FR",
+                  "mediaLocale": {
+                    "locale": "fr-FR",
+                    "englishName": "French (France)",
+                    "translatedName": "Français"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 2158000,
+                  "endMillis": 3961000
+                },
+                {
+                  "id": "117584154474637677",
+                  "parameter": "2923491920",
+                  "locale": "hu-HU",
+                  "mediaLocale": {
+                    "locale": "hu-HU",
+                    "englishName": "Hungarian (Hungary)",
+                    "translatedName": "Magyar"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:00:03.837Z",
+                  "startMillis": 4479000,
+                  "endMillis": 6282000
+                },
+                {
+                  "id": "117584172091959664",
+                  "parameter": "P4G0Ilwd1vI",
+                  "locale": "ja-JP",
+                  "mediaLocale": {
+                    "locale": "ja-JP",
+                    "englishName": "Japanese (Japan)",
+                    "translatedName": "日本語"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:39:30.981Z",
+                  "startMillis": 2115000,
+                  "endMillis": 3918000
+                },
+                {
+                  "id": "117584266477839005",
+                  "parameter": "212129745",
+                  "locale": "ko-KR",
+                  "mediaLocale": {
+                    "locale": "ko-KR",
+                    "englishName": "Korean (Korea)",
+                    "translatedName": "한국어"
+                  },
+                  "provider": "afreecatv",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:11:37.806Z",
+                  "startMillis": 3781000,
+                  "endMillis": 5584000
+                },
+                {
+                  "id": "117584178396588403",
+                  "parameter": "2923515146",
+                  "locale": "pl-PL",
+                  "mediaLocale": {
+                    "locale": "pl-PL",
+                    "englishName": "Polish (Poland)",
+                    "translatedName": "Polski"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:40.871Z",
+                  "startMillis": 2693000,
+                  "endMillis": 4496000
+                },
+                {
+                  "id": "117584188749506932",
+                  "parameter": "idSFM7WgpV8",
+                  "locale": "pt-BR",
+                  "mediaLocale": {
+                    "locale": "pt-BR",
+                    "englishName": "Portuguese (Brazil)",
+                    "translatedName": "Português (Brasil)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:16:10.909Z",
+                  "startMillis": 3508000,
+                  "endMillis": 5311000
+                },
+                {
+                  "id": "117584196805192053",
+                  "parameter": "WWl8J19Y0-U",
+                  "locale": "sr-SR",
+                  "mediaLocale": {
+                    "locale": "sr-SR",
+                    "englishName": "Serbian",
+                    "translatedName": "Srpski"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:55:50.168Z",
+                  "startMillis": 1127000,
+                  "endMillis": 2930000
+                },
+                {
+                  "id": "117584209493682553",
+                  "parameter": "2923514316",
+                  "locale": "th-TH",
+                  "mediaLocale": {
+                    "locale": "th-TH",
+                    "englishName": "Thai (Thailand)",
+                    "translatedName": "ภาษาไทย"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:52.059Z",
+                  "startMillis": 2760000,
+                  "endMillis": 4563000
+                },
+                {
+                  "id": "117584215211351092",
+                  "parameter": "2923515079",
+                  "locale": "tr-TR",
+                  "mediaLocale": {
+                    "locale": "tr-TR",
+                    "englishName": "Turkish (Turkey)",
+                    "translatedName": "Türkçe"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:49.059Z",
+                  "startMillis": 2695000,
+                  "endMillis": 4498000
+                },
+                {
+                  "id": "117584231681105635",
+                  "parameter": "Q5wGWBEL97w",
+                  "locale": "vi-VN",
+                  "mediaLocale": {
+                    "locale": "vi-VN",
+                    "englishName": "Vietnamese (Vietnam)",
+                    "translatedName": "Tiếng Việt"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:18.465Z",
+                  "startMillis": 3320000,
+                  "endMillis": 5123000
+                },
+                {
+                  "id": "117584238821940410",
+                  "parameter": "2923507380",
+                  "locale": "zh-TW",
+                  "mediaLocale": {
+                    "locale": "zh-TW",
+                    "englishName": "Chinese (Republic of China)",
+                    "translatedName": "繁體中文"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:23.059Z",
+                  "startMillis": 3316000,
+                  "endMillis": 5119000
+                }
+              ]
+            },
+            {
+              "number": 2,
+              "id": "115660540726095123",
+              "state": "completed",
+              "teams": [
+                {
+                  "id": "98767991853197861",
+                  "side": "blue"
+                },
+                {
+                  "id": "99566404853854212",
+                  "side": "red"
+                }
+              ],
+              "vods": [
+                {
+                  "id": "117584123364567351",
+                  "parameter": "_xqyaHE6z84",
+                  "locale": "ar-AE",
+                  "mediaLocale": {
+                    "locale": "ar-AE",
+                    "englishName": "Arabic",
+                    "translatedName": "اَلْعَرَبِيَّةُ"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:43.332Z",
+                  "startMillis": 5731000,
+                  "endMillis": 7646000
+                },
+                {
+                  "id": "117584133675981726",
+                  "parameter": "2923333535",
+                  "locale": "de-DE",
+                  "mediaLocale": {
+                    "locale": "de-DE",
+                    "englishName": "German (Germany)",
+                    "translatedName": "Deutsch"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T18:06:04.839Z",
+                  "startMillis": 17955000,
+                  "endMillis": 19870000
+                },
+                {
+                  "id": "117584095918902187",
+                  "parameter": "gf50dvLAORc",
+                  "locale": "en-US",
+                  "mediaLocale": {
+                    "locale": "en-US",
+                    "englishName": "English (North America)",
+                    "translatedName": "English (North America)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T20:44:27.520Z",
+                  "startMillis": 8450000,
+                  "endMillis": 10365000
+                },
+                {
+                  "id": "117586201357280824",
+                  "parameter": "cIaBbRIvwvw",
+                  "locale": "es-ES",
+                  "mediaLocale": {
+                    "locale": "es-ES",
+                    "englishName": "Spanish (Spain)",
+                    "translatedName": "Español (España)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 3425000,
+                  "endMillis": 5340000
+                },
+                {
+                  "id": "117583925018706836",
+                  "parameter": "r9-avVeme5o",
+                  "locale": "es-MX",
+                  "mediaLocale": {
+                    "locale": "es-MX",
+                    "englishName": "Spanish (Mexico)",
+                    "translatedName": "Español (Latinoamérica)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:57:32.367Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117586216320864553",
+                  "parameter": "LIzklW6UkFk",
+                  "locale": "fr-FR",
+                  "mediaLocale": {
+                    "locale": "fr-FR",
+                    "englishName": "French (France)",
+                    "translatedName": "Français"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 5073000,
+                  "endMillis": 6988000
+                },
+                {
+                  "id": "117584154480208239",
+                  "parameter": "2923491920",
+                  "locale": "hu-HU",
+                  "mediaLocale": {
+                    "locale": "hu-HU",
+                    "englishName": "Hungarian (Hungary)",
+                    "translatedName": "Magyar"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:00:03.837Z",
+                  "startMillis": 7517000,
+                  "endMillis": 9432000
+                },
+                {
+                  "id": "117584172091959665",
+                  "parameter": "P4G0Ilwd1vI",
+                  "locale": "ja-JP",
+                  "mediaLocale": {
+                    "locale": "ja-JP",
+                    "englishName": "Japanese (Japan)",
+                    "translatedName": "日本語"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:39:30.981Z",
+                  "startMillis": 5145000,
+                  "endMillis": 7060000
+                },
+                {
+                  "id": "117584266489373342",
+                  "parameter": "212129745",
+                  "locale": "ko-KR",
+                  "mediaLocale": {
+                    "locale": "ko-KR",
+                    "englishName": "Korean (Korea)",
+                    "translatedName": "한국어"
+                  },
+                  "provider": "afreecatv",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:11:37.806Z",
+                  "startMillis": 6824000,
+                  "endMillis": 8739000
+                },
+                {
+                  "id": "117584178406312946",
+                  "parameter": "2923515146",
+                  "locale": "pl-PL",
+                  "mediaLocale": {
+                    "locale": "pl-PL",
+                    "englishName": "Polish (Poland)",
+                    "translatedName": "Polski"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:40.871Z",
+                  "startMillis": 5731000,
+                  "endMillis": 7646000
+                },
+                {
+                  "id": "117584188763294707",
+                  "parameter": "idSFM7WgpV8",
+                  "locale": "pt-BR",
+                  "mediaLocale": {
+                    "locale": "pt-BR",
+                    "englishName": "Portuguese (Brazil)",
+                    "translatedName": "Português (Brasil)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:16:10.909Z",
+                  "startMillis": 6551000,
+                  "endMillis": 8466000
+                },
+                {
+                  "id": "117584196807248885",
+                  "parameter": "WWl8J19Y0-U",
+                  "locale": "sr-SR",
+                  "mediaLocale": {
+                    "locale": "sr-SR",
+                    "englishName": "Serbian",
+                    "translatedName": "Srpski"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:55:50.168Z",
+                  "startMillis": 4171000,
+                  "endMillis": 6086000
+                },
+                {
+                  "id": "117584209510702086",
+                  "parameter": "2923514316",
+                  "locale": "th-TH",
+                  "mediaLocale": {
+                    "locale": "th-TH",
+                    "englishName": "Thai (Thailand)",
+                    "translatedName": "ภาษาไทย"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:52.059Z",
+                  "startMillis": 5784000,
+                  "endMillis": 7699000
+                },
+                {
+                  "id": "117584215214385530",
+                  "parameter": "2923515079",
+                  "locale": "tr-TR",
+                  "mediaLocale": {
+                    "locale": "tr-TR",
+                    "englishName": "Turkish (Turkey)",
+                    "translatedName": "Türkçe"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:49.059Z",
+                  "startMillis": 5729000,
+                  "endMillis": 7644000
+                },
+                {
+                  "id": "117584231683727076",
+                  "parameter": "DfGdxYU7Buc",
+                  "locale": "vi-VN",
+                  "mediaLocale": {
+                    "locale": "vi-VN",
+                    "englishName": "Vietnamese (Vietnam)",
+                    "translatedName": "Tiếng Việt"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:18.465Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117584238822825770",
+                  "parameter": "2923507380",
+                  "locale": "zh-TW",
+                  "mediaLocale": {
+                    "locale": "zh-TW",
+                    "englishName": "Chinese (Republic of China)",
+                    "translatedName": "繁體中文"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:23.059Z",
+                  "startMillis": 6371000,
+                  "endMillis": 8286000
+                }
+              ]
+            },
+            {
+              "number": 3,
+              "id": "115660540726095124",
+              "state": "completed",
+              "teams": [
+                {
+                  "id": "99566404853854212",
+                  "side": "blue"
+                },
+                {
+                  "id": "98767991853197861",
+                  "side": "red"
+                }
+              ],
+              "vods": [
+                {
+                  "id": "117584123366612533",
+                  "parameter": "_xqyaHE6z84",
+                  "locale": "ar-AE",
+                  "mediaLocale": {
+                    "locale": "ar-AE",
+                    "englishName": "Arabic",
+                    "translatedName": "اَلْعَرَبِيَّةُ"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:43.332Z",
+                  "startMillis": 8891000,
+                  "endMillis": 11086000
+                },
+                {
+                  "id": "117584133689698631",
+                  "parameter": "2923333535",
+                  "locale": "de-DE",
+                  "mediaLocale": {
+                    "locale": "de-DE",
+                    "englishName": "German (Germany)",
+                    "translatedName": "Deutsch"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T18:06:04.839Z",
+                  "startMillis": 21134000,
+                  "endMillis": 23329000
+                },
+                {
+                  "id": "117584095926131611",
+                  "parameter": "gf50dvLAORc",
+                  "locale": "en-US",
+                  "mediaLocale": {
+                    "locale": "en-US",
+                    "englishName": "English (North America)",
+                    "translatedName": "English (North America)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T20:44:27.520Z",
+                  "startMillis": 11638000,
+                  "endMillis": 13833000
+                },
+                {
+                  "id": "117586201357805113",
+                  "parameter": "cIaBbRIvwvw",
+                  "locale": "es-ES",
+                  "mediaLocale": {
+                    "locale": "es-ES",
+                    "englishName": "Spanish (Spain)",
+                    "translatedName": "Español (España)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 6606000,
+                  "endMillis": 8801000
+                },
+                {
+                  "id": "117583925010961890",
+                  "parameter": "Tq2FdhgReuI",
+                  "locale": "es-MX",
+                  "mediaLocale": {
+                    "locale": "es-MX",
+                    "englishName": "Spanish (Mexico)",
+                    "translatedName": "Español (Latinoamérica)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T23:50:32.877Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117586216317849896",
+                  "parameter": "LIzklW6UkFk",
+                  "locale": "fr-FR",
+                  "mediaLocale": {
+                    "locale": "fr-FR",
+                    "englishName": "French (France)",
+                    "translatedName": "Français"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 8013000,
+                  "endMillis": 10208000
+                },
+                {
+                  "id": "117584154488970161",
+                  "parameter": "2923491920",
+                  "locale": "hu-HU",
+                  "mediaLocale": {
+                    "locale": "hu-HU",
+                    "englishName": "Hungarian (Hungary)",
+                    "translatedName": "Magyar"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:00:03.837Z",
+                  "startMillis": 10697000,
+                  "endMillis": 12892000
+                },
+                {
+                  "id": "117584172085169137",
+                  "parameter": "P4G0Ilwd1vI",
+                  "locale": "ja-JP",
+                  "mediaLocale": {
+                    "locale": "ja-JP",
+                    "englishName": "Japanese (Japan)",
+                    "translatedName": "日本語"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:39:30.981Z",
+                  "startMillis": 8340000,
+                  "endMillis": 10535000
+                },
+                {
+                  "id": "117584266485190603",
+                  "parameter": "212129745",
+                  "locale": "ko-KR",
+                  "mediaLocale": {
+                    "locale": "ko-KR",
+                    "englishName": "Korean (Korea)",
+                    "translatedName": "한국어"
+                  },
+                  "provider": "afreecatv",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:11:37.806Z",
+                  "startMillis": 10007000,
+                  "endMillis": 12202000
+                },
+                {
+                  "id": "117584178394229106",
+                  "parameter": "2923515146",
+                  "locale": "pl-PL",
+                  "mediaLocale": {
+                    "locale": "pl-PL",
+                    "englishName": "Polish (Poland)",
+                    "translatedName": "Polski"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:40.871Z",
+                  "startMillis": 8891000,
+                  "endMillis": 11086000
+                },
+                {
+                  "id": "117584188766440436",
+                  "parameter": "idSFM7WgpV8",
+                  "locale": "pt-BR",
+                  "mediaLocale": {
+                    "locale": "pt-BR",
+                    "englishName": "Portuguese (Brazil)",
+                    "translatedName": "Português (Brasil)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:16:10.909Z",
+                  "startMillis": 9731000,
+                  "endMillis": 11926000
+                },
+                {
+                  "id": "117584196807838710",
+                  "parameter": "WWl8J19Y0-U",
+                  "locale": "sr-SR",
+                  "mediaLocale": {
+                    "locale": "sr-SR",
+                    "englishName": "Serbian",
+                    "translatedName": "Srpski"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:55:50.168Z",
+                  "startMillis": 7356000,
+                  "endMillis": 9551000
+                },
+                {
+                  "id": "117584209493092727",
+                  "parameter": "2923514316",
+                  "locale": "th-TH",
+                  "mediaLocale": {
+                    "locale": "th-TH",
+                    "englishName": "Thai (Thailand)",
+                    "translatedName": "ภาษาไทย"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:52.059Z",
+                  "startMillis": 8944000,
+                  "endMillis": 11139000
+                },
+                {
+                  "id": "117584215208632019",
+                  "parameter": "2923515079",
+                  "locale": "tr-TR",
+                  "mediaLocale": {
+                    "locale": "tr-TR",
+                    "englishName": "Turkish (Turkey)",
+                    "translatedName": "Türkçe"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:49.059Z",
+                  "startMillis": 8892000,
+                  "endMillis": 11087000
+                },
+                {
+                  "id": "117584231665781798",
+                  "parameter": "pKcfS7t4AKM",
+                  "locale": "vi-VN",
+                  "mediaLocale": {
+                    "locale": "vi-VN",
+                    "englishName": "Vietnamese (Vietnam)",
+                    "translatedName": "Tiếng Việt"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:18.465Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117584238815930779",
+                  "parameter": "2923507380",
+                  "locale": "zh-TW",
+                  "mediaLocale": {
+                    "locale": "zh-TW",
+                    "englishName": "Chinese (Republic of China)",
+                    "translatedName": "繁體中文"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:23.059Z",
+                  "startMillis": 9549000,
+                  "endMillis": 11744000
+                }
+              ]
+            },
+            {
+              "number": 4,
+              "id": "115660540726095125",
+              "state": "completed",
+              "teams": [
+                {
+                  "id": "98767991853197861",
+                  "side": "blue"
+                },
+                {
+                  "id": "99566404853854212",
+                  "side": "red"
+                }
+              ],
+              "vods": [
+                {
+                  "id": "117584123364895032",
+                  "parameter": "_xqyaHE6z84",
+                  "locale": "ar-AE",
+                  "mediaLocale": {
+                    "locale": "ar-AE",
+                    "englishName": "Arabic",
+                    "translatedName": "اَلْعَرَبِيَّةُ"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:43.332Z",
+                  "startMillis": 12377000,
+                  "endMillis": 14628000
+                },
+                {
+                  "id": "117584133673262664",
+                  "parameter": "2923333535",
+                  "locale": "de-DE",
+                  "mediaLocale": {
+                    "locale": "de-DE",
+                    "englishName": "German (Germany)",
+                    "translatedName": "Deutsch"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T18:06:04.839Z",
+                  "startMillis": 24617000,
+                  "endMillis": 26868000
+                },
+                {
+                  "id": "117584095921629434",
+                  "parameter": "gf50dvLAORc",
+                  "locale": "en-US",
+                  "mediaLocale": {
+                    "locale": "en-US",
+                    "englishName": "English (North America)",
+                    "translatedName": "English (North America)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T20:44:27.520Z",
+                  "startMillis": 15120000,
+                  "endMillis": 17371000
+                },
+                {
+                  "id": "117586201378741808",
+                  "parameter": "cIaBbRIvwvw",
+                  "locale": "es-ES",
+                  "mediaLocale": {
+                    "locale": "es-ES",
+                    "englishName": "Spanish (Spain)",
+                    "translatedName": "Español (España)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 10078000,
+                  "endMillis": 12329000
+                },
+                {
+                  "id": "117584062898118072",
+                  "parameter": "n616F3asGf0",
+                  "locale": "es-MX",
+                  "mediaLocale": {
+                    "locale": "es-MX",
+                    "englishName": "Spanish (Mexico)",
+                    "translatedName": "Español (Latinoamérica)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-09T00:48:05.967Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117586216323540538",
+                  "parameter": "LIzklW6UkFk",
+                  "locale": "fr-FR",
+                  "mediaLocale": {
+                    "locale": "fr-FR",
+                    "englishName": "French (France)",
+                    "translatedName": "Français"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": null,
+                  "startMillis": 11330000,
+                  "endMillis": 13581000
+                },
+                {
+                  "id": "117584154478569838",
+                  "parameter": "2923491920",
+                  "locale": "hu-HU",
+                  "mediaLocale": {
+                    "locale": "hu-HU",
+                    "englishName": "Hungarian (Hungary)",
+                    "translatedName": "Magyar"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:00:03.837Z",
+                  "startMillis": 14192000,
+                  "endMillis": 16443000
+                },
+                {
+                  "id": "117584172083137520",
+                  "parameter": "P4G0Ilwd1vI",
+                  "locale": "ja-JP",
+                  "mediaLocale": {
+                    "locale": "ja-JP",
+                    "englishName": "Japanese (Japan)",
+                    "translatedName": "日本語"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:39:30.981Z",
+                  "startMillis": 11820000,
+                  "endMillis": 14071000
+                },
+                {
+                  "id": "117584266477707932",
+                  "parameter": "212129745",
+                  "locale": "ko-KR",
+                  "mediaLocale": {
+                    "locale": "ko-KR",
+                    "englishName": "Korean (Korea)",
+                    "translatedName": "한국어"
+                  },
+                  "provider": "afreecatv",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:11:37.806Z",
+                  "startMillis": 13493000,
+                  "endMillis": 15744000
+                },
+                {
+                  "id": "117584178407808642",
+                  "parameter": "2923515146",
+                  "locale": "pl-PL",
+                  "mediaLocale": {
+                    "locale": "pl-PL",
+                    "englishName": "Polish (Poland)",
+                    "translatedName": "Polski"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:29:40.871Z",
+                  "startMillis": 12377000,
+                  "endMillis": 14628000
+                },
+                {
+                  "id": "117584188760169476",
+                  "parameter": "idSFM7WgpV8",
+                  "locale": "pt-BR",
+                  "mediaLocale": {
+                    "locale": "pt-BR",
+                    "englishName": "Portuguese (Brazil)",
+                    "translatedName": "Português (Brasil)"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:16:10.909Z",
+                  "startMillis": 13219000,
+                  "endMillis": 15470000
+                },
+                {
+                  "id": "117584196819917829",
+                  "parameter": "WWl8J19Y0-U",
+                  "locale": "sr-SR",
+                  "mediaLocale": {
+                    "locale": "sr-SR",
+                    "englishName": "Serbian",
+                    "translatedName": "Srpski"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:55:50.168Z",
+                  "startMillis": 10836000,
+                  "endMillis": 13087000
+                },
+                {
+                  "id": "117584209493092728",
+                  "parameter": "2923514316",
+                  "locale": "th-TH",
+                  "mediaLocale": {
+                    "locale": "th-TH",
+                    "englishName": "Thai (Thailand)",
+                    "translatedName": "ภาษาไทย"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:52.059Z",
+                  "startMillis": 12430000,
+                  "endMillis": 14681000
+                },
+                {
+                  "id": "117584215212530741",
+                  "parameter": "2923515079",
+                  "locale": "tr-TR",
+                  "mediaLocale": {
+                    "locale": "tr-TR",
+                    "englishName": "Turkish (Turkey)",
+                    "translatedName": "Türkçe"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T22:29:49.059Z",
+                  "startMillis": 12376000,
+                  "endMillis": 14627000
+                },
+                {
+                  "id": "117584231683792613",
+                  "parameter": "YTVdnX6m9T0",
+                  "locale": "vi-VN",
+                  "mediaLocale": {
+                    "locale": "vi-VN",
+                    "englishName": "Vietnamese (Vietnam)",
+                    "translatedName": "Tiếng Việt"
+                  },
+                  "provider": "youtube",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:18.465Z",
+                  "startMillis": null,
+                  "endMillis": null
+                },
+                {
+                  "id": "117584238817831324",
+                  "parameter": "2923507380",
+                  "locale": "zh-TW",
+                  "mediaLocale": {
+                    "locale": "zh-TW",
+                    "englishName": "Chinese (Republic of China)",
+                    "translatedName": "繁體中文"
+                  },
+                  "provider": "twitch",
+                  "offset": 0,
+                  "firstFrameTime": "2026-11-08T21:19:23.059Z",
+                  "startMillis": 13038000,
+                  "endMillis": 15289000
+                }
+              ]
+            },
+            {
+              "number": 5,
+              "id": "115660540726095126",
+              "state": "unneeded",
+              "teams": [
+                {
+                  "id": "98767991853197861",
+                  "side": "blue"
+                },
+                {
+                  "id": "99566404853854212",
+                  "side": "red"
+                }
+              ],
+              "vods": []
+            }
+          ]
+        },
+        "streams": []
+      }
+    }
+  },
+  "teams": {
+    "blg": {
+      "id": "99566404853854212",
+      "slug": "bilibili-gaming",
+      "name": "BILIBILI GAMING",
+      "code": "BLG",
+      "image": "http://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+      "alternativeImage": "http://static.lolesports.com/teams/1682322954527_Bilibili_Gaming_logo_20211.png",
+      "backgroundImage": null,
+      "status": "active",
+      "homeLeague": {
+        "name": "LPL",
+        "region": "CHINA"
+      },
+      "players": [
+        {
+          "id": "103478281356330346",
+          "summonerName": "Bin",
+          "firstName": "Ze-Bin",
+          "lastName": "Chen",
+          "image": "http://static.lolesports.com/players/1768347827679_bin.png",
+          "role": "top"
+        },
+        {
+          "id": "99566404803543690",
+          "summonerName": "Knight",
+          "firstName": "Ding",
+          "lastName": "Zhuo",
+          "image": "http://static.lolesports.com/players/1768348559860_knight.png",
+          "role": "mid"
+        },
+        {
+          "id": "110547957837987327",
+          "summonerName": "ON",
+          "firstName": "WENJUN",
+          "lastName": "LUO",
+          "image": "http://static.lolesports.com/players/1768348897219_on.png",
+          "role": "support"
+        },
+        {
+          "id": "105516152837078491",
+          "summonerName": "Xun",
+          "firstName": "Li-Xun",
+          "lastName": "Peng",
+          "image": "http://static.lolesports.com/players/1768349380095_xun.png",
+          "role": "jungle"
+        },
+        {
+          "id": "99871276340698623",
+          "summonerName": "Viper",
+          "firstName": "Dohyeon",
+          "lastName": "Park",
+          "image": "http://static.lolesports.com/players/1768349250531_viper.png",
+          "role": "bottom"
+        },
+        {
+          "id": "99566404812254466",
+          "summonerName": "Flandre",
+          "firstName": "Xuan-jun",
+          "lastName": "Li",
+          "image": "http://static.lolesports.com/players/1768348080942_flandre.png",
+          "role": "top"
+        },
+        {
+          "id": "99566404805093717",
+          "summonerName": "Wenbo",
+          "firstName": "Wenbo",
+          "lastName": "Yang",
+          "image": "http://static.lolesports.com/players/default-headshot.png",
+          "role": "top"
+        }
+      ]
+    },
+    "t1": {
+      "id": "98767991853197861",
+      "slug": "t1",
+      "name": "T1",
+      "code": "T1",
+      "image": "http://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+      "alternativeImage": "http://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+      "backgroundImage": "http://static.lolesports.com/teams/1596305556675_T1T1.png",
+      "status": "active",
+      "homeLeague": {
+        "name": "LCK",
+        "region": "KOREA"
+      },
+      "players": [
+        {
+          "id": "98767991747728851",
+          "summonerName": "Faker",
+          "firstName": "Sanghyeok",
+          "lastName": "Lee",
+          "image": "http://static.lolesports.com/players/1769087499078_LCK_T1_Faker_F.PNG",
+          "role": "mid"
+        },
+        {
+          "id": "105320682452092471",
+          "summonerName": "Oner",
+          "firstName": "Hyunjun",
+          "lastName": "Mun",
+          "image": "http://static.lolesports.com/players/1769087509929_LCK_T1_Oner_F.PNG",
+          "role": "jungle"
+        },
+        {
+          "id": "103495716561790834",
+          "summonerName": "Keria",
+          "firstName": "Minseok",
+          "lastName": "Ryu",
+          "image": "http://static.lolesports.com/players/1769087515444_LCK_T1_Keria_F.PNG",
+          "role": "support"
+        },
+        {
+          "id": "115643633313408264",
+          "summonerName": "Guardian",
+          "firstName": "Taehyo",
+          "lastName": "Seong",
+          "image": "http://static.lolesports.com/players/1769083424311_image6-2026-01-22T130312.532.png",
+          "role": "top"
+        },
+        {
+          "id": "116884197729505782",
+          "summonerName": "Eclipse",
+          "firstName": "Minjun",
+          "lastName": "Kim",
+          "image": "http://static.lolesports.com/players/default-headshot.png",
+          "role": "bottom"
+        },
+        {
+          "id": "115643633228772231",
+          "summonerName": "Painter",
+          "firstName": "Eunhu",
+          "lastName": "Kim",
+          "image": "http://static.lolesports.com/players/1769084021546_image6-2026-01-22T131032.591.png",
+          "role": "jungle"
+        },
+        {
+          "id": "107492068702410338",
+          "summonerName": "Peyz",
+          "firstName": "SOOHWAN",
+          "lastName": "Kim",
+          "image": "http://static.lolesports.com/players/1769087491906_LCK_T1_Peyz_F.PNG",
+          "role": "bottom"
+        },
+        {
+          "id": "105320680474347057",
+          "summonerName": "Zeus",
+          "firstName": "Wooje",
+          "lastName": "Choi",
+          "image": "http://static.lolesports.com/players/1769089435131_LCK_HLE_Zeus_F.PNG",
+          "role": "top"
+        },
+        {
+          "id": "117723962879409394",
+          "summonerName": "Crow",
+          "firstName": "Seungwoo",
+          "lastName": "Kim",
+          "image": "http://static.lolesports.com/players/default-headshot.png",
+          "role": "mid"
+        },
+        {
+          "id": "112055011831612049",
+          "summonerName": "Solbon",
+          "firstName": "Dohyeon",
+          "lastName": "Yoon",
+          "image": "http://static.lolesports.com/players/default-headshot.png",
+          "role": "mid"
+        },
+        {
+          "id": "117723962976893248",
+          "summonerName": "Aether",
+          "firstName": "Hwisang",
+          "lastName": "Hwang",
+          "image": "http://static.lolesports.com/players/default-headshot.png",
+          "role": "mid"
+        }
+      ]
+    }
+  },
+  "leaguepedia": {
+    "match": {
+      "OverviewPage": "2026 Season World Championship/Main Event",
+      "DateTime UTC": "2026-11-08 22:00:00",
+      "Tab": "Semifinals",
+      "BestOf": "5",
+      "Team1": "Bilibili Gaming",
+      "Team2": "T1",
+      "Team1Score": "3",
+      "Team2Score": "1",
+      "Winner": "1",
+      "MVP": "Bin (Chen Ze-Bin)",
+      "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+      "DateTime UTC__precision": "0"
+    },
+    "games": [
+      {
+        "OverviewPage": "2026 Season World Championship/Main Event",
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "N GameInMatch": "1",
+        "DateTime UTC": "2026-11-08 22:14:00",
+        "Team1": "Bilibili Gaming",
+        "Team2": "T1",
+        "WinTeam": "Bilibili Gaming",
+        "LossTeam": "T1",
+        "Gamelength": "30:25",
+        "Gamelength Number": "30.416666666667",
+        "Team1Kills": "18",
+        "Team2Kills": "6",
+        "Team1Gold": "61987",
+        "Team2Gold": "54203",
+        "Team1Towers": "10",
+        "Team2Towers": "3",
+        "Team1Dragons": "3",
+        "Team2Dragons": "1",
+        "Team1Barons": "1",
+        "Team2Barons": "0",
+        "Team1RiftHeralds": "1",
+        "Team2RiftHeralds": "0",
+        "Team1VoidGrubs": "3",
+        "Team2VoidGrubs": "0",
+        "Team1Bans": "Lulu,Cassiopeia,Olaf,Alistar,Seraphine",
+        "Team2Bans": "Renata Glasc,Ezreal,Jax,Lee Sin,Jarvan IV",
+        "Team1Picks": "K'Sante,Naafiri,Orianna,Corki,Nautilus",
+        "Team2Picks": "Rumble,Nocturne,Locke,Xayah,Rakan",
+        "RiotPlatformGameId": "LOLTMNT02_488293",
+        "DateTime UTC__precision": "0"
+      },
+      {
+        "OverviewPage": "2026 Season World Championship/Main Event",
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "N GameInMatch": "2",
+        "DateTime UTC": "2026-11-08 23:04:00",
+        "Team1": "T1",
+        "Team2": "Bilibili Gaming",
+        "WinTeam": "T1",
+        "LossTeam": "Bilibili Gaming",
+        "Gamelength": "32:15",
+        "Gamelength Number": "32.25",
+        "Team1Kills": "22",
+        "Team2Kills": "10",
+        "Team1Gold": "70035",
+        "Team2Gold": "60214",
+        "Team1Towers": "10",
+        "Team2Towers": "2",
+        "Team1Dragons": "5",
+        "Team2Dragons": "0",
+        "Team1Barons": "2",
+        "Team2Barons": "0",
+        "Team1RiftHeralds": "1",
+        "Team2RiftHeralds": "0",
+        "Team1VoidGrubs": "3",
+        "Team2VoidGrubs": "0",
+        "Team1Bans": "Renata Glasc,Ezreal,Jax,Galio,Shen",
+        "Team2Bans": "Lulu,Cassiopeia,Vi,Taliyah,Annie",
+        "Team1Picks": "Olaf,Lee Sin,Syndra,Jhin,Poppy",
+        "Team2Picks": "Camille,Qiyana,LeBlanc,Kai'Sa,Alistar",
+        "RiotPlatformGameId": "LOLTMNT02_488295",
+        "DateTime UTC__precision": "0"
+      },
+      {
+        "OverviewPage": "2026 Season World Championship/Main Event",
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "N GameInMatch": "3",
+        "DateTime UTC": "2026-11-08 23:58:00",
+        "Team1": "Bilibili Gaming",
+        "Team2": "T1",
+        "WinTeam": "Bilibili Gaming",
+        "LossTeam": "T1",
+        "Gamelength": "36:58",
+        "Gamelength Number": "36.966666666667",
+        "Team1Kills": "19",
+        "Team2Kills": "10",
+        "Team1Gold": "77619",
+        "Team2Gold": "68255",
+        "Team1Towers": "11",
+        "Team2Towers": "4",
+        "Team1Dragons": "4",
+        "Team2Dragons": "2",
+        "Team1Barons": "2",
+        "Team2Barons": "0",
+        "Team1RiftHeralds": "1",
+        "Team2RiftHeralds": "0",
+        "Team1VoidGrubs": "3",
+        "Team2VoidGrubs": "0",
+        "Team1Bans": "Renata Glasc,Lulu,Jayce,Caitlyn,Viktor",
+        "Team2Bans": "Cassiopeia,Vi,Seraphine,Leona,Bard",
+        "Team1Picks": "Gnar,Pantheon,Taliyah,Ezreal,Nami",
+        "Team2Picks": "Ambessa,Jarvan IV,Ahri,Sivir,Karma",
+        "RiotPlatformGameId": "LOLTMNT02_488296",
+        "DateTime UTC__precision": "0"
+      },
+      {
+        "OverviewPage": "2026 Season World Championship/Main Event",
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "N GameInMatch": "4",
+        "DateTime UTC": "2026-11-09 00:56:00",
+        "Team1": "T1",
+        "Team2": "Bilibili Gaming",
+        "WinTeam": "Bilibili Gaming",
+        "LossTeam": "T1",
+        "Gamelength": "37:47",
+        "Gamelength Number": "37.783333333333",
+        "Team1Kills": "9",
+        "Team2Kills": "21",
+        "Team1Gold": "68791",
+        "Team2Gold": "77713",
+        "Team1Towers": "4",
+        "Team2Towers": "9",
+        "Team1Dragons": "2",
+        "Team2Dragons": "4",
+        "Team1Barons": "1",
+        "Team2Barons": "1",
+        "Team1RiftHeralds": "0",
+        "Team2RiftHeralds": "1",
+        "Team1VoidGrubs": "1",
+        "Team2VoidGrubs": "2",
+        "Team1Bans": "Cassiopeia,Vi,Jayce,Kindred,Xin Zhao",
+        "Team2Bans": "Renata Glasc,Lulu,Anivia,Trundle,Gragas",
+        "Team1Picks": "Vayne,Wukong,Akali,Lucian,Milio",
+        "Team2Picks": "Renekton,Skarner,Viktor,Ashe,Seraphine",
+        "RiotPlatformGameId": "LOLTMNT02_488304",
+        "DateTime UTC__precision": "0"
+      }
+    ],
+    "players": [
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Bin",
+        "Link": "Bin (Chen Ze-Bin)",
+        "Champion": "K'Sante",
+        "Role": "Top",
+        "Kills": "1",
+        "Deaths": "1",
+        "Assists": "12",
+        "CS": "226",
+        "Gold": "10859",
+        "DamageToChampions": "10844",
+        "TeamKills": "18",
+        "TeamGold": "61987",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Knight",
+        "Link": "Knight (Zhuo Ding)",
+        "Champion": "Orianna",
+        "Role": "Mid",
+        "Kills": "8",
+        "Deaths": "0",
+        "Assists": "9",
+        "CS": "272",
+        "Gold": "14815",
+        "DamageToChampions": "21548",
+        "TeamKills": "18",
+        "TeamGold": "61987",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "ON",
+        "Link": "ON",
+        "Champion": "Nautilus",
+        "Role": "Support",
+        "Kills": "0",
+        "Deaths": "2",
+        "Assists": "13",
+        "CS": "43",
+        "Gold": "8393",
+        "DamageToChampions": "3550",
+        "TeamKills": "18",
+        "TeamGold": "61987",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Viper",
+        "Link": "Viper (Park Do-hyeon)",
+        "Champion": "Corki",
+        "Role": "Bot",
+        "Kills": "6",
+        "Deaths": "2",
+        "Assists": "7",
+        "CS": "251",
+        "Gold": "14931",
+        "DamageToChampions": "23895",
+        "TeamKills": "18",
+        "TeamGold": "61987",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Xun",
+        "Link": "Xun",
+        "Champion": "Naafiri",
+        "Role": "Jungle",
+        "Kills": "3",
+        "Deaths": "1",
+        "Assists": "11",
+        "CS": "239",
+        "Gold": "12989",
+        "DamageToChampions": "15160",
+        "TeamKills": "18",
+        "TeamGold": "61987",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Doran",
+        "Link": "Doran (Choi Hyeon-jun)",
+        "Champion": "Rumble",
+        "Role": "Top",
+        "Kills": "0",
+        "Deaths": "5",
+        "Assists": "3",
+        "CS": "207",
+        "Gold": "9160",
+        "DamageToChampions": "15298",
+        "TeamKills": "6",
+        "TeamGold": "54203",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Faker",
+        "Link": "Faker",
+        "Champion": "Locke",
+        "Role": "Mid",
+        "Kills": "4",
+        "Deaths": "2",
+        "Assists": "2",
+        "CS": "265",
+        "Gold": "13788",
+        "DamageToChampions": "16769",
+        "TeamKills": "6",
+        "TeamGold": "54203",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Keria",
+        "Link": "Keria",
+        "Champion": "Rakan",
+        "Role": "Support",
+        "Kills": "1",
+        "Deaths": "3",
+        "Assists": "4",
+        "CS": "39",
+        "Gold": "7617",
+        "DamageToChampions": "2483",
+        "TeamKills": "6",
+        "TeamGold": "54203",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Oner",
+        "Link": "Oner",
+        "Champion": "Nocturne",
+        "Role": "Jungle",
+        "Kills": "0",
+        "Deaths": "4",
+        "Assists": "4",
+        "CS": "202",
+        "Gold": "9881",
+        "DamageToChampions": "6601",
+        "TeamKills": "6",
+        "TeamGold": "54203",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_1",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Peyz",
+        "Link": "Peyz",
+        "Champion": "Xayah",
+        "Role": "Bot",
+        "Kills": "1",
+        "Deaths": "4",
+        "Assists": "4",
+        "CS": "300",
+        "Gold": "13757",
+        "DamageToChampions": "16895",
+        "TeamKills": "6",
+        "TeamGold": "54203",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Doran",
+        "Link": "Doran (Choi Hyeon-jun)",
+        "Champion": "Olaf",
+        "Role": "Top",
+        "Kills": "7",
+        "Deaths": "5",
+        "Assists": "9",
+        "CS": "253",
+        "Gold": "14124",
+        "DamageToChampions": "25557",
+        "TeamKills": "22",
+        "TeamGold": "70035",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Faker",
+        "Link": "Faker",
+        "Champion": "Syndra",
+        "Role": "Mid",
+        "Kills": "4",
+        "Deaths": "0",
+        "Assists": "13",
+        "CS": "269",
+        "Gold": "14157",
+        "DamageToChampions": "20419",
+        "TeamKills": "22",
+        "TeamGold": "70035",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Keria",
+        "Link": "Keria",
+        "Champion": "Poppy",
+        "Role": "Support",
+        "Kills": "0",
+        "Deaths": "1",
+        "Assists": "16",
+        "CS": "42",
+        "Gold": "9830",
+        "DamageToChampions": "6346",
+        "TeamKills": "22",
+        "TeamGold": "70035",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Oner",
+        "Link": "Oner",
+        "Champion": "Lee Sin",
+        "Role": "Jungle",
+        "Kills": "6",
+        "Deaths": "3",
+        "Assists": "8",
+        "CS": "240",
+        "Gold": "14571",
+        "DamageToChampions": "12020",
+        "TeamKills": "22",
+        "TeamGold": "70035",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Peyz",
+        "Link": "Peyz",
+        "Champion": "Jhin",
+        "Role": "Bot",
+        "Kills": "5",
+        "Deaths": "1",
+        "Assists": "8",
+        "CS": "327",
+        "Gold": "17353",
+        "DamageToChampions": "18111",
+        "TeamKills": "22",
+        "TeamGold": "70035",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Bin",
+        "Link": "Bin (Chen Ze-Bin)",
+        "Champion": "Camille",
+        "Role": "Top",
+        "Kills": "2",
+        "Deaths": "5",
+        "Assists": "2",
+        "CS": "293",
+        "Gold": "11694",
+        "DamageToChampions": "14302",
+        "TeamKills": "10",
+        "TeamGold": "60214",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Knight",
+        "Link": "Knight (Zhuo Ding)",
+        "Champion": "LeBlanc",
+        "Role": "Mid",
+        "Kills": "2",
+        "Deaths": "3",
+        "Assists": "4",
+        "CS": "267",
+        "Gold": "12338",
+        "DamageToChampions": "18747",
+        "TeamKills": "10",
+        "TeamGold": "60214",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "ON",
+        "Link": "ON",
+        "Champion": "Alistar",
+        "Role": "Support",
+        "Kills": "0",
+        "Deaths": "5",
+        "Assists": "4",
+        "CS": "31",
+        "Gold": "7046",
+        "DamageToChampions": "2821",
+        "TeamKills": "10",
+        "TeamGold": "60214",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Viper",
+        "Link": "Viper (Park Do-hyeon)",
+        "Champion": "Kai'Sa",
+        "Role": "Bot",
+        "Kills": "5",
+        "Deaths": "5",
+        "Assists": "1",
+        "CS": "310",
+        "Gold": "16407",
+        "DamageToChampions": "23579",
+        "TeamKills": "10",
+        "TeamGold": "60214",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_2",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Xun",
+        "Link": "Xun",
+        "Champion": "Qiyana",
+        "Role": "Jungle",
+        "Kills": "1",
+        "Deaths": "4",
+        "Assists": "5",
+        "CS": "250",
+        "Gold": "12729",
+        "DamageToChampions": "10007",
+        "TeamKills": "10",
+        "TeamGold": "60214",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Bin",
+        "Link": "Bin (Chen Ze-Bin)",
+        "Champion": "Gnar",
+        "Role": "Top",
+        "Kills": "3",
+        "Deaths": "2",
+        "Assists": "5",
+        "CS": "343",
+        "Gold": "16378",
+        "DamageToChampions": "17194",
+        "TeamKills": "19",
+        "TeamGold": "77619",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Knight",
+        "Link": "Knight (Zhuo Ding)",
+        "Champion": "Taliyah",
+        "Role": "Mid",
+        "Kills": "4",
+        "Deaths": "2",
+        "Assists": "9",
+        "CS": "288",
+        "Gold": "14973",
+        "DamageToChampions": "23275",
+        "TeamKills": "19",
+        "TeamGold": "77619",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "ON",
+        "Link": "ON",
+        "Champion": "Nami",
+        "Role": "Support",
+        "Kills": "2",
+        "Deaths": "3",
+        "Assists": "11",
+        "CS": "39",
+        "Gold": "10517",
+        "DamageToChampions": "7971",
+        "TeamKills": "19",
+        "TeamGold": "77619",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Viper",
+        "Link": "Viper (Park Do-hyeon)",
+        "Champion": "Ezreal",
+        "Role": "Bot",
+        "Kills": "7",
+        "Deaths": "1",
+        "Assists": "8",
+        "CS": "373",
+        "Gold": "20835",
+        "DamageToChampions": "42774",
+        "TeamKills": "19",
+        "TeamGold": "77619",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "Bilibili Gaming",
+        "Name": "Xun",
+        "Link": "Xun",
+        "Champion": "Pantheon",
+        "Role": "Jungle",
+        "Kills": "3",
+        "Deaths": "2",
+        "Assists": "11",
+        "CS": "262",
+        "Gold": "14916",
+        "DamageToChampions": "12760",
+        "TeamKills": "19",
+        "TeamGold": "77619",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Doran",
+        "Link": "Doran (Choi Hyeon-jun)",
+        "Champion": "Ambessa",
+        "Role": "Top",
+        "Kills": "1",
+        "Deaths": "7",
+        "Assists": "4",
+        "CS": "290",
+        "Gold": "12121",
+        "DamageToChampions": "16151",
+        "TeamKills": "10",
+        "TeamGold": "68255",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Faker",
+        "Link": "Faker",
+        "Champion": "Ahri",
+        "Role": "Mid",
+        "Kills": "3",
+        "Deaths": "2",
+        "Assists": "2",
+        "CS": "333",
+        "Gold": "13410",
+        "DamageToChampions": "19822",
+        "TeamKills": "10",
+        "TeamGold": "68255",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Keria",
+        "Link": "Keria",
+        "Champion": "Karma",
+        "Role": "Support",
+        "Kills": "1",
+        "Deaths": "3",
+        "Assists": "8",
+        "CS": "50",
+        "Gold": "9366",
+        "DamageToChampions": "8098",
+        "TeamKills": "10",
+        "TeamGold": "68255",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Oner",
+        "Link": "Oner",
+        "Champion": "Jarvan IV",
+        "Role": "Jungle",
+        "Kills": "2",
+        "Deaths": "3",
+        "Assists": "8",
+        "CS": "273",
+        "Gold": "13570",
+        "DamageToChampions": "9610",
+        "TeamKills": "10",
+        "TeamGold": "68255",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_3",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "T1",
+        "Name": "Peyz",
+        "Link": "Peyz",
+        "Champion": "Sivir",
+        "Role": "Bot",
+        "Kills": "3",
+        "Deaths": "4",
+        "Assists": "7",
+        "CS": "408",
+        "Gold": "19788",
+        "DamageToChampions": "32204",
+        "TeamKills": "10",
+        "TeamGold": "68255",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Doran",
+        "Link": "Doran (Choi Hyeon-jun)",
+        "Champion": "Vayne",
+        "Role": "Top",
+        "Kills": "2",
+        "Deaths": "5",
+        "Assists": "3",
+        "CS": "285",
+        "Gold": "13783",
+        "DamageToChampions": "17359",
+        "TeamKills": "9",
+        "TeamGold": "68791",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Faker",
+        "Link": "Faker",
+        "Champion": "Akali",
+        "Role": "Mid",
+        "Kills": "3",
+        "Deaths": "1",
+        "Assists": "4",
+        "CS": "368",
+        "Gold": "15859",
+        "DamageToChampions": "20263",
+        "TeamKills": "9",
+        "TeamGold": "68791",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Keria",
+        "Link": "Keria",
+        "Champion": "Milio",
+        "Role": "Support",
+        "Kills": "1",
+        "Deaths": "4",
+        "Assists": "8",
+        "CS": "28",
+        "Gold": "9426",
+        "DamageToChampions": "5388",
+        "TeamKills": "9",
+        "TeamGold": "68791",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Oner",
+        "Link": "Oner",
+        "Champion": "Wukong",
+        "Role": "Jungle",
+        "Kills": "1",
+        "Deaths": "6",
+        "Assists": "4",
+        "CS": "242",
+        "Gold": "12600",
+        "DamageToChampions": "6522",
+        "TeamKills": "9",
+        "TeamGold": "68791",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "1",
+        "Team": "T1",
+        "Name": "Peyz",
+        "Link": "Peyz",
+        "Champion": "Lucian",
+        "Role": "Bot",
+        "Kills": "2",
+        "Deaths": "5",
+        "Assists": "4",
+        "CS": "405",
+        "Gold": "17123",
+        "DamageToChampions": "30152",
+        "TeamKills": "9",
+        "TeamGold": "68791",
+        "PlayerWin": "No"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Bin",
+        "Link": "Bin (Chen Ze-Bin)",
+        "Champion": "Renekton",
+        "Role": "Top",
+        "Kills": "7",
+        "Deaths": "1",
+        "Assists": "7",
+        "CS": "305",
+        "Gold": "15540",
+        "DamageToChampions": "16788",
+        "TeamKills": "21",
+        "TeamGold": "77713",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Knight",
+        "Link": "Knight (Zhuo Ding)",
+        "Champion": "Viktor",
+        "Role": "Mid",
+        "Kills": "4",
+        "Deaths": "2",
+        "Assists": "8",
+        "CS": "334",
+        "Gold": "16694",
+        "DamageToChampions": "35564",
+        "TeamKills": "21",
+        "TeamGold": "77713",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "ON",
+        "Link": "ON",
+        "Champion": "Seraphine",
+        "Role": "Support",
+        "Kills": "3",
+        "Deaths": "2",
+        "Assists": "16",
+        "CS": "32",
+        "Gold": "11141",
+        "DamageToChampions": "8605",
+        "TeamKills": "21",
+        "TeamGold": "77713",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Viper",
+        "Link": "Viper (Park Do-hyeon)",
+        "Champion": "Ashe",
+        "Role": "Bot",
+        "Kills": "5",
+        "Deaths": "3",
+        "Assists": "11",
+        "CS": "385",
+        "Gold": "19948",
+        "DamageToChampions": "30290",
+        "TeamKills": "21",
+        "TeamGold": "77713",
+        "PlayerWin": "Yes"
+      },
+      {
+        "GameId": "2026 Season World Championship/Main Event_Semifinals_2_4",
+        "MatchId": "2026 Season World Championship/Main Event_Semifinals_2",
+        "Side": "2",
+        "Team": "Bilibili Gaming",
+        "Name": "Xun",
+        "Link": "Xun",
+        "Champion": "Skarner",
+        "Role": "Jungle",
+        "Kills": "2",
+        "Deaths": "1",
+        "Assists": "16",
+        "CS": "244",
+        "Gold": "14390",
+        "DamageToChampions": "12744",
+        "TeamKills": "21",
+        "TeamGold": "77713",
+        "PlayerWin": "Yes"
+      }
+    ]
+  },
+  "riotTimelines": {
+    "115660540726095122": [
+      {
+        "minute": 0,
+        "rfc460Timestamp": "2026-11-08T22:14:20Z",
+        "gameState": "in_game",
+        "blueGold": 2500,
+        "redGold": 2500,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 2,
+        "rfc460Timestamp": "2026-11-08T22:16:19.992Z",
+        "gameState": "in_game",
+        "blueGold": 4262,
+        "redGold": 3811,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 4,
+        "rfc460Timestamp": "2026-11-08T22:18:19.734Z",
+        "gameState": "in_game",
+        "blueGold": 7031,
+        "redGold": 7606,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 6,
+        "rfc460Timestamp": "2026-11-08T22:20:20Z",
+        "gameState": "in_game",
+        "blueGold": 9987,
+        "redGold": 10684,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 8,
+        "rfc460Timestamp": "2026-11-08T22:22:19.999Z",
+        "gameState": "in_game",
+        "blueGold": 13103,
+        "redGold": 13493,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 10,
+        "rfc460Timestamp": "2026-11-08T22:24:19.989Z",
+        "gameState": "in_game",
+        "blueGold": 16695,
+        "redGold": 16788,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 12,
+        "rfc460Timestamp": "2026-11-08T22:26:19.978Z",
+        "gameState": "in_game",
+        "blueGold": 20301,
+        "redGold": 20354,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 14,
+        "rfc460Timestamp": "2026-11-08T22:28:19.996Z",
+        "gameState": "in_game",
+        "blueGold": 24330,
+        "redGold": 24329,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 16,
+        "rfc460Timestamp": "2026-11-08T22:30:19.599Z",
+        "gameState": "in_game",
+        "blueGold": 30028,
+        "redGold": 28300,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 18,
+        "rfc460Timestamp": "2026-11-08T22:32:19.995Z",
+        "gameState": "in_game",
+        "blueGold": 33726,
+        "redGold": 31308,
+        "blueDragons": [
+          "hextech",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 20,
+        "rfc460Timestamp": "2026-11-08T22:34:20Z",
+        "gameState": "in_game",
+        "blueGold": 37544,
+        "redGold": 34349,
+        "blueDragons": [
+          "hextech",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 22,
+        "rfc460Timestamp": "2026-11-08T22:36:19.994Z",
+        "gameState": "in_game",
+        "blueGold": 42081,
+        "redGold": 37075,
+        "blueDragons": [
+          "hextech",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 24,
+        "rfc460Timestamp": "2026-11-08T22:38:19.992Z",
+        "gameState": "in_game",
+        "blueGold": 47849,
+        "redGold": 42788,
+        "blueDragons": [
+          "hextech",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 26,
+        "rfc460Timestamp": "2026-11-08T22:40:19.973Z",
+        "gameState": "in_game",
+        "blueGold": 52083,
+        "redGold": 47258,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 28,
+        "rfc460Timestamp": "2026-11-08T22:42:19.992Z",
+        "gameState": "in_game",
+        "blueGold": 56879,
+        "redGold": 51058,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 30,
+        "rfc460Timestamp": "2026-11-08T22:44:19.972Z",
+        "gameState": "in_game",
+        "blueGold": 61029,
+        "redGold": 53970,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 31,
+        "rfc460Timestamp": "2026-11-08T22:44:40.956Z",
+        "gameState": "finished",
+        "blueGold": 61987,
+        "redGold": 54203,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      }
+    ],
+    "115660540726095123": [
+      {
+        "minute": 0,
+        "rfc460Timestamp": "2026-11-08T23:04:59.980Z",
+        "gameState": "in_game",
+        "blueGold": 2500,
+        "redGold": 2500,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 3,
+        "rfc460Timestamp": "2026-11-08T23:07:59.977Z",
+        "gameState": "in_game",
+        "blueGold": 5503,
+        "redGold": 5646,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 6,
+        "rfc460Timestamp": "2026-11-08T23:10:59.990Z",
+        "gameState": "in_game",
+        "blueGold": 10534,
+        "redGold": 10633,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 9,
+        "rfc460Timestamp": "2026-11-08T23:13:59.988Z",
+        "gameState": "in_game",
+        "blueGold": 15071,
+        "redGold": 16063,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 12,
+        "rfc460Timestamp": "2026-11-08T23:16:59.972Z",
+        "gameState": "in_game",
+        "blueGold": 20222,
+        "redGold": 21057,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 15,
+        "rfc460Timestamp": "2026-11-08T23:19:59.982Z",
+        "gameState": "in_game",
+        "blueGold": 25389,
+        "redGold": 27564,
+        "blueDragons": [
+          "hextech",
+          "infernal"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 18,
+        "rfc460Timestamp": "2026-11-08T23:22:59.999Z",
+        "gameState": "in_game",
+        "blueGold": 32190,
+        "redGold": 33704,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 21,
+        "rfc460Timestamp": "2026-11-08T23:25:59.956Z",
+        "gameState": "in_game",
+        "blueGold": 37828,
+        "redGold": 39107,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 24,
+        "rfc460Timestamp": "2026-11-08T23:28:59.983Z",
+        "gameState": "in_game",
+        "blueGold": 47415,
+        "redGold": 45367,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 27,
+        "rfc460Timestamp": "2026-11-08T23:31:59.971Z",
+        "gameState": "in_game",
+        "blueGold": 53038,
+        "redGold": 50461,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 30,
+        "rfc460Timestamp": "2026-11-08T23:34:59.976Z",
+        "gameState": "in_game",
+        "blueGold": 61211,
+        "redGold": 56744,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 2,
+        "redBarons": 0
+      },
+      {
+        "minute": 33,
+        "rfc460Timestamp": "2026-11-08T23:37:13.854Z",
+        "gameState": "finished",
+        "blueGold": 70035,
+        "redGold": 60214,
+        "blueDragons": [
+          "hextech",
+          "infernal",
+          "ocean",
+          "ocean",
+          "elder"
+        ],
+        "redDragons": [],
+        "blueBarons": 2,
+        "redBarons": 0
+      }
+    ],
+    "115660540726095124": [
+      {
+        "minute": 0,
+        "rfc460Timestamp": "2026-11-08T23:57:59.806Z",
+        "gameState": "in_game",
+        "blueGold": 0,
+        "redGold": 0,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 3,
+        "rfc460Timestamp": "2026-11-09T00:00:59.486Z",
+        "gameState": "in_game",
+        "blueGold": 5729,
+        "redGold": 5832,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 6,
+        "rfc460Timestamp": "2026-11-09T00:03:59.464Z",
+        "gameState": "in_game",
+        "blueGold": 10700,
+        "redGold": 10362,
+        "blueDragons": [],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 9,
+        "rfc460Timestamp": "2026-11-09T00:06:59.965Z",
+        "gameState": "in_game",
+        "blueGold": 15548,
+        "redGold": 15145,
+        "blueDragons": [],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 12,
+        "rfc460Timestamp": "2026-11-09T00:09:59.706Z",
+        "gameState": "in_game",
+        "blueGold": 20392,
+        "redGold": 19861,
+        "blueDragons": [
+          "ocean"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 15,
+        "rfc460Timestamp": "2026-11-09T00:12:59.887Z",
+        "gameState": "in_game",
+        "blueGold": 25920,
+        "redGold": 25190,
+        "blueDragons": [
+          "ocean"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 18,
+        "rfc460Timestamp": "2026-11-09T00:15:59.535Z",
+        "gameState": "in_game",
+        "blueGold": 32452,
+        "redGold": 30660,
+        "blueDragons": [
+          "ocean",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 21,
+        "rfc460Timestamp": "2026-11-09T00:18:59.546Z",
+        "gameState": "in_game",
+        "blueGold": 38901,
+        "redGold": 37719,
+        "blueDragons": [
+          "ocean",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 24,
+        "rfc460Timestamp": "2026-11-09T00:21:59.999Z",
+        "gameState": "in_game",
+        "blueGold": 43195,
+        "redGold": 44479,
+        "blueDragons": [
+          "ocean",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 27,
+        "rfc460Timestamp": "2026-11-09T00:24:59.830Z",
+        "gameState": "in_game",
+        "blueGold": 49393,
+        "redGold": 49632,
+        "blueDragons": [
+          "ocean",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 30,
+        "rfc460Timestamp": "2026-11-09T00:27:59.602Z",
+        "gameState": "in_game",
+        "blueGold": 57926,
+        "redGold": 54829,
+        "blueDragons": [
+          "ocean",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 33,
+        "rfc460Timestamp": "2026-11-09T00:30:59.990Z",
+        "gameState": "in_game",
+        "blueGold": 64959,
+        "redGold": 60878,
+        "blueDragons": [
+          "ocean",
+          "infernal",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 36,
+        "rfc460Timestamp": "2026-11-09T00:33:59.902Z",
+        "gameState": "in_game",
+        "blueGold": 71896,
+        "redGold": 67019,
+        "blueDragons": [
+          "ocean",
+          "infernal",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 2,
+        "redBarons": 0
+      },
+      {
+        "minute": 37,
+        "rfc460Timestamp": "2026-11-09T00:34:59.455Z",
+        "gameState": "in_game",
+        "blueGold": 77585,
+        "redGold": 68222,
+        "blueDragons": [
+          "ocean",
+          "infernal",
+          "infernal",
+          "infernal"
+        ],
+        "redDragons": [
+          "cloud",
+          "infernal"
+        ],
+        "blueBarons": 2,
+        "redBarons": 0
+      }
+    ],
+    "115660540726095125": [
+      {
+        "minute": 0,
+        "rfc460Timestamp": "2026-11-09T00:56:09.731Z",
+        "gameState": "in_game",
+        "blueGold": 2500,
+        "redGold": 2500,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 3,
+        "rfc460Timestamp": "2026-11-09T00:59:09.915Z",
+        "gameState": "in_game",
+        "blueGold": 5656,
+        "redGold": 5526,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 6,
+        "rfc460Timestamp": "2026-11-09T01:02:09.704Z",
+        "gameState": "in_game",
+        "blueGold": 9850,
+        "redGold": 10072,
+        "blueDragons": [],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 9,
+        "rfc460Timestamp": "2026-11-09T01:05:09.717Z",
+        "gameState": "in_game",
+        "blueGold": 13923,
+        "redGold": 15811,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 12,
+        "rfc460Timestamp": "2026-11-09T01:08:09.731Z",
+        "gameState": "in_game",
+        "blueGold": 18810,
+        "redGold": 21920,
+        "blueDragons": [
+          "hextech"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 15,
+        "rfc460Timestamp": "2026-11-09T01:11:09.976Z",
+        "gameState": "in_game",
+        "blueGold": 25179,
+        "redGold": 27989,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 18,
+        "rfc460Timestamp": "2026-11-09T01:14:09.955Z",
+        "gameState": "in_game",
+        "blueGold": 30294,
+        "redGold": 35115,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 21,
+        "rfc460Timestamp": "2026-11-09T01:17:09.717Z",
+        "gameState": "in_game",
+        "blueGold": 35685,
+        "redGold": 41261,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 24,
+        "rfc460Timestamp": "2026-11-09T01:20:09.777Z",
+        "gameState": "in_game",
+        "blueGold": 40447,
+        "redGold": 46441,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 27,
+        "rfc460Timestamp": "2026-11-09T01:23:09.977Z",
+        "gameState": "in_game",
+        "blueGold": 46218,
+        "redGold": 52248,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 0,
+        "redBarons": 0
+      },
+      {
+        "minute": 30,
+        "rfc460Timestamp": "2026-11-09T01:26:09.707Z",
+        "gameState": "in_game",
+        "blueGold": 57038,
+        "redGold": 57871,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 33,
+        "rfc460Timestamp": "2026-11-09T01:29:09.724Z",
+        "gameState": "in_game",
+        "blueGold": 61619,
+        "redGold": 65228,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 1,
+        "redBarons": 0
+      },
+      {
+        "minute": 36,
+        "rfc460Timestamp": "2026-11-09T01:32:09.714Z",
+        "gameState": "in_game",
+        "blueGold": 66756,
+        "redGold": 71892,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain",
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 1,
+        "redBarons": 1
+      },
+      {
+        "minute": 38,
+        "rfc460Timestamp": "2026-11-09T01:33:54.183Z",
+        "gameState": "finished",
+        "blueGold": 68791,
+        "redGold": 77713,
+        "blueDragons": [
+          "hextech",
+          "ocean"
+        ],
+        "redDragons": [
+          "mountain",
+          "mountain",
+          "mountain",
+          "mountain"
+        ],
+        "blueBarons": 1,
+        "redBarons": 1
+      }
+    ]
+  }
+}
