@@ -24,6 +24,7 @@
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
     "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
     "preview:lol-living": "tsx src/scripts/previewAlerts.ts lol-living 115660540726095121",
+    "preview:lol-news": "tsx src/scripts/previewAlerts.ts lol-news",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
     "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
   },

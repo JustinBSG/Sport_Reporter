@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
 import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
+import { runLolNewsDigest } from './core/lolNewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
@@ -102,16 +103,33 @@ export async function main(): Promise<void> {
       await runDailyBackup(db, config.backupsDir, { logger });
     },
     onNewsDigest: async (now) => {
-      await runNbaNewsDigest({
-        guildId: config.discordGuildId,
-        subRepo,
-        matchRepo,
-        settingsRepo: repo,
-        newsRepo,
-        dispatcher: bot,
-        logger,
-        nowProvider: () => now,
-      });
+      const results = await Promise.allSettled([
+        runNbaNewsDigest({
+          guildId: config.discordGuildId,
+          subRepo,
+          matchRepo,
+          settingsRepo: repo,
+          newsRepo,
+          dispatcher: bot,
+          logger,
+          nowProvider: () => now,
+        }),
+        runLolNewsDigest({
+          guildId: config.discordGuildId,
+          subRepo,
+          matchRepo,
+          settingsRepo: repo,
+          newsRepo,
+          dispatcher: bot,
+          logger,
+          nowProvider: () => now,
+        }),
+      ]);
+      for (const res of results) {
+        if (res.status === 'rejected') {
+          logger.error({ err: res.reason }, 'News digest task failed');
+        }
+      }
     },
     logger,
   });
