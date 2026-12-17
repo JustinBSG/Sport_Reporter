@@ -93,7 +93,11 @@ export class HealthWatchdog {
     }
   }
 
-  async recordFailure(providerName: string, err: unknown): Promise<boolean> {
+  async recordFailure(
+    providerName: string,
+    err: unknown,
+    options?: { immediateOn429?: boolean }
+  ): Promise<boolean> {
     const now = this.nowProvider();
     const { httpStatus, snippet } = extractErrorDetails(err);
     const updated = this.options.healthRepo.recordFailure(providerName, httpStatus, snippet, now);
@@ -101,7 +105,7 @@ export class HealthWatchdog {
     const isUrgentBurst =
       httpStatus !== null &&
       URGENT_HTTP_STATUSES.has(httpStatus) &&
-      updated.consecutiveFailures >= 2;
+      (updated.consecutiveFailures >= 2 || (options?.immediateOn429 === true && httpStatus === 429));
     const thresholdReached = updated.consecutiveFailures >= this.failureThreshold || isUrgentBurst;
 
     if (!thresholdReached) {
