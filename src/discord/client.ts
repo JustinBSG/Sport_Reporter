@@ -20,6 +20,11 @@ import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
+  handleLolRevealButton,
+  LOL_REVEAL_BUTTON_PREFIX,
+  type LolRevealButtonInteraction,
+} from './interactions/lolReveal.js';
+import {
   handleNbaRevealButton,
   NBA_REVEAL_BUTTON_PREFIX,
   type NbaRevealButtonInteraction,
@@ -39,6 +44,13 @@ import {
   helpCommandData,
   type HelpCommandInteraction,
 } from './commands/help.js';
+import {
+  handleLolAutocomplete,
+  handleLolCommand,
+  lolCommandData,
+  type LolAutocompleteInteraction,
+  type LolCommandInteraction,
+} from './commands/lol.js';
 import {
   handleNbaAutocomplete,
   handleNbaCommand,
@@ -100,6 +112,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
     nbaCommandData.toJSON(),
+    lolCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -178,6 +191,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
           await interaction.respond([]).catch(() => undefined);
         }
+      } else if (interaction.commandName === 'lol') {
+        try {
+          await handleLolAutocomplete(
+            interaction as unknown as LolAutocompleteInteraction,
+            subRepo
+          );
+        } catch (err) {
+          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+          await interaction.respond([]).catch(() => undefined);
+        }
       }
       return;
     }
@@ -213,6 +236,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleNbaRevealButton(
           interaction as unknown as NbaRevealButtonInteraction,
           { logger }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(LOL_REVEAL_BUTTON_PREFIX)) {
+        await handleLolRevealButton(
+          interaction as unknown as LolRevealButtonInteraction,
+          { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
         );
       }
       return;
@@ -269,6 +300,15 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
           subRepo,
           logger,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'lol') {
+        await handleLolCommand(interaction as unknown as LolCommandInteraction, {
+          subRepo,
+          logger,
+          riotApiKey: config.lolEsportsApiKey,
         });
         return;
       }

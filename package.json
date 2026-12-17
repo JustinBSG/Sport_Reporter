@@ -1,6 +1,6 @@
 {
   "name": "sport-reporter",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Private Discord bot reporting pre-game rosters and spoiler-safe results for NBA, LCK/LoL Esports, and English Premier League.",
   "type": "module",
@@ -20,8 +20,12 @@
     "preview:nba-lakers": "tsx src/scripts/previewAlerts.ts nba-graphs 401910114",
     "preview:nba-living": "tsx src/scripts/previewAlerts.ts nba-living 401910114",
     "preview:nba-news": "tsx src/scripts/previewAlerts.ts nba-news",
+    "preview:nba-trades": "tsx src/scripts/previewAlerts.ts nba-trades",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
+    "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
+    "preview:lol-living": "tsx src/scripts/previewAlerts.ts lol-living 115660540726095121",
+    "preview:lol-news": "tsx src/scripts/previewAlerts.ts lol-news",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
     "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
   },

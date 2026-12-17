@@ -3,11 +3,19 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
+import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
+import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
+import {
+  buildLolNewsDigestEmbed,
+  type LolNewsDigestTeamSection,
+} from '../core/lolNewsDigest.js';
 import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
 import {
   buildNbaNewsDigestEmbed,
+  buildNbaTradeWatchEmbeds,
   type NbaNewsDigestTeamSection,
 } from '../core/nbaNewsDigest.js';
+import { buildNewsFingerprintKeys } from '../core/newsDedup.js';
 import {
   renderNbaComparisonChartPng,
   renderNbaLeadChartPng,
@@ -16,11 +24,13 @@ import {
 import {
   assertNoSpoilerLeak,
   formatFinalResultEmbed,
+  formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
   formatPreGameEmbed,
 } from '../core/spoilerFormatter.js';
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
+import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
   CanonicalMatch,
@@ -37,8 +47,15 @@ import {
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
+import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
+import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
+import {
+  fetchLolGoogleNewsRss,
+  fetchLolRedditRss,
+} from '../providers/lol/newsProvider.js';
 import {
   fetchNbaRefereeRss,
+  fetchNbaShamsBreakingNews,
   fetchNbaTeamNews,
   fetchNbaTransactions,
 } from '../providers/nba/newsProvider.js';
@@ -54,8 +71,12 @@ export type PreviewTarget =
   | 'nba-graphs'
   | 'nba-living'
   | 'nba-news'
+  | 'nba-trades'
   | 'epl'
   | 'lol'
+  | 'lol-graphs'
+  | 'lol-living'
+  | 'lol-news'
   | 'worlds'
   | 'ewc';
 
@@ -78,8 +99,12 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-graphs' ||
     value === 'nba-living' ||
     value === 'nba-news' ||
+    value === 'nba-trades' ||
     value === 'epl' ||
     value === 'lol' ||
+    value === 'lol-graphs' ||
+    value === 'lol-living' ||
+    value === 'lol-news' ||
     value === 'worlds' ||
     value === 'ewc'
   );
@@ -96,9 +121,16 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'worlds' || target === 'ewc'
+    target === 'worlds' ||
+    target === 'ewc' ||
+    target === 'lol-graphs' ||
+    target === 'lol-living' ||
+    target === 'lol-news'
       ? 'lol'
-      : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
+      : target === 'nba-graphs' ||
+          target === 'nba-living' ||
+          target === 'nba-news' ||
+          target === 'nba-trades'
         ? 'nba'
         : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -318,6 +350,86 @@ export interface PreviewFileAttachment {
   contentType: string;
 }
 
+export async function buildLolLivingPreview(options: BuildSampleEmbedsOptions = {}) {
+  const matchId = options.eventId ?? '115660540726095121';
+  const series = await fetchLolSeriesSummary({
+    matchId,
+    teamAId: 'blg',
+    teamBId: 't1',
+    fetcher: options.riotFetcher,
+    riotApiKey: options.apiKey,
+    leaguepediaPacingMs: options.minIntervalMs ?? 1550,
+  });
+  const matchInfo = {
+    tournamentName: series.tournamentName,
+    homeName: series.teamA.name,
+    awayName: series.teamB.name,
+    scheduledStartUtc: series.dateUtc,
+  };
+  const stageLabel = series.completed
+    ? 'Final'
+    : `Game ${Math.max(1, series.games.length)} Complete`;
+  const livingEmbed = formatLolLivingCardEmbed(matchInfo, series, stageLabel);
+  assertNoSpoilerLeak(livingEmbed);
+  const actionRow = buildLolRevealActionRow(matchId);
+  return { livingEmbed, actionRow };
+}
+
+export async function buildLolNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const rssFetcher = options.rssFetcher ?? fetchText;
+  const [t1Gnews, t1Reddit] = await Promise.all([
+    fetchLolGoogleNewsRss('T1', 3, rssFetcher).catch(() => []),
+    fetchLolRedditRss('T1', ['SKT'], 3, rssFetcher).catch(() => []),
+  ]);
+
+  const sections: LolNewsDigestTeamSection[] = [
+    {
+      teamId: 't1',
+      teamName: 'T1',
+      spoilerShieldActive: true,
+      items: [...t1Gnews, ...t1Reddit].slice(0, 3),
+    },
+  ];
+  const newsEmbed = buildLolNewsDigestEmbed({ generatedAt: now, sections });
+  return { newsEmbed };
+}
+
+export async function buildLolGraphsPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<{
+  statsEmbed: EmbedBuilder;
+  files: PreviewFileAttachment[];
+}> {
+  const matchId = options.eventId ?? '115660540726095121';
+  const series = await fetchLolSeriesSummary({
+    matchId,
+    teamAId: 'blg',
+    teamBId: 't1',
+    fetcher: options.riotFetcher,
+    riotApiKey: options.apiKey,
+    leaguepediaPacingMs: options.minIntervalMs ?? 1550,
+  });
+  const assets = await loadLolChartAssets(series, { includeMvp: series.completed });
+  const files: PreviewFileAttachment[] = series.games.map((g) => ({
+    name: `lol-game-${g.gameNumber}.png`,
+    data: renderLolGameDataChartPng(series, g.gameNumber, assets),
+    contentType: 'image/png',
+  }));
+  const mvpPng = renderLolSeriesMvpCardPng(series, assets);
+  if (mvpPng) {
+    files.push({
+      name: 'lol-series-mvp.png',
+      data: mvpPng,
+      contentType: 'image/png',
+    });
+  }
+  return {
+    statsEmbed: formatLolSeriesStatsEmbed(series),
+    files,
+  };
+}
+
 export async function buildNbaGraphsPreview(options: BuildSampleEmbedsOptions = {}): Promise<{
   boxScoreEmbed: EmbedBuilder;
   files: PreviewFileAttachment[];
@@ -365,43 +477,106 @@ export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}
   const now = (options.nowProvider ?? (() => new Date()))();
   const fetcher = options.espnFetcher ?? fetchJson;
   const rssFetcher = options.rssFetcher ?? fetchText;
-  const [transactions, lakersNews, pelicansNews, l2m] = await Promise.all([
-    fetchNbaTransactions(30, fetcher),
-    fetchNbaTeamNews('13', 3, fetcher),
-    fetchNbaTeamNews('3', 3, fetcher),
+  const [lakersNews, pelicansNews, l2m] = await Promise.all([
+    fetchNbaTeamNews('13', 5, fetcher),
+    fetchNbaTeamNews('3', 5, fetcher),
     fetchNbaRefereeRss(rssFetcher),
   ]);
+
+  const seen = new Set<string>();
+  const takeUnique = <T extends { itemKey: string; url?: string | null; headline: string }>(
+    items: readonly T[],
+    limit: number
+  ): T[] => {
+    const out: T[] = [];
+    for (const item of items) {
+      if (out.length >= limit) break;
+      const keys = buildNewsFingerprintKeys({
+        league: 'nba',
+        itemKey: item.itemKey,
+        url: item.url,
+        headline: item.headline,
+      });
+      if (keys.some((k) => seen.has(k))) continue;
+      for (const k of keys) seen.add(k);
+      out.push(item);
+    }
+    return out;
+  };
 
   const sections: NbaNewsDigestTeamSection[] = [
     {
       teamId: '13',
       teamName: 'Los Angeles Lakers',
       spoilerShieldActive: true,
-      transactions: transactions.filter((t) => t.teamId === '13').slice(0, 2),
-      news: lakersNews.slice(0, 2),
+      transactions: [],
+      news: takeUnique(lakersNews, 3),
     },
     {
       teamId: '3',
       teamName: 'New Orleans Pelicans',
       spoilerShieldActive: true,
-      transactions: transactions.filter((t) => t.teamId === '3').slice(0, 2),
-      news: pelicansNews.slice(0, 2),
+      transactions: [],
+      news: takeUnique(pelicansNews, 3),
     },
   ];
+
+  const uniqueL2m = l2m.filter((item) => {
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: item.itemKey,
+      url: item.url,
+      headline: item.title,
+    });
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
 
   const newsEmbed = buildNbaNewsDigestEmbed({
     generatedAt: now,
     sections,
-    refereeReports: l2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
+    refereeReports: uniqueL2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
   });
   return { newsEmbed };
+}
+
+export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const [shamsDeals, transactions] = await Promise.all([
+    fetchNbaShamsBreakingNews(50, fetcher),
+    fetchNbaTransactions(30, fetcher),
+  ]);
+
+  const seen = new Set<string>();
+  const uniqueShams = shamsDeals.filter((deal) => {
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: deal.itemKey,
+      url: deal.url,
+      headline: deal.headline,
+    });
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
+
+  const lakersTx = transactions.filter((t) => t.teamId === '13').slice(0, 3);
+  const tradeEmbeds = buildNbaTradeWatchEmbeds({
+    generatedAt: now,
+    shamsDeals: uniqueShams.slice(0, 5),
+    teamTransactions:
+      lakersTx.length > 0 ? [{ teamName: 'Los Angeles Lakers', transactions: lakersTx }] : [],
+  });
+  return { newsEmbed: tradeEmbeds[0]! };
 }
 
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
 ) {
-  if (target === 'worlds') {
+  if (target === 'worlds' || target === 'lol-graphs' || target === 'lol-living' || target === 'lol-news') {
     return buildWorldsPreview(options);
   }
   if (target === 'lol') {
@@ -410,10 +585,7 @@ export async function buildSampleEmbeds(
   if (target === 'ewc') {
     return buildEwcPreview(options);
   }
-  return buildEspnPreview(
-    target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news' ? 'nba' : target,
-    options
-  );
+  return buildEspnPreview(target === 'epl' ? 'epl' : 'nba', options);
 }
 
 export interface RestPoster {
@@ -468,6 +640,37 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'lol-graphs') {
+    const lolGraphs = await buildLolGraphsPreview(opts);
+    graphsBundle = { boxScoreEmbed: lolGraphs.statsEmbed, files: lolGraphs.files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '115660540726095121',
+          statsEmbed: lolGraphs.statsEmbed.toJSON(),
+          charts: lolGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'lol-living') {
+    livingBundle = await buildLolLivingPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '115660540726095121',
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'nba-living') {
     livingBundle = await buildNbaLivingPreview(opts);
     process.stdout.write(
@@ -478,6 +681,34 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           livingCardEmbed: livingBundle.livingEmbed.toJSON(),
           components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'lol-news') {
+    const builtLolNews = await buildLolNewsPreview(opts);
+    newsEmbed = builtLolNews.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'nba-trades') {
+    const builtTrades = await buildNbaTradesPreview(opts);
+    newsEmbed = builtTrades.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          tradeWatchEmbed: newsEmbed.toJSON(),
         },
         null,
         2
@@ -531,8 +762,8 @@ async function run(): Promise<void> {
   try {
     const repo = new SettingsRepository(db);
     const channelId =
-      target === 'nba-news'
-        ? repo.resolveNewsChannel(config.discordGuildId, 'nba')
+      target === 'nba-news' || target === 'lol-news' || target === 'nba-trades'
+        ? repo.resolveNewsChannel(config.discordGuildId, league)
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
       throw new Error(

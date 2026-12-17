@@ -1,4 +1,5 @@
 const CODE_TO_CANONICAL_ID: Record<string, string> = {
+  // LCK
   T1: 't1',
   GEN: 'geng',
   HLE: 'hle',
@@ -13,8 +14,41 @@ const CODE_TO_CANONICAL_ID: Record<string, string> = {
   DNF: 'dnf',
   KDF: 'dnf',
   BRO: 'bro',
+  // LPL
   BLG: 'blg',
+  TES: 'tes',
+  JDG: 'jdg',
+  WBG: 'wbg',
+  LNG: 'lng',
+  AL: 'al',
+  IG: 'ig',
+  EDG: 'edg',
+  NIP: 'nip',
+  FPX: 'fpx',
+  // LEC
   G2: 'g2',
+  FNC: 'fnc',
+  MKOI: 'mkoi',
+  MAD: 'mkoi',
+  MDK: 'mkoi',
+  KOI: 'mkoi',
+  KC: 'kc',
+  BDS: 'bds',
+  GX: 'gx',
+  VIT: 'vit',
+  SK: 'sk',
+  RGE: 'rge',
+  TH: 'th',
+  // LCS / LTA
+  TL: 'tl',
+  C9: 'c9',
+  FLY: 'fly',
+  '100': '100t',
+  '100T': '100t',
+  SR: 'sr',
+  DIG: 'dig',
+  LYON: 'lyon',
+  DSG: 'dsg',
 };
 
 const NAME_TO_CANONICAL_ID: Record<string, string> = {
@@ -40,8 +74,37 @@ const NAME_TO_CANONICAL_ID: Record<string, string> = {
   brion: 'bro',
   'bilibili gaming': 'blg',
   blg: 'blg',
+  'top esports': 'tes',
+  'jd gaming': 'jdg',
+  'weibo gaming': 'wbg',
+  'lng esports': 'lng',
+  "anyone's legend": 'al',
+  'anyones legend': 'al',
+  'invictus gaming': 'ig',
+  'edward gaming': 'edg',
+  'ninjas in pyjamas': 'nip',
+  'funplus phoenix': 'fpx',
   'g2 esports': 'g2',
   g2: 'g2',
+  fnatic: 'fnc',
+  'movistar koi': 'mkoi',
+  'mad lions koi': 'mkoi',
+  'karmine corp': 'kc',
+  'team bds': 'bds',
+  giantx: 'gx',
+  'team vitality': 'vit',
+  'sk gaming': 'sk',
+  rogue: 'rge',
+  'team heretics': 'th',
+  'team liquid': 'tl',
+  'team liquid honda': 'tl',
+  cloud9: 'c9',
+  flyquest: 'fly',
+  '100 thieves': '100t',
+  'shopify rebellion': 'sr',
+  dignitas: 'dig',
+  lyon: 'lyon',
+  disguised: 'dsg',
 };
 
 const CANONICAL_TO_RIOT_SLUG: Record<string, string> = {
@@ -56,7 +119,33 @@ const CANONICAL_TO_RIOT_SLUG: Record<string, string> = {
   dnf: 'dn-soopers',
   bro: 'brion',
   blg: 'bilibili-gaming',
+  tes: 'top-esports',
+  jdg: 'jd-gaming',
+  wbg: 'weibo-gaming',
+  lng: 'lng-esports',
+  al: 'anyones-legend',
+  ig: 'invictus-gaming',
+  edg: 'edward-gaming',
+  nip: 'ninjas-in-pyjamas',
+  fpx: 'funplus-phoenix',
   g2: 'g2-esports',
+  fnc: 'fnatic',
+  mkoi: 'mad-lions-koi',
+  kc: 'karmine-corp',
+  bds: 'team-bds',
+  gx: 'giantx',
+  vit: 'team-vitality',
+  sk: 'sk-gaming',
+  rge: 'rogue',
+  th: 'team-heretics',
+  tl: 'team-liquid',
+  c9: 'cloud9',
+  fly: 'flyquest',
+  '100t': '100-thieves',
+  sr: 'shopify-rebellion',
+  dig: 'dignitas',
+  lyon: 'lyon',
+  dsg: 'disguised',
 };
 
 const CANONICAL_TO_LEAGUEPEDIA_NAMES: Record<string, readonly string[]> = {
@@ -71,7 +160,33 @@ const CANONICAL_TO_LEAGUEPEDIA_NAMES: Record<string, readonly string[]> = {
   dnf: ['DN SOOPers', 'DN Freecs', 'Kwangdong Freecs'],
   bro: ['BRION', 'OKSavingsBank BRION', 'Hanjin BRION'],
   blg: ['Bilibili Gaming'],
+  tes: ['Top Esports'],
+  jdg: ['JD Gaming'],
+  wbg: ['Weibo Gaming'],
+  lng: ['LNG Esports'],
+  al: ["Anyone's Legend"],
+  ig: ['Invictus Gaming'],
+  edg: ['EDward Gaming'],
+  nip: ['Ninjas in Pyjamas'],
+  fpx: ['FunPlus Phoenix'],
   g2: ['G2 Esports'],
+  fnc: ['Fnatic'],
+  mkoi: ['Movistar KOI', 'MAD Lions KOI'],
+  kc: ['Karmine Corp'],
+  bds: ['Team BDS'],
+  gx: ['GIANTX'],
+  vit: ['Team Vitality'],
+  sk: ['SK Gaming'],
+  rge: ['Rogue (European Team)', 'Rogue'],
+  th: ['Team Heretics'],
+  tl: ['Team Liquid'],
+  c9: ['Cloud9'],
+  fly: ['FlyQuest'],
+  '100t': ['100 Thieves'],
+  sr: ['Shopify Rebellion'],
+  dig: ['Dignitas'],
+  lyon: ['LYON'],
+  dsg: ['Disguised'],
 };
 
 const LCK_CANONICAL_IDS = [
@@ -90,6 +205,10 @@ const LCK_CANONICAL_IDS = [
 export const LCK_LEAGUEPEDIA_TEAM_NAMES: readonly string[] = LCK_CANONICAL_IDS.flatMap(
   (id) => CANONICAL_TO_LEAGUEPEDIA_NAMES[id] ?? []
 );
+
+export const ALL_TRACKED_LEAGUEPEDIA_TEAM_NAMES: readonly string[] = Object.values(
+  CANONICAL_TO_LEAGUEPEDIA_NAMES
+).flat();
 
 export function resolveLolTeamId(code: string, name: string): string {
   const codeKey = code.trim().toUpperCase();

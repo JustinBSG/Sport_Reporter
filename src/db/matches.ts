@@ -54,6 +54,7 @@ const TERMINAL_STATES = new Set<TrackedMatchState>([
 export class MatchRepository {
   private readonly countStmt: Database.Statement;
   private readonly getByDedupStmt: Database.Statement;
+  private readonly getByExternalStmt: Database.Statement;
   private readonly insertScheduledStmt: Database.Statement;
   private readonly updateScheduledStmt: Database.Statement;
   private readonly updateStateStmt: Database.Statement;
@@ -73,6 +74,14 @@ export class MatchRepository {
               status, final_confirm_count, last_payload_json, updated_at
        FROM tracked_matches
        WHERE dedup_key = ?`
+    );
+    this.getByExternalStmt = this.db.prepare(
+      `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
+              home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
+              status, final_confirm_count, last_payload_json, updated_at
+       FROM tracked_matches
+       WHERE league_code = ? AND external_match_id = ?
+       LIMIT 1`
     );
     this.insertScheduledStmt = this.db.prepare(
       `INSERT INTO tracked_matches (
@@ -169,6 +178,16 @@ export class MatchRepository {
 
   getByDedupKey(dedupKey: string): TrackedMatchRecord | null {
     const row = this.getByDedupStmt.get(dedupKey) as TrackedMatchRow | undefined;
+    return row ? mapTrackedMatchRow(row) : null;
+  }
+
+  getByExternalMatchId(
+    leagueCode: LeagueCode,
+    externalMatchId: string
+  ): TrackedMatchRecord | null {
+    const row = this.getByExternalStmt.get(leagueCode, externalMatchId) as
+      | TrackedMatchRow
+      | undefined;
     return row ? mapTrackedMatchRow(row) : null;
   }
 

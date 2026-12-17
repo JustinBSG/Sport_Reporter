@@ -1,0 +1,223 @@
+import { createHash } from 'node:crypto';
+
+export const MAX_NEWS_AGE_DAYS = 7;
+export const SEEN_NEWS_RETENTION_DAYS = 30;
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const TRACKING_QUERY_PARAMS = new Set([
+  'oc',
+  'ref',
+  'fbclid',
+  'gclid',
+  'share_id',
+  's',
+  '_ga',
+]);
+
+const LEADING_EDITORIAL_PREFIX_REGEX =
+  /^\s*(?:\[(?:official|rumor|rumours?|breaking|sources?|report|update)\]\s*:?\s*|(?:sources?|report|breaking|official|update)\s*:\s*)/i;
+
+const TRAILING_PUBLISHER_REGEX = /^(.*)\s+(?:-|—|\|)\s+[^-|—]+$/;
+
+function hashShort(input: string): string {
+  return createHash('sha256').update(input).digest('hex').slice(0, 16);
+}
+
+export function isWithinFreshnessWindow(
+  publishedAt: string,
+  now: Date,
+  maxAgeDays: number = MAX_NEWS_AGE_DAYS
+): boolean {
+  const publishedMs = Date.parse(publishedAt);
+  if (Number.isNaN(publishedMs) || publishedMs <= 0) {
+    return false;
+  }
+  const maxAgeMs = maxAgeDays * MS_PER_DAY;
+  return now.getTime() - publishedMs <= maxAgeMs;
+}
+
+export function normalizeNewsUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  const hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (!hostname) {
+    return null;
+  }
+
+  const pathname = parsed.pathname.replace(/\/+$/, '');
+  const keptParams: Array<[string, string]> = [];
+  for (const [key, value] of parsed.searchParams.entries()) {
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.startsWith('utm_') || TRACKING_QUERY_PARAMS.has(lowerKey)) {
+      continue;
+    }
+    keptParams.push([key, value]);
+  }
+  keptParams.sort(([aKey, aVal], [bKey, bVal]) =>
+    aKey === bKey ? aVal.localeCompare(bVal) : aKey.localeCompare(bKey)
+  );
+
+  const searchParams = new URLSearchParams(keptParams);
+  const queryString = searchParams.toString();
+  return `${hostname}${pathname}${queryString ? `?${queryString}` : ''}`;
+}
+
+export function normalizeNewsHeadline(rawTitle: string): string {
+  let text = rawTitle
+    .replace(/\|\|/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .trim();
+
+  while (LEADING_EDITORIAL_PREFIX_REGEX.test(text)) {
+    text = text.replace(LEADING_EDITORIAL_PREFIX_REGEX, '').trim();
+  }
+
+  const publisherMatch = TRAILING_PUBLISHER_REGEX.exec(text);
+  if (publisherMatch?.[1] && publisherMatch[1].trim().length >= 20) {
+    text = publisherMatch[1].trim();
+  }
+
+  return text
+    .toLowerCase()
+    .replace(/'/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function extractEspnArticleId(itemKey: string, url?: string | null): string | null {
+  const keyMatch = /^(?:news:\d+|shams):(\d+)$/.exec(itemKey.trim());
+  if (keyMatch?.[1]) {
+    return keyMatch[1];
+  }
+
+  if (url) {
+    const pathMatch = /espn\.com\/[^\s?#]*\/id\/(\d+)\b/i.exec(url);
+    if (pathMatch?.[1]) {
+      return pathMatch[1];
+    }
+    const queryMatch = /espn\.com\/[^\s?#]*[?&]gameId=(\d+)\b/i.exec(url);
+    if (queryMatch?.[1]) {
+      return queryMatch[1];
+    }
+  }
+
+  return null;
+}
+
+export function buildNewsFingerprintKeys(params: {
+  league: 'nba' | 'lol';
+  itemKey: string;
+  url?: string | null;
+  headline: string;
+}): string[] {
+  const keys = new Set<string>();
+  keys.add(params.itemKey);
+
+  if (params.league === 'nba') {
+    const espnId = extractEspnArticleId(params.itemKey, params.url);
+    if (espnId) {
+      keys.add(`fp:espn:${espnId}`);
+    }
+  }
+
+  const normUrl = normalizeNewsUrl(params.url);
+  if (normUrl) {
+    keys.add(`fp:url:${hashShort(normUrl)}`);
+  }
+
+  const normTitle = normalizeNewsHeadline(params.headline);
+  if (normTitle.length >= 12) {
+    keys.add(`fp:title:${params.league}:${hashShort(normTitle)}`);
+  }
+
+  return Array.from(keys);
+}
+
+export function extractTransactionClauses(description: string): string[] {
+  const parts = description.split(/\s*\.\s+|\s*;\s*/);
+  const clauses: string[] = [];
+  for (const part of parts) {
+    const normalized = part
+      .replace(/[.!?;,:\s]+$/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (normalized.length >= 4) {
+      clauses.push(normalized);
+    }
+  }
+  return clauses;
+}
+
+export function buildTransactionClauseKeys(
+  teamId: string | null,
+  description: string
+): string[] {
+  const teamScope = teamId ?? 'nba';
+  const uniqueClauses = Array.from(new Set(extractTransactionClauses(description)));
+  return uniqueClauses.map((clause) => `fp:tx_clause:${teamScope}:${hashShort(clause)}`);
+}
+
+export function deduplicateNbaTransactions<
+  T extends { teamId: string | null; description: string; publishedAt: string },
+>(transactions: readonly T[], windowDays: number = MAX_NEWS_AGE_DAYS): T[] {
+  const windowMs = windowDays * MS_PER_DAY;
+  const indexed = transactions.map((tx, index) => {
+    const parsedMs = Date.parse(tx.publishedAt);
+    return {
+      tx,
+      index,
+      tsMs: Number.isNaN(parsedMs) ? 0 : parsedMs,
+    };
+  });
+
+  indexed.sort((a, b) => (b.tsMs !== a.tsMs ? b.tsMs - a.tsMs : a.index - b.index));
+
+  const keptByTeam = new Map<string, Map<string, number>>();
+  const kept: T[] = [];
+
+  for (const entry of indexed) {
+    const teamScope = entry.tx.teamId ?? 'nba';
+    let teamClauses = keptByTeam.get(teamScope);
+    if (!teamClauses) {
+      teamClauses = new Map<string, number>();
+      keptByTeam.set(teamScope, teamClauses);
+    }
+
+    const clauses = extractTransactionClauses(entry.tx.description);
+    if (clauses.length > 0) {
+      const allCovered = clauses.every((clause) => {
+        const coveredTs = teamClauses.get(clause);
+        return coveredTs !== undefined && Math.abs(coveredTs - entry.tsMs) <= windowMs;
+      });
+      if (allCovered) {
+        continue;
+      }
+      for (const clause of clauses) {
+        const prev = teamClauses.get(clause);
+        if (prev === undefined || entry.tsMs > prev) {
+          teamClauses.set(clause, entry.tsMs);
+        }
+      }
+    }
+
+    kept.push(entry.tx);
+  }
+
+  return kept;
+}

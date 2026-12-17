@@ -13,11 +13,13 @@ export interface SchedulerOptions {
   watchdog?: HealthWatchdog;
   onDailyBackup?: () => Promise<void>;
   onNewsDigest?: (now: Date) => Promise<void>;
+  onHourlyTradeWatch?: (now: Date) => Promise<void>;
   scheduleSyncIntervalMs?: number;
   activePollIntervalMs?: number;
   fastPollIntervalMs?: number;
   dailyBackupIntervalMs?: number;
   newsDigestCheckIntervalMs?: number;
+  hourlyTradeCheckIntervalMs?: number;
   nowProvider?: () => Date;
 }
 
@@ -26,6 +28,7 @@ const TWO_AND_HALF_MINUTES_MS = 150 * 1000;
 const TWENTY_FIVE_SECONDS_MS = 25 * 1000;
 const SIXTY_SECONDS_MS = 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
 const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export function getHktDigestSlotKey(now: Date): string | null {
@@ -45,19 +48,29 @@ export class AdaptiveScheduler {
   private pollTimer: NodeJS.Timeout | undefined;
   private backupTimer: NodeJS.Timeout | undefined;
   private newsTimer: NodeJS.Timeout | undefined;
+  private tradeWatchTimer: NodeJS.Timeout | undefined;
   private syncing = false;
   private polling = false;
   private backingUp = false;
   private digesting = false;
+  private tradeWatching = false;
+  private newsTaskChain: Promise<void> = Promise.resolve();
   private lastDigestSlotKey: string | null = null;
   private stopped = false;
 
   constructor(private readonly options: SchedulerOptions) {}
 
+  private runSerializedNewsTask(task: () => Promise<void>): Promise<void> {
+    const run = this.newsTaskChain.then(() => task());
+    this.newsTaskChain = run.catch(() => undefined);
+    return run;
+  }
+
   getPollingMode(): PollingMode {
-    return this.options.evaluator.hasClosingNbaMatch(this.options.guildId)
-      ? 'fast-closing'
-      : 'normal';
+    const isFast = this.options.evaluator.hasFastPollMatch
+      ? this.options.evaluator.hasFastPollMatch(this.options.guildId)
+      : this.options.evaluator.hasClosingNbaMatch(this.options.guildId);
+    return isFast ? 'fast-closing' : 'normal';
   }
 
   private getNextPollIntervalMs(): number {
@@ -111,6 +124,14 @@ export class AdaptiveScheduler {
       }, newsCheckMs);
     }
 
+    if (this.options.onHourlyTradeWatch) {
+      const tradeMs = this.options.hourlyTradeCheckIntervalMs ?? ONE_HOUR_MS;
+      void this.runHourlyTradeWatch();
+      this.tradeWatchTimer = setInterval(() => {
+        void this.runHourlyTradeWatch();
+      }, tradeMs);
+    }
+
     this.syncTimer = setInterval(() => {
       void this.runScheduleSync();
     }, syncMs);
@@ -134,10 +155,33 @@ export class AdaptiveScheduler {
       clearInterval(this.newsTimer);
       this.newsTimer = undefined;
     }
+    if (this.tradeWatchTimer) {
+      clearInterval(this.tradeWatchTimer);
+      this.tradeWatchTimer = undefined;
+    }
+  }
+
+  async runHourlyTradeWatch(nowInput?: Date): Promise<boolean> {
+    const onHourlyTradeWatch = this.options.onHourlyTradeWatch;
+    if (!onHourlyTradeWatch || this.tradeWatching || this.stopped) {
+      return false;
+    }
+    const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
+    this.tradeWatching = true;
+    try {
+      await this.runSerializedNewsTask(() => onHourlyTradeWatch(now));
+      return true;
+    } catch (err) {
+      this.options.logger.error({ err }, 'Failed hourly confirmed trade & signing watch task');
+      return false;
+    } finally {
+      this.tradeWatching = false;
+    }
   }
 
   async runNewsDigestIfDue(nowInput?: Date): Promise<boolean> {
-    if (!this.options.onNewsDigest || this.digesting || this.stopped) {
+    const onNewsDigest = this.options.onNewsDigest;
+    if (!onNewsDigest || this.digesting || this.stopped) {
       return false;
     }
     const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
@@ -148,7 +192,7 @@ export class AdaptiveScheduler {
     this.digesting = true;
     this.lastDigestSlotKey = slotKey;
     try {
-      await this.options.onNewsDigest(now);
+      await this.runSerializedNewsTask(() => onNewsDigest(now));
       return true;
     } catch (err) {
       this.options.logger.error({ err, slotKey }, 'Failed scheduled NBA news digest task');
