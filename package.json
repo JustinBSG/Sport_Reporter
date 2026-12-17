@@ -20,6 +20,7 @@
     "preview:nba-lakers": "tsx src/scripts/previewAlerts.ts nba-graphs 401910114",
     "preview:nba-living": "tsx src/scripts/previewAlerts.ts nba-living 401910114",
     "preview:nba-news": "tsx src/scripts/previewAlerts.ts nba-news",
+    "preview:nba-trades": "tsx src/scripts/previewAlerts.ts nba-trades",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
     "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
