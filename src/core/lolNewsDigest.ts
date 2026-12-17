@@ -5,6 +5,12 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
+import {
+  buildNewsFingerprintKeys,
+  isWithinFreshnessWindow,
+  MAX_NEWS_AGE_DAYS,
+  SEEN_NEWS_RETENTION_DAYS,
+} from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
 import type { SettingsRepository } from '../db/repositories.js';
@@ -175,7 +181,7 @@ async function collectLolTeamSections(
   options: { factsOnly: boolean }
 ): Promise<{
   sections: LolNewsDigestTeamSection[];
-  itemsToMark: Array<{ itemKey: string; publishedAt: string }>;
+  itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
 }> {
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'lol');
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchLolGoogleNewsRss(teamName, 5));
@@ -224,7 +230,7 @@ async function collectLolTeamSections(
   );
 
   const sections: LolNewsDigestTeamSection[] = [];
-  const itemsToMark: Array<{ itemKey: string; publishedAt: string }> = [];
+  const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
   const seenInRun = new Set<string>();
 
   for (let i = 0; i < subs.length; i += 1) {
@@ -237,10 +243,17 @@ async function collectLolTeamSections(
     const unseen: LolNewsItem[] = [];
     for (const item of combined) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
-      if (seenInRun.has(item.itemKey) || deps.newsRepo.hasSeen(item.itemKey)) continue;
-      seenInRun.add(item.itemKey);
+      if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
+      const keys = buildNewsFingerprintKeys({
+        league: 'lol',
+        itemKey: item.itemKey,
+        url: item.url,
+        headline: item.headline,
+      });
+      if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
+      for (const k of keys) seenInRun.add(k);
       unseen.push(item);
-      itemsToMark.push({ itemKey: item.itemKey, publishedAt: item.publishedAt });
+      itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
     }
 
     if (unseen.length > 0) {
@@ -272,7 +285,7 @@ export async function runLolNewsDigest(deps: LolNewsDigestDeps): Promise<LolNews
   const { sections, itemsToMark } = await collectLolTeamSections(deps, now, { factsOnly: false });
 
   if (itemsToMark.length === 0) {
-    deps.newsRepo.pruneOlderThanDays(14, now);
+    deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -281,10 +294,15 @@ export async function runLolNewsDigest(deps: LolNewsDigestDeps): Promise<LolNews
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
 
-  for (const item of itemsToMark) {
-    deps.newsRepo.markSeen(item.itemKey, 'lol_news', item.publishedAt, now);
-  }
-  deps.newsRepo.pruneOlderThanDays(14, now);
+  deps.newsRepo.markSeenMany(
+    itemsToMark.map((item) => ({
+      itemKeys: item.itemKeys,
+      category: 'lol_news',
+      publishedAt: item.publishedAt,
+    })),
+    now
+  );
+  deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
     { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
@@ -310,7 +328,7 @@ export async function runLolTradeWatch(deps: LolNewsDigestDeps): Promise<LolNews
   const { sections, itemsToMark } = await collectLolTeamSections(deps, now, { factsOnly: true });
 
   if (itemsToMark.length === 0) {
-    deps.newsRepo.pruneOlderThanDays(14, now);
+    deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -319,10 +337,15 @@ export async function runLolTradeWatch(deps: LolNewsDigestDeps): Promise<LolNews
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
 
-  for (const item of itemsToMark) {
-    deps.newsRepo.markSeen(item.itemKey, 'lol_trade', item.publishedAt, now);
-  }
-  deps.newsRepo.pruneOlderThanDays(14, now);
+  deps.newsRepo.markSeenMany(
+    itemsToMark.map((item) => ({
+      itemKeys: item.itemKeys,
+      category: 'lol_trade',
+      publishedAt: item.publishedAt,
+    })),
+    now
+  );
+  deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
     { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },

@@ -105,6 +105,7 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       }),
     };
 
+    const fixedNow = new Date('2026-12-17T06:00:00Z');
     const first = await runNbaTradeWatch({
       guildId: 'guild-1',
       subRepo,
@@ -112,6 +113,7 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       newsRepo,
       dispatcher,
       logger: createLogger('silent'),
+      nowProvider: () => fixedNow,
       fetchShamsBreaking: async () => [
         {
           itemKey: 'shams:100',
@@ -145,6 +147,7 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       newsRepo,
       dispatcher,
       logger: createLogger('silent'),
+      nowProvider: () => new Date('2026-12-17T07:00:00Z'),
       fetchShamsBreaking: async () => [
         {
           itemKey: 'shams:100',

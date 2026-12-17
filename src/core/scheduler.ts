@@ -54,10 +54,17 @@ export class AdaptiveScheduler {
   private backingUp = false;
   private digesting = false;
   private tradeWatching = false;
+  private newsTaskChain: Promise<void> = Promise.resolve();
   private lastDigestSlotKey: string | null = null;
   private stopped = false;
 
   constructor(private readonly options: SchedulerOptions) {}
+
+  private runSerializedNewsTask(task: () => Promise<void>): Promise<void> {
+    const run = this.newsTaskChain.then(() => task());
+    this.newsTaskChain = run.catch(() => undefined);
+    return run;
+  }
 
   getPollingMode(): PollingMode {
     const isFast = this.options.evaluator.hasFastPollMatch
@@ -155,13 +162,14 @@ export class AdaptiveScheduler {
   }
 
   async runHourlyTradeWatch(nowInput?: Date): Promise<boolean> {
-    if (!this.options.onHourlyTradeWatch || this.tradeWatching || this.stopped) {
+    const onHourlyTradeWatch = this.options.onHourlyTradeWatch;
+    if (!onHourlyTradeWatch || this.tradeWatching || this.stopped) {
       return false;
     }
     const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
     this.tradeWatching = true;
     try {
-      await this.options.onHourlyTradeWatch(now);
+      await this.runSerializedNewsTask(() => onHourlyTradeWatch(now));
       return true;
     } catch (err) {
       this.options.logger.error({ err }, 'Failed hourly confirmed trade & signing watch task');
@@ -172,7 +180,8 @@ export class AdaptiveScheduler {
   }
 
   async runNewsDigestIfDue(nowInput?: Date): Promise<boolean> {
-    if (!this.options.onNewsDigest || this.digesting || this.stopped) {
+    const onNewsDigest = this.options.onNewsDigest;
+    if (!onNewsDigest || this.digesting || this.stopped) {
       return false;
     }
     const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
@@ -183,7 +192,7 @@ export class AdaptiveScheduler {
     this.digesting = true;
     this.lastDigestSlotKey = slotKey;
     try {
-      await this.options.onNewsDigest(now);
+      await this.runSerializedNewsTask(() => onNewsDigest(now));
       return true;
     } catch (err) {
       this.options.logger.error({ err, slotKey }, 'Failed scheduled NBA news digest task');

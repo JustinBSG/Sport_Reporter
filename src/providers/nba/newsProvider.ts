@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { deduplicateNbaTransactions } from '../../core/newsDedup.js';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
 
 const NBA_TRANSACTIONS_URL =
@@ -128,7 +129,7 @@ function extractXmlTag(block: string, tagName: string): string | null {
 
 export function parseNbaTransactions(raw: unknown): NbaTransactionItem[] {
   const parsed = espnTransactionsSchema.parse(raw);
-  return parsed.transactions.map((tx) => {
+  const items = parsed.transactions.map((tx) => {
     const teamId = tx.team?.id !== undefined ? String(tx.team.id) : null;
     const teamName = tx.team?.displayName ?? 'NBA';
     const teamAbbrev = tx.team?.abbreviation ?? 'NBA';
@@ -144,6 +145,7 @@ export function parseNbaTransactions(raw: unknown): NbaTransactionItem[] {
       publishedAt,
     };
   });
+  return deduplicateNbaTransactions(items);
 }
 
 export async function fetchNbaTransactions(

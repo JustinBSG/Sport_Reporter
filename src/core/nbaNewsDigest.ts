@@ -7,6 +7,14 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
+import {
+  buildNewsFingerprintKeys,
+  buildTransactionClauseKeys,
+  deduplicateNbaTransactions,
+  isWithinFreshnessWindow,
+  MAX_NEWS_AGE_DAYS,
+  SEEN_NEWS_RETENTION_DAYS,
+} from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
 import type { SettingsRepository } from '../db/repositories.js';
@@ -259,8 +267,9 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   );
 
   const sections: NbaNewsDigestTeamSection[] = [];
+  const seenInRun = new Set<string>();
   const itemsToMark: Array<{
-    itemKey: string;
+    itemKeys: string[];
     category: 'team_news' | 'referee_l2m';
     publishedAt: string;
   }> = [];
@@ -269,9 +278,26 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     const sub = subs[i]!;
     const recentMatch = recentMatchByTeamId.get(sub.externalTeamId) ?? false;
     const teamNews = teamNewsPerSub[i] ?? [];
-    const unseenNews = teamNews
-      .filter((item) => !deps.newsRepo.hasSeen(item.itemKey))
-      .slice(0, MAX_ITEMS_PER_TEAM);
+    const unseenNews: NbaTeamNewsItem[] = [];
+
+    for (const article of teamNews) {
+      if (unseenNews.length >= MAX_ITEMS_PER_TEAM) break;
+      if (!isWithinFreshnessWindow(article.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
+      const keys = buildNewsFingerprintKeys({
+        league: 'nba',
+        itemKey: article.itemKey,
+        url: article.url,
+        headline: article.headline,
+      });
+      if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
+      for (const k of keys) seenInRun.add(k);
+      unseenNews.push(article);
+      itemsToMark.push({
+        itemKeys: keys,
+        category: 'team_news',
+        publishedAt: article.publishedAt,
+      });
+    }
 
     if (unseenNews.length === 0) {
       continue;
@@ -284,36 +310,36 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
       transactions: [],
       news: unseenNews,
     });
-
-    for (const article of unseenNews) {
-      itemsToMark.push({
-        itemKey: article.itemKey,
-        category: 'team_news',
-        publishedAt: article.publishedAt,
-      });
-    }
   }
 
   const subscribedNames = subs.map((s) => s.canonicalName);
   const recentAnySubscribed = Array.from(recentMatchByTeamId.values()).some(Boolean);
-  const unseenL2m = rssItems
-    .filter((item) => !deps.newsRepo.hasSeen(item.itemKey))
-    .filter((item) => matchesAnySubscribedTeam(item.title, subscribedNames).matches || subs.length > 0)
-    .slice(0, MAX_L2M_ITEMS);
+  const refereeReports: Array<{ item: NbaRefereeRssItem; spoilerShieldActive: boolean }> = [];
 
-  const refereeReports = unseenL2m.map((item) => {
+  for (const item of rssItems) {
+    if (refereeReports.length >= MAX_L2M_ITEMS) break;
+    if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
     const teamMatch = matchesAnySubscribedTeam(item.title, subscribedNames);
+    if (!teamMatch.matches && subs.length === 0) continue;
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: item.itemKey,
+      url: item.url,
+      headline: item.title,
+    });
+    if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
+    for (const k of keys) seenInRun.add(k);
     const spoilerShieldActive = recentAnySubscribed || teamMatch.anyRecentMatch;
     itemsToMark.push({
-      itemKey: item.itemKey,
+      itemKeys: keys,
       category: 'referee_l2m',
       publishedAt: item.publishedAt,
     });
-    return { item, spoilerShieldActive };
-  });
+    refereeReports.push({ item, spoilerShieldActive });
+  }
 
   if (itemsToMark.length === 0) {
-    deps.newsRepo.pruneOlderThanDays(14, now);
+    deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -327,10 +353,8 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
 
-  for (const item of itemsToMark) {
-    deps.newsRepo.markSeen(item.itemKey, item.category, item.publishedAt, now);
-  }
-  deps.newsRepo.pruneOlderThanDays(14, now);
+  deps.newsRepo.markSeenMany(itemsToMark, now);
+  deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
     { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
@@ -356,7 +380,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   const fetchShams = deps.fetchShamsBreaking ?? (() => fetchNbaShamsBreakingNews(50));
   const fetchTx = deps.fetchTransactions ?? (() => fetchNbaTransactions(30));
 
-  const [shamsItems, transactions] = await Promise.all([
+  const [shamsItems, rawTransactions] = await Promise.all([
     fetchShams().catch((err: unknown): NbaShamsBreakingItem[] => {
       deps.logger.warn({ err }, 'Failed fetching ESPN Shams breaking trade news');
       return [];
@@ -369,48 +393,65 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
 
   const seenInRun = new Set<string>();
   const itemsToMark: Array<{
-    itemKey: string;
+    itemKeys: string[];
     category: 'shams_trade' | 'transaction';
     publishedAt: string;
   }> = [];
 
   const unseenShams: NbaShamsBreakingItem[] = [];
   for (const deal of shamsItems) {
-    if (seenInRun.has(deal.itemKey) || deps.newsRepo.hasSeen(deal.itemKey)) {
+    if (!isWithinFreshnessWindow(deal.publishedAt, now, MAX_NEWS_AGE_DAYS)) {
       continue;
     }
-    seenInRun.add(deal.itemKey);
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: deal.itemKey,
+      url: deal.url,
+      headline: deal.headline,
+    });
+    if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) {
+      continue;
+    }
+    for (const k of keys) seenInRun.add(k);
     unseenShams.push(deal);
     itemsToMark.push({
-      itemKey: deal.itemKey,
+      itemKeys: keys,
       category: 'shams_trade',
       publishedAt: deal.publishedAt,
     });
   }
 
+  const transactions = deduplicateNbaTransactions(rawTransactions);
   const teamTransactions: Array<{ teamName: string; transactions: NbaTransactionItem[] }> = [];
   for (const sub of subs) {
-    const unseenTx = transactions.filter((tx) => {
-      if (tx.teamId !== sub.externalTeamId) return false;
-      if (seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey)) return false;
-      seenInRun.add(tx.itemKey);
-      return true;
-    });
-    if (unseenTx.length === 0) {
-      continue;
-    }
-    teamTransactions.push({ teamName: sub.canonicalName, transactions: unseenTx });
-    for (const tx of unseenTx) {
+    const unseenTx: NbaTransactionItem[] = [];
+    for (const tx of transactions) {
+      if (tx.teamId !== sub.externalTeamId) continue;
+      if (!isWithinFreshnessWindow(tx.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
+      const clauseKeys = buildTransactionClauseKeys(tx.teamId, tx.description);
+      const exactSeen = seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey);
+      const allClausesSeen =
+        clauseKeys.length > 0 &&
+        clauseKeys.every((k) => seenInRun.has(k) || deps.newsRepo.hasSeen(k));
+      if (exactSeen || allClausesSeen) continue;
+
+      const allKeys = [tx.itemKey, ...clauseKeys];
+      for (const k of allKeys) seenInRun.add(k);
+      unseenTx.push(tx);
       itemsToMark.push({
-        itemKey: tx.itemKey,
+        itemKeys: allKeys,
         category: 'transaction',
         publishedAt: tx.publishedAt,
       });
     }
+    if (unseenTx.length === 0) {
+      continue;
+    }
+    teamTransactions.push({ teamName: sub.canonicalName, transactions: unseenTx });
   }
 
   if (itemsToMark.length === 0) {
-    deps.newsRepo.pruneOlderThanDays(14, now);
+    deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -424,10 +465,8 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
 
-  for (const item of itemsToMark) {
-    deps.newsRepo.markSeen(item.itemKey, item.category, item.publishedAt, now);
-  }
-  deps.newsRepo.pruneOlderThanDays(14, now);
+  deps.newsRepo.markSeenMany(itemsToMark, now);
+  deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
     { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },

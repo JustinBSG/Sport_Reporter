@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { SEEN_NEWS_RETENTION_DAYS } from '../core/newsDedup.js';
 
 export type NewsCategory =
   | 'transaction'
@@ -26,6 +27,10 @@ export class NewsRepository {
     return this.hasSeenStmt.get(itemKey) !== undefined;
   }
 
+  hasSeenAny(itemKeys: readonly string[]): boolean {
+    return itemKeys.some((key) => this.hasSeen(key));
+  }
+
   markSeen(
     itemKey: string,
     category: NewsCategory,
@@ -36,7 +41,32 @@ export class NewsRepository {
     return result.changes > 0;
   }
 
-  pruneOlderThanDays(days: number = 14, now: Date = new Date()): number {
+  markSeenMany(
+    entries: ReadonlyArray<{
+      itemKeys: readonly string[];
+      category: NewsCategory;
+      publishedAt: string;
+    }>,
+    now: Date = new Date()
+  ): number {
+    if (entries.length === 0) {
+      return 0;
+    }
+    const seenAtIso = now.toISOString();
+    let inserted = 0;
+    const insertAll = this.db.transaction(() => {
+      for (const entry of entries) {
+        for (const key of entry.itemKeys) {
+          const result = this.insertSeenStmt.run(key, entry.category, entry.publishedAt, seenAtIso);
+          inserted += result.changes;
+        }
+      }
+    });
+    insertAll();
+    return inserted;
+  }
+
+  pruneOlderThanDays(days: number = SEEN_NEWS_RETENTION_DAYS, now: Date = new Date()): number {
     const cutoffIso = new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
     const result = this.pruneOldStmt.run(cutoffIso);
     return result.changes;

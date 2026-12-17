@@ -15,6 +15,7 @@ import {
   buildNbaTradeWatchEmbeds,
   type NbaNewsDigestTeamSection,
 } from '../core/nbaNewsDigest.js';
+import { buildNewsFingerprintKeys } from '../core/newsDedup.js';
 import {
   renderNbaComparisonChartPng,
   renderNbaLeadChartPng,
@@ -476,34 +477,66 @@ export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}
   const now = (options.nowProvider ?? (() => new Date()))();
   const fetcher = options.espnFetcher ?? fetchJson;
   const rssFetcher = options.rssFetcher ?? fetchText;
-  const [transactions, lakersNews, pelicansNews, l2m] = await Promise.all([
-    fetchNbaTransactions(30, fetcher),
-    fetchNbaTeamNews('13', 3, fetcher),
-    fetchNbaTeamNews('3', 3, fetcher),
+  const [lakersNews, pelicansNews, l2m] = await Promise.all([
+    fetchNbaTeamNews('13', 5, fetcher),
+    fetchNbaTeamNews('3', 5, fetcher),
     fetchNbaRefereeRss(rssFetcher),
   ]);
+
+  const seen = new Set<string>();
+  const takeUnique = <T extends { itemKey: string; url?: string | null; headline: string }>(
+    items: readonly T[],
+    limit: number
+  ): T[] => {
+    const out: T[] = [];
+    for (const item of items) {
+      if (out.length >= limit) break;
+      const keys = buildNewsFingerprintKeys({
+        league: 'nba',
+        itemKey: item.itemKey,
+        url: item.url,
+        headline: item.headline,
+      });
+      if (keys.some((k) => seen.has(k))) continue;
+      for (const k of keys) seen.add(k);
+      out.push(item);
+    }
+    return out;
+  };
 
   const sections: NbaNewsDigestTeamSection[] = [
     {
       teamId: '13',
       teamName: 'Los Angeles Lakers',
       spoilerShieldActive: true,
-      transactions: transactions.filter((t) => t.teamId === '13').slice(0, 2),
-      news: lakersNews.slice(0, 2),
+      transactions: [],
+      news: takeUnique(lakersNews, 3),
     },
     {
       teamId: '3',
       teamName: 'New Orleans Pelicans',
       spoilerShieldActive: true,
-      transactions: transactions.filter((t) => t.teamId === '3').slice(0, 2),
-      news: pelicansNews.slice(0, 2),
+      transactions: [],
+      news: takeUnique(pelicansNews, 3),
     },
   ];
+
+  const uniqueL2m = l2m.filter((item) => {
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: item.itemKey,
+      url: item.url,
+      headline: item.title,
+    });
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
 
   const newsEmbed = buildNbaNewsDigestEmbed({
     generatedAt: now,
     sections,
-    refereeReports: l2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
+    refereeReports: uniqueL2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
   });
   return { newsEmbed };
 }
@@ -515,10 +548,24 @@ export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = 
     fetchNbaShamsBreakingNews(50, fetcher),
     fetchNbaTransactions(30, fetcher),
   ]);
+
+  const seen = new Set<string>();
+  const uniqueShams = shamsDeals.filter((deal) => {
+    const keys = buildNewsFingerprintKeys({
+      league: 'nba',
+      itemKey: deal.itemKey,
+      url: deal.url,
+      headline: deal.headline,
+    });
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
+
   const lakersTx = transactions.filter((t) => t.teamId === '13').slice(0, 3);
   const tradeEmbeds = buildNbaTradeWatchEmbeds({
     generatedAt: now,
-    shamsDeals: shamsDeals.slice(0, 5),
+    shamsDeals: uniqueShams.slice(0, 5),
     teamTransactions:
       lakersTx.length > 0 ? [{ teamName: 'Los Angeles Lakers', transactions: lakersTx }] : [],
   });
