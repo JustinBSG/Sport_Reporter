@@ -210,16 +210,6 @@ describe('NBA News Digest (Feature 12)', () => {
       dispatcher,
       logger: createLogger('silent'),
       nowProvider: () => now,
-      fetchTransactions: async () => [
-        {
-          itemKey: 'tx:13:test-1',
-          teamId: '13',
-          teamName: 'Los Angeles Lakers',
-          teamAbbrev: 'LAL',
-          description: 'Signed two-way guard Nick Smith Jr. to NBA roster spot.',
-          publishedAt: '2026-12-15T09:00:00Z',
-        },
-      ],
       fetchTeamNews: async () => [
         {
           itemKey: 'news:13:401910114',
@@ -230,7 +220,15 @@ describe('NBA News Digest (Feature 12)', () => {
           publishedAt: '2026-12-15T05:44:32Z',
         },
       ],
-      fetchRefereeRss: async () => [],
+      fetchRefereeRss: async () => [
+        {
+          itemKey: 'l2m:test-1',
+          title: 'NBA L2M Report finds missed call in Lakers vs Pelicans',
+          source: 'ESPN',
+          url: 'https://news.google.com/rss/articles/short-1',
+          publishedAt: '2026-12-15T10:00:00Z',
+        },
+      ],
     });
 
     expect(first.sent).toBe(true);
@@ -246,6 +244,8 @@ describe('NBA News Digest (Feature 12)', () => {
     expect(fieldText).toContain(`||${spoilerHeadline}||`);
     const unmaskedFieldText = fieldText.replace(/\|\|[\s\S]*?\|\|/g, '');
     expect(unmaskedFieldText).not.toMatch(/\b\d+\s*[-–:]\s*\d+\b/);
+    const l2mFieldText = digestJson.fields?.[1]?.value ?? '';
+    expect(l2mFieldText).not.toContain('…');
 
     // Running again with the same feeds should skip because seen_news_items already recorded them.
     const second = await runNbaNewsDigest({
@@ -257,16 +257,6 @@ describe('NBA News Digest (Feature 12)', () => {
       dispatcher,
       logger: createLogger('silent'),
       nowProvider: () => now,
-      fetchTransactions: async () => [
-        {
-          itemKey: 'tx:13:test-1',
-          teamId: '13',
-          teamName: 'Los Angeles Lakers',
-          teamAbbrev: 'LAL',
-          description: 'Signed two-way guard Nick Smith Jr. to NBA roster spot.',
-          publishedAt: '2026-12-15T09:00:00Z',
-        },
-      ],
       fetchTeamNews: async () => [
         {
           itemKey: 'news:13:401910114',
@@ -277,7 +267,15 @@ describe('NBA News Digest (Feature 12)', () => {
           publishedAt: '2026-12-15T05:44:32Z',
         },
       ],
-      fetchRefereeRss: async () => [],
+      fetchRefereeRss: async () => [
+        {
+          itemKey: 'l2m:test-1',
+          title: 'NBA L2M Report finds missed call in Lakers vs Pelicans',
+          source: 'ESPN',
+          url: 'https://news.google.com/rss/articles/short-1',
+          publishedAt: '2026-12-15T10:00:00Z',
+        },
+      ],
     });
 
     expect(second.sent).toBe(false);

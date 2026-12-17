@@ -12,6 +12,7 @@ import {
 import { formatNbaBoxScoreEmbed } from '../core/nbaBoxScoreFormatter.js';
 import {
   buildNbaNewsDigestEmbed,
+  buildNbaTradeWatchEmbeds,
   type NbaNewsDigestTeamSection,
 } from '../core/nbaNewsDigest.js';
 import {
@@ -53,6 +54,7 @@ import {
 } from '../providers/lol/newsProvider.js';
 import {
   fetchNbaRefereeRss,
+  fetchNbaShamsBreakingNews,
   fetchNbaTeamNews,
   fetchNbaTransactions,
 } from '../providers/nba/newsProvider.js';
@@ -68,6 +70,7 @@ export type PreviewTarget =
   | 'nba-graphs'
   | 'nba-living'
   | 'nba-news'
+  | 'nba-trades'
   | 'epl'
   | 'lol'
   | 'lol-graphs'
@@ -95,6 +98,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-graphs' ||
     value === 'nba-living' ||
     value === 'nba-news' ||
+    value === 'nba-trades' ||
     value === 'epl' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
@@ -122,7 +126,10 @@ export function parsePreviewArgs(argv: string[]): {
     target === 'lol-living' ||
     target === 'lol-news'
       ? 'lol'
-      : target === 'nba-graphs' || target === 'nba-living' || target === 'nba-news'
+      : target === 'nba-graphs' ||
+          target === 'nba-living' ||
+          target === 'nba-news' ||
+          target === 'nba-trades'
         ? 'nba'
         : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -501,6 +508,23 @@ export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}
   return { newsEmbed };
 }
 
+export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const [shamsDeals, transactions] = await Promise.all([
+    fetchNbaShamsBreakingNews(50, fetcher),
+    fetchNbaTransactions(30, fetcher),
+  ]);
+  const lakersTx = transactions.filter((t) => t.teamId === '13').slice(0, 3);
+  const tradeEmbeds = buildNbaTradeWatchEmbeds({
+    generatedAt: now,
+    shamsDeals: shamsDeals.slice(0, 5),
+    teamTransactions:
+      lakersTx.length > 0 ? [{ teamName: 'Los Angeles Lakers', transactions: lakersTx }] : [],
+  });
+  return { newsEmbed: tradeEmbeds[0]! };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -629,6 +653,20 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'nba-trades') {
+    const builtTrades = await buildNbaTradesPreview(opts);
+    newsEmbed = builtTrades.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          tradeWatchEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'nba-news') {
     const builtNews = await buildNbaNewsPreview(opts);
     newsEmbed = builtNews.newsEmbed;
@@ -677,7 +715,7 @@ async function run(): Promise<void> {
   try {
     const repo = new SettingsRepository(db);
     const channelId =
-      target === 'nba-news' || target === 'lol-news'
+      target === 'nba-news' || target === 'lol-news' || target === 'nba-trades'
         ? repo.resolveNewsChannel(config.discordGuildId, league)
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {

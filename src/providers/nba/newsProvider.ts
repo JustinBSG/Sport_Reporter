@@ -8,6 +8,12 @@ const NBA_NEWS_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/n
 const NBA_L2M_RSS_URL =
   'https://news.google.com/rss/search?q=NBA+%22Last+Two+Minute%22+OR+%22L2M%22&hl=en-US&gl=US&ceid=US:en';
 
+const SHAMS_BYLINE_PATTERN = /shams\s+charania/i;
+const NBA_RUMOR_OR_NON_FACT_PATTERN =
+  /\?|(\b(rumors?|rumours?|linked\s+to|interested\s+in|exploring|targeting|eyeing|considering|could|might|may|mock\s+trade|trade\s+ideas?|trade\s+proposals?|trade\s+grades?|wishlist|buzz|power\s+rankings|expansion|franchises?)\b)/i;
+const NBA_CONFIRMED_MOVE_PATTERN =
+  /\b(trading|traded|trade|acquires?|acquired|signs?|signed|signing|re-signs?|re-signed|agrees?\s+to|agreed\s+to|waives?|waived|extension|extends?|contract|finalizes?|finalized|claimed\s+off\s+waivers|two-way|buyout)\b/i;
+
 const espnTransactionsSchema = z.object({
   transactions: z
     .array(
@@ -32,6 +38,8 @@ const espnTeamNewsSchema = z.object({
       z.object({
         id: z.union([z.string(), z.number()]).optional(),
         dataSourceIdentifier: z.string().optional(),
+        byline: z.string().nullable().optional(),
+        type: z.string().optional(),
         headline: z.string(),
         description: z.string().optional(),
         published: z.string(),
@@ -48,6 +56,14 @@ const espnTeamNewsSchema = z.object({
     )
     .default([]),
 });
+
+export interface NbaShamsBreakingItem {
+  itemKey: string;
+  headline: string;
+  byline: string;
+  url: string | null;
+  publishedAt: string;
+}
 
 export interface NbaTransactionItem {
   itemKey: string;
@@ -165,6 +181,58 @@ export async function fetchNbaTeamNews(
   const url = `${NBA_NEWS_URL}?team=${encodeURIComponent(teamId)}&limit=${limit}`;
   const raw = await fetcher(url);
   return parseNbaTeamNews(teamId, raw);
+}
+
+export function isConfirmedNbaTradeOrSigningHeadline(headline: string): boolean {
+  const clean = headline.trim();
+  if (!clean || NBA_RUMOR_OR_NON_FACT_PATTERN.test(clean)) {
+    return false;
+  }
+  return NBA_CONFIRMED_MOVE_PATTERN.test(clean);
+}
+
+export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] {
+  const parsed = espnTeamNewsSchema.parse(raw);
+  const items: NbaShamsBreakingItem[] = [];
+
+  for (const article of parsed.articles) {
+    const byline = article.byline?.trim() ?? '';
+    if (!SHAMS_BYLINE_PATTERN.test(byline)) {
+      continue;
+    }
+    const articleType = article.type?.trim();
+    if (articleType && articleType !== 'HeadlineNews' && articleType !== 'Story') {
+      continue;
+    }
+    const headline = article.headline.trim();
+    if (!isConfirmedNbaTradeOrSigningHeadline(headline)) {
+      continue;
+    }
+
+    const publishedAt = normalizeIsoTimestamp(article.published);
+    const stableId =
+      article.id !== undefined
+        ? String(article.id)
+        : (article.dataSourceIdentifier ?? hashShort(headline));
+    items.push({
+      itemKey: `shams:${stableId}`,
+      headline,
+      byline,
+      url: article.links?.web?.href ?? null,
+      publishedAt,
+    });
+  }
+
+  return items;
+}
+
+export async function fetchNbaShamsBreakingNews(
+  limit: number = 50,
+  fetcher: JsonFetcher = fetchJson
+): Promise<NbaShamsBreakingItem[]> {
+  const url = `${NBA_NEWS_URL}?limit=${limit}`;
+  const raw = await fetcher(url);
+  return parseNbaShamsBreakingNews(raw);
 }
 
 export function parseRssItems(xml: string): NbaRefereeRssItem[] {
