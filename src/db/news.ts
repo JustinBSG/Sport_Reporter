@@ -28,7 +28,12 @@ export class NewsRepository {
   }
 
   hasSeenAny(itemKeys: readonly string[]): boolean {
-    return itemKeys.some((key) => this.hasSeen(key));
+    for (const key of itemKeys) {
+      if (this.hasSeenStmt.get(key) !== undefined) {
+        return true;
+      }
+    }
+    return false;
   }
 
   markSeen(

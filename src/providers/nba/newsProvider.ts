@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { deduplicateNbaTransactions } from '../../core/newsDedup.js';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
+import { extractXmlTag } from '../xml.js';
 
 const NBA_TRANSACTIONS_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/transactions';
@@ -99,32 +100,6 @@ function hashShort(input: string): string {
 function normalizeIsoTimestamp(raw: string): string {
   const parsed = Date.parse(raw);
   return Number.isNaN(parsed) ? new Date(0).toISOString() : new Date(parsed).toISOString();
-}
-
-function decodeXmlEntities(raw: string): string {
-  const withoutCdata = raw.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1').trim();
-  return withoutCdata
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_match, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16))
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function extractXmlTag(block: string, tagName: string): string | null {
-  const regex = new RegExp(`<${tagName}(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
-  const match = regex.exec(block);
-  if (!match || match[1] === undefined) {
-    return null;
-  }
-  const decoded = decodeXmlEntities(match[1]);
-  return decoded.length > 0 ? decoded : null;
 }
 
 export function parseNbaTransactions(raw: unknown): NbaTransactionItem[] {

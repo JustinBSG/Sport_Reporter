@@ -19,6 +19,46 @@ import {
 import { buildLolDedupKey, getRiotTeamSlug, resolveLolTeamId } from './teamMapper.js';
 
 const RIOT_ESPORTS_BASE_URL = 'https://esports-api.lolesports.com/persisted/gw';
+const RIOT_LEAGUES_TTL_MS = 6 * 60 * 60 * 1000;
+
+let cachedAllRiotLeagues: { expiresAt: number; leagues: RiotLeague[] } | null = null;
+let inFlightRiotLeagues: Promise<RiotLeague[]> | null = null;
+
+export async function getRiotLeagues(
+  options: { apiKey?: string; fetcher?: JsonFetcher; nowProvider?: () => Date } = {}
+): Promise<RiotLeague[]> {
+  const apiKey = options.apiKey ?? DEFAULT_LOL_ESPORTS_API_KEY;
+  const headers = { 'x-api-key': apiKey };
+  const url = `${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`;
+
+  // Bypass module cache when an injected test/preview fetcher is supplied
+  if (options.fetcher) {
+    const raw = await options.fetcher(url, { headers });
+    return riotLeaguesResponseSchema.parse(raw).data.leagues;
+  }
+
+  const nowMs = (options.nowProvider ?? (() => new Date()))().getTime();
+  if (cachedAllRiotLeagues && cachedAllRiotLeagues.expiresAt > nowMs) {
+    return cachedAllRiotLeagues.leagues;
+  }
+  if (inFlightRiotLeagues) {
+    return inFlightRiotLeagues;
+  }
+
+  inFlightRiotLeagues = (async () => {
+    const raw = await fetchJson(url, { headers });
+    const leagues = riotLeaguesResponseSchema.parse(raw).data.leagues;
+    cachedAllRiotLeagues = {
+      expiresAt: (options.nowProvider ?? (() => new Date()))().getTime() + RIOT_LEAGUES_TTL_MS,
+      leagues,
+    };
+    return leagues;
+  })().finally(() => {
+    inFlightRiotLeagues = null;
+  });
+
+  return inFlightRiotLeagues;
+}
 
 export const OFFICIAL_RIOT_LEAGUE_SLUGS = [
   'lck',
@@ -203,11 +243,14 @@ export function createLolRiotProvider(options: LolRiotProviderOptions = {}): Lea
       return cachedLeagues;
     }
 
-    const raw = await fetcher(`${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`, { headers });
-    const parsed = riotLeaguesResponseSchema.parse(raw);
+    const allLeagues = await getRiotLeagues({
+      apiKey,
+      fetcher: options.fetcher,
+      nowProvider,
+    });
 
     const slugSet = new Set<string>(OFFICIAL_RIOT_LEAGUE_SLUGS);
-    cachedLeagues = parsed.data.leagues.filter((league) => slugSet.has(league.slug));
+    cachedLeagues = allLeagues.filter((league) => slugSet.has(league.slug));
     return cachedLeagues;
   }
 
@@ -321,12 +364,13 @@ export async function fetchRiotLeagueMatches(
   const fetcher = options.fetcher ?? fetchJson;
   const headers = { 'x-api-key': apiKey };
 
-  const leaguesRaw = await fetcher(`${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`, { headers });
-  const parsedLeagues = riotLeaguesResponseSchema.parse(leaguesRaw);
+  const leagues = await getRiotLeagues({
+    apiKey,
+    fetcher: options.fetcher,
+    nowProvider: options.nowProvider,
+  });
   const targetSlug = leagueSlug.trim().toLowerCase();
-  const league = parsedLeagues.data.leagues.find(
-    (entry) => entry.slug.toLowerCase() === targetSlug
-  );
+  const league = leagues.find((entry) => entry.slug.toLowerCase() === targetSlug);
   if (!league) {
     return [];
   }

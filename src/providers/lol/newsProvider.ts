@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fetchText, HttpFetchError, type TextFetcher } from '../http.js';
+import { extractAtomLinkHref, extractXmlTag } from '../xml.js';
 
 export const REDDIT_429_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const REDDIT_USER_AGENT = 'SportReporterBot/2.1 (+https://github.com/JustinBSG/Sport_Reporter)';
@@ -49,37 +50,6 @@ function normalizeIsoTimestamp(raw: string | null): string {
   }
   const ms = Date.parse(raw);
   return Number.isNaN(ms) ? new Date(0).toISOString() : new Date(ms).toISOString();
-}
-
-function decodeXmlEntities(raw: string): string {
-  const withoutCdata = raw.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1').trim();
-  return withoutCdata
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16))
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function extractXmlTag(block: string, tagName: string): string | null {
-  const regex = new RegExp(`<${tagName}(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
-  const match = regex.exec(block);
-  if (!match || match[1] === undefined) {
-    return null;
-  }
-  const decoded = decodeXmlEntities(match[1]);
-  return decoded.length > 0 ? decoded : null;
-}
-
-function extractAtomLinkHref(block: string): string | null {
-  const match = /<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i.exec(block);
-  return match?.[1] ? decodeXmlEntities(match[1]) : null;
 }
 
 export function buildLolGoogleNewsQuery(teamName: string): string {

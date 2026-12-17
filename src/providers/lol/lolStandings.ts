@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_LOL_ESPORTS_API_KEY } from '../../config/env.js';
 import { fetchJson, type JsonFetcher } from '../http.js';
+import { getRiotLeagues } from './riotProvider.js';
 
 const RIOT_ESPORTS_BASE_URL = 'https://esports-api.lolesports.com/persisted/gw';
 
@@ -118,12 +119,11 @@ export async function fetchLolStandings(
   const fetcher = options.fetcher ?? fetchJson;
   const headers = { 'x-api-key': options.apiKey ?? DEFAULT_LOL_ESPORTS_API_KEY };
 
-  const leaguesRaw = (await fetcher(`${RIOT_ESPORTS_BASE_URL}/getLeagues?hl=en-US`, {
-    headers,
-  })) as {
-    data?: { leagues?: Array<{ id: string; slug: string; name: string }> };
-  };
-  const league = leaguesRaw.data?.leagues?.find((l) => l.slug === leagueSlug);
+  const leagues = await getRiotLeagues({
+    apiKey: options.apiKey,
+    fetcher: options.fetcher,
+  });
+  const league = leagues.find((l) => l.slug === leagueSlug);
   if (!league) {
     return {
       leagueSlug,

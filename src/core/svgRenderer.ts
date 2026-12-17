@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { Resvg } from '@resvg/resvg-js';
+import { Resvg, type ResvgRenderOptions } from '@resvg/resvg-js';
 
 export interface ResvgFontConfig {
   loadSystemFonts: boolean;
@@ -54,10 +54,21 @@ function detectResvgFontConfig(): ResvgFontConfig {
 
 export const RESVG_FONT_CONFIG = detectResvgFontConfig();
 
+const RESVG_RENDER_OPTIONS: ResvgRenderOptions = {
+  fitTo: { mode: 'original' },
+  font: RESVG_FONT_CONFIG,
+};
+
+export function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 export function svgToPngBuffer(svg: string): Buffer {
-  const resvg = new Resvg(svg, {
-    fitTo: { mode: 'original' },
-    font: RESVG_FONT_CONFIG,
-  });
-  return Buffer.from(resvg.render().asPng());
+  const resvg = new Resvg(svg, RESVG_RENDER_OPTIONS);
+  return resvg.render().asPng();
 }

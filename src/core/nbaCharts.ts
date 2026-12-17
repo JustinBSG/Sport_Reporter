@@ -1,4 +1,4 @@
-import { svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
 import {
   ESPN_BASELINE_Y,
   ESPN_CORNER_BREAK_Y,
@@ -20,15 +20,6 @@ const TEXT_PRIMARY = '#f2f3f5';
 const TEXT_MUTED = '#b5bac1';
 const MADE_COLOR = '#22c55e';
 const MISS_COLOR = '#ef4444';
-
-function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
 
 function brightenIfDark(hex: string, fallback: string): string {
   const clean = hex.replace('#', '');

@@ -4,6 +4,7 @@ import type { LolSeriesSummary } from './lolSeriesSummary.js';
 const DDRAGON_VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 const FALLBACK_DDRAGON_VERSION = '16.24.1';
 const MAX_IMAGE_CACHE_ENTRIES = 160;
+const MAX_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
 const ASSET_FETCH_TIMEOUT_MS = 6000;
 
 const MANUAL_CHAMPION_KEY_MAP: Record<string, string> = {
@@ -56,17 +57,45 @@ export function normalizeAssetUrl(rawUrl: string | null | undefined): string | n
   return trimmed;
 }
 
-const imageDataUriCache = new Map<string, string | null>();
+interface CachedImageEntry {
+  dataUri: string | null;
+  bytes: number;
+}
+
+const imageDataUriCache = new Map<string, CachedImageEntry>();
+const inFlightImageFetches = new Map<string, Promise<string | null>>();
+let imageCacheBytes = 0;
 let cachedDdragonMeta: { version: string; championKeyByNorm: Map<string, string> } | null = null;
+let inFlightDdragonMeta: Promise<{
+  version: string;
+  championKeyByNorm: Map<string, string>;
+}> | null = null;
 
 function setBoundedCache(url: string, dataUri: string | null): void {
-  if (imageDataUriCache.size >= MAX_IMAGE_CACHE_ENTRIES) {
-    const oldestKey = imageDataUriCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      imageDataUriCache.delete(oldestKey);
-    }
+  const existing = imageDataUriCache.get(url);
+  if (existing) {
+    imageCacheBytes -= existing.bytes;
+    imageDataUriCache.delete(url);
   }
-  imageDataUriCache.set(url, dataUri);
+
+  const entryBytes = dataUri ? Buffer.byteLength(dataUri, 'utf8') : 0;
+  while (
+    imageDataUriCache.size >= MAX_IMAGE_CACHE_ENTRIES ||
+    (imageDataUriCache.size > 0 && imageCacheBytes + entryBytes > MAX_IMAGE_CACHE_BYTES)
+  ) {
+    const oldestKey = imageDataUriCache.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    const oldest = imageDataUriCache.get(oldestKey);
+    if (oldest) {
+      imageCacheBytes -= oldest.bytes;
+    }
+    imageDataUriCache.delete(oldestKey);
+  }
+
+  imageDataUriCache.set(url, { dataUri, bytes: entryBytes });
+  imageCacheBytes += entryBytes;
 }
 
 function detectImageMimeType(buf: Buffer, headerContentType: string | null): string | null {
@@ -95,37 +124,51 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
   if (!url) {
     return null;
   }
-  if (imageDataUriCache.has(url)) {
-    return imageDataUriCache.get(url) ?? null;
+  const cached = imageDataUriCache.get(url);
+  if (cached !== undefined) {
+    imageDataUriCache.delete(url);
+    imageDataUriCache.set(url, cached);
+    return cached.dataUri;
   }
-  try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)',
-      },
-      signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      setBoundedCache(url, null);
-      return null;
-    }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
-      setBoundedCache(url, null);
-      return null;
-    }
-    const mime = detectImageMimeType(buf, res.headers.get('content-type'));
-    if (!mime) {
-      setBoundedCache(url, null);
-      return null;
-    }
-    const dataUri = `data:${mime};base64,${buf.toString('base64')}`;
-    setBoundedCache(url, dataUri);
-    return dataUri;
-  } catch {
-    setBoundedCache(url, null);
-    return null;
+  const existingInFlight = inFlightImageFetches.get(url);
+  if (existingInFlight) {
+    return existingInFlight;
   }
+
+  const task = (async (): Promise<string | null> => {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)',
+        },
+        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        setBoundedCache(url, null);
+        return null;
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
+        setBoundedCache(url, null);
+        return null;
+      }
+      const mime = detectImageMimeType(buf, res.headers.get('content-type'));
+      if (!mime) {
+        setBoundedCache(url, null);
+        return null;
+      }
+      const dataUri = `data:${mime};base64,${buf.toString('base64')}`;
+      setBoundedCache(url, dataUri);
+      return dataUri;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    inFlightImageFetches.delete(url);
+  });
+
+  inFlightImageFetches.set(url, task);
+  return task;
 }
 
 async function getDdragonMetadata(): Promise<{
@@ -135,59 +178,69 @@ async function getDdragonMetadata(): Promise<{
   if (cachedDdragonMeta) {
     return cachedDdragonMeta;
   }
-  let version = FALLBACK_DDRAGON_VERSION;
-  const championKeyByNorm = new Map<string, string>();
-  try {
-    const verRes = await fetch(DDRAGON_VERSIONS_URL, {
-      signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-    });
-    if (verRes.ok) {
-      const versions = (await verRes.json()) as unknown;
-      if (Array.isArray(versions) && typeof versions[0] === 'string') {
-        version = versions[0];
+  if (inFlightDdragonMeta) {
+    return inFlightDdragonMeta;
+  }
+
+  inFlightDdragonMeta = (async () => {
+    let version = FALLBACK_DDRAGON_VERSION;
+    const championKeyByNorm = new Map<string, string>();
+    try {
+      const verRes = await fetch(DDRAGON_VERSIONS_URL, {
+        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+      });
+      if (verRes.ok) {
+        const versions = (await verRes.json()) as unknown;
+        if (Array.isArray(versions) && typeof versions[0] === 'string') {
+          version = versions[0];
+        }
       }
-    }
-    const [champRes, champTwRes] = await Promise.all([
-      fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`, {
-        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-      }),
-      fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/zh_TW/champion.json`, {
-        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-      }).catch(() => null),
-    ]);
-    let twData: Record<string, { id?: string; name?: string }> = {};
-    if (champTwRes?.ok) {
-      const twJson = (await champTwRes.json()) as {
-        data?: Record<string, { id?: string; name?: string }>;
-      };
-      twData = twJson.data ?? {};
-    }
-    if (champRes.ok) {
-      const json = (await champRes.json()) as {
-        data?: Record<string, { id?: string; name?: string }>;
-      };
-      for (const entry of Object.values(json.data ?? {})) {
-        if (entry.id) {
-          championKeyByNorm.set(normalizeChampionLookupKey(entry.id), entry.id);
-          if (entry.name) {
-            championKeyByNorm.set(normalizeChampionLookupKey(entry.name), entry.id);
-          }
-          const twName = twData[entry.id]?.name;
-          if (twName) {
-            registerChampionZhTw(entry.id, twName);
+      const [champRes, champTwRes] = await Promise.all([
+        fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`, {
+          signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+        }),
+        fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/zh_TW/champion.json`, {
+          signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
+        }).catch(() => null),
+      ]);
+      let twData: Record<string, { id?: string; name?: string }> = {};
+      if (champTwRes?.ok) {
+        const twJson = (await champTwRes.json()) as {
+          data?: Record<string, { id?: string; name?: string }>;
+        };
+        twData = twJson.data ?? {};
+      }
+      if (champRes.ok) {
+        const json = (await champRes.json()) as {
+          data?: Record<string, { id?: string; name?: string }>;
+        };
+        for (const entry of Object.values(json.data ?? {})) {
+          if (entry.id) {
+            championKeyByNorm.set(normalizeChampionLookupKey(entry.id), entry.id);
             if (entry.name) {
-              registerChampionZhTw(entry.name, twName);
+              championKeyByNorm.set(normalizeChampionLookupKey(entry.name), entry.id);
+            }
+            const twName = twData[entry.id]?.name;
+            if (twName) {
+              registerChampionZhTw(entry.id, twName);
+              if (entry.name) {
+                registerChampionZhTw(entry.name, twName);
+              }
             }
           }
         }
       }
+    } catch {
+      // Keep fallback version & manual champion key mapping
     }
-  } catch {
-    // Keep fallback version & manual champion key mapping
-  }
 
-  cachedDdragonMeta = { version, championKeyByNorm };
-  return cachedDdragonMeta;
+    cachedDdragonMeta = { version, championKeyByNorm };
+    return cachedDdragonMeta;
+  })().finally(() => {
+    inFlightDdragonMeta = null;
+  });
+
+  return inFlightDdragonMeta;
 }
 
 export function resolveDdragonChampionKey(

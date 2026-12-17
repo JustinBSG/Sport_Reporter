@@ -8,11 +8,25 @@ import type {
   LolPlayerGameStats,
   LolSeriesSummary,
 } from '../providers/lol/lolSeriesSummary.js';
-import { svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
 
 const WIDTH = 1200;
 const HEIGHT = 675;
 const FONT_STACK = 'DejaVu Sans, Arial, Helvetica, sans-serif';
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
 
 const BLUE_ACCENT = '#5b7cff';
 const BLUE_FILL = 'rgba(84, 114, 245, 0.42)';
@@ -30,15 +44,6 @@ const DRAGON_COLORS: Record<LolDragonType, string> = {
   unknown: '#5eead4',
 };
 
-function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 function formatK(value: number): string {
   if (value >= 1000) {
     return `${(value / 1000).toFixed(1)}K`;
@@ -52,8 +57,7 @@ function formatShortDate(isoUtc: string): string {
     return isoUtc.slice(0, 10);
   }
   const day = String(d.getUTCDate()).padStart(2, '0');
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = months[d.getUTCMonth()] ?? 'Jan';
+  const month = SHORT_MONTHS[d.getUTCMonth()] ?? 'Jan';
   return `${day} ${month}`;
 }
 
@@ -90,13 +94,11 @@ function renderChampionSquareSvg(
   clipId: string,
   dimmed: boolean = false
 ): string {
-  const fallback = [
-    `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="4" fill="#1b2342" stroke="${borderColor}" stroke-width="1.2"/>`,
-    `<text x="${x + size / 2}" y="${y + size / 2 + 4}" text-anchor="middle" font-family="${FONT_STACK}" font-size="10" font-weight="700" fill="#cbd5e1">${escapeXml(champShortCode(champName))}</text>`,
-  ].join('');
-
   if (!iconUri) {
-    return fallback;
+    return [
+      `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="4" fill="#1b2342" stroke="${borderColor}" stroke-width="1.2"/>`,
+      `<text x="${x + size / 2}" y="${y + size / 2 + 4}" text-anchor="middle" font-family="${FONT_STACK}" font-size="10" font-weight="700" fill="#cbd5e1">${escapeXml(champShortCode(champName))}</text>`,
+    ].join('');
   }
 
   return [

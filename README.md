@@ -6,13 +6,12 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 ## Current release
 
-**Release 2 (`v2.0.0`)** is live on `main`; **Release 3 (`v3.0.0` LoL Esports Deep Dive)** (`features/lol/*`) is implemented and verified on `uat`.
+**Release 2.1 (`v2.1.0`)** promotes **LoL Esports Deep Dive** (`features/lol/*`, with Taiwan `zh_TW` champion translations), **Hourly Confirmed Trade & Signing Watch**, **Chunked Multi-Team Digests**, **Multi-Key News Deduplication**, and behavior-preserving release optimizations to `main`.
 
 | Item | Value |
 |---|---|
-| Stable Release (`main`) | [`v2.0.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.0.0) |
-| Release 3 Staging (`uat`) | LoL Esports Deep Dive (`features/lol/*`) |
-| Release Notes (`v2.0.0`) | [v2.0.0 Release Notes](docs/releases/v2.0.0.md) |
+| Stable Release (`main`) | [`v2.1.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.1.0) |
+| Release Notes (`v2.1.0`) | [v2.1.0 Release Notes](docs/releases/v2.1.0.md) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -23,8 +22,8 @@ See the [codebase reference](docs/codebase.md), [deployment guide](docs/deployme
 - **Multi-league coverage:** Tracks NBA (regular season, NBA Cup, Playoffs), English Premier League, and LoL Esports across **LCK, LPL, LEC, LCS/LTA, First Stand, MSI, and Worlds** (Riot API) plus third-party tournaments (EWC, KeSPA Cup, Red Bull via Leaguepedia Cargo).
 - **Pre-game roster alerts:** Posts Confirmed Starting Lineups for EPL (~60–75 min early) and NBA (~15–30 min early with T-15m fallback), plus Expected Active Squads / tournament rosters for LoL.
 - **Spoiler-safe Living Match Cards & distinct sport indicators:** Every match and news card displays a league-specific accent color, `author` sport/league header, and emoji prefix (`🏀 NBA • Basketball` orange `#E85D04`, `⚽ English Premier League • Football` purple `#7C3AED`, `🎮 LoL Esports • Esports` sky blue `#0EA5E9`) so every sport stands out clearly inside shared channels. Scores and winners stay strictly inside `||...||`, verified pre-send by `assertNoSpoilerLeak` and 2 consecutive `FINAL` polls. NBA quarter breaks and LoL BO3/BO5 maps edit a single Living Match Card in place (with uniform-length `||...||` padding) plus an interactive ephemeral **Reveal** button.
-- **NBA & LoL broadcast-style PNG graphics + fast 25s polling:** Renders in-memory SVG-to-PNG charts via `@resvg/resvg-js` — NBA half-court shot charts, lead-change curves, and quarter splits, plus **LCK broadcast-style LoL Per-Game Data Graphics** (1 per map: team KDA/Gold/Objectives/Bans, player damage bars, and Riot LiveStats gold difference timeline) and a post-series **LoL `PLAYER OF THE MATCH` MVP Graphic** (generated strictly after the whole BO3/BO5 ends). Polling tightens automatically to 25 seconds during NBA Q4/OT and live LoL series.
-- **Scheduled multi-sport news digest:** Posts twice-daily digests (`09:00` & `21:00` HKT) into `#news` covering NBA trades/news/L2M RSS (`🏀 NBA NEWS • Basketball`) and LoL Google News + Reddit RSS (`🎮 LOL ESPORTS NEWS • Esports`) with a 24h post-match `||spoiler||` shield.
+- **NBA & LoL broadcast-style PNG graphics + fast 25s polling:** Renders in-memory SVG-to-PNG charts via `@resvg/resvg-js` — NBA half-court shot charts, lead-change curves, and quarter splits, plus **LCK broadcast-style LoL Per-Game Data Graphics** (1 per map: team KDA/Gold/Objectives/Bans with English + Taiwan `zh_TW` champion names, player damage bars, and Riot LiveStats gold difference timeline) and a post-series **LoL `PLAYER OF THE MATCH` MVP Graphic** (generated strictly after the whole BO3/BO5 ends). Polling tightens automatically to 25 seconds during NBA Q4/OT and live LoL series.
+- **Hourly confirmed trade watch & twice-daily chunked news digests:** Polls hourly for confirmed-facts-only deals (ESPN Shams Charania breaking trades + official ESPN NBA transactions, and single-call LoL `r/leagueoflegends/new.rss` with immediate silent `#health` alerting + 2h cooldown on `HTTP 429` + Google News fallback; posts nothing when 0 unseen items exist), while twice-daily digests (`09:00` & `21:00` HKT) deliver auto-chunked general team news (up to 5 per team with `(cont.)` continuation fields & pagination), unsplit L2M referee reports, 24h spoiler shielding, and multi-key + 7-day freshness / 30-day retention deduplication.
 - **Interactive commands (`/team`, `/nba`, `/lol`, `/help`):** Follow unlimited teams across **88 seeded teams** (30 NBA, 20 EPL, 38 LoL) with alias autocomplete; inspect live NBA/LoL standings, spoiler-free schedules, and ephemeral last-game graphs via `/nba` and `/lol`; or run `/help` anytime.
 - **Auto-onboarding & channel routing:** Links or creates the **`Sport Reporter`** category and places 3 shared channels inside it — `#general` (default match updates), `#news` (shared sports news digests), and silent `#health` (notifications suppressed via `MessageFlags.SuppressNotifications`) — without touching any pre-existing top-level `#general` server channel. Every startup/redeploy verifies all saved category and channel IDs against Discord, automatically recreating missing ones and pruning deleted overrides. Override routes anytime via `/channel set`, `/channel reset`, `/channel show`, `/channel health`, and `/channel news`.
 - **Feed watchdog & LoL failover:** Deduplicates overlapping official LoL matches with Riot priority, fails over automatically to Leaguepedia after 3 consecutive Riot errors, and alerts `#health` silently (or `OWNER_DISCORD_ID` DM if missing) via `HealthWatchdog` and `/bot-status`.
@@ -53,6 +52,7 @@ npm run preview:lol-news dry-run
 npm run preview:nba-lakers dry-run
 npm run preview:nba-living dry-run
 npm run preview:nba-news dry-run
+npm run preview:nba-trades dry-run
 ```
 
 Follow the [deployment and setup guide](docs/deployment.md) for full Discord Developer Portal permissions, `.env` variables, all preview scripts, and 24/7 **Railway Hobby** hosting instructions, and see the [Release 2 NBA testing guide](docs/testing_release_2_nba.md) for a step-by-step Feature 9–13 test checklist.
