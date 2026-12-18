@@ -100,7 +100,7 @@ export function normalizeNewsHeadline(rawTitle: string): string {
 }
 
 export function extractEspnArticleId(itemKey: string, url?: string | null): string | null {
-  const keyMatch = /^(?:news:\d+|shams):(\d+)$/.exec(itemKey.trim());
+  const keyMatch = /^(?:news:\d+|shams|epl_news:\d+|epl_transfer):(\d+)$/.exec(itemKey.trim());
   if (keyMatch?.[1]) {
     return keyMatch[1];
   }
@@ -120,7 +120,7 @@ export function extractEspnArticleId(itemKey: string, url?: string | null): stri
 }
 
 export function buildNewsFingerprintKeys(params: {
-  league: 'nba' | 'lol';
+  league: 'nba' | 'lol' | 'epl';
   itemKey: string;
   url?: string | null;
   headline: string;
@@ -128,7 +128,7 @@ export function buildNewsFingerprintKeys(params: {
   const keys = new Set<string>();
   keys.add(params.itemKey);
 
-  if (params.league === 'nba') {
+  if (params.league === 'nba' || params.league === 'epl') {
     const espnId = extractEspnArticleId(params.itemKey, params.url);
     if (espnId) {
       keys.add(`fp:espn:${espnId}`);
