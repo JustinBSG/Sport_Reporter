@@ -25,6 +25,8 @@
     "preview:epl-graphs": "tsx src/scripts/previewAlerts.ts epl-graphs",
     "preview:epl-arsenal": "tsx src/scripts/previewAlerts.ts epl-graphs 401878746",
     "preview:epl-living": "tsx src/scripts/previewAlerts.ts epl-living 401878746",
+    "preview:epl-news": "tsx src/scripts/previewAlerts.ts epl-news",
+    "preview:epl-transfers": "tsx src/scripts/previewAlerts.ts epl-transfers",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
     "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
     "preview:lol-living": "tsx src/scripts/previewAlerts.ts lol-living 115660540726095121",
