@@ -20,6 +20,11 @@ import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
+  EPL_REVEAL_BUTTON_PREFIX,
+  handleEplRevealButton,
+  type EplRevealButtonInteraction,
+} from './interactions/eplReveal.js';
+import {
   handleLolRevealButton,
   LOL_REVEAL_BUTTON_PREFIX,
   type LolRevealButtonInteraction,
@@ -235,6 +240,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
         await handleNbaRevealButton(
           interaction as unknown as NbaRevealButtonInteraction,
+          { logger }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(EPL_REVEAL_BUTTON_PREFIX)) {
+        await handleEplRevealButton(
+          interaction as unknown as EplRevealButtonInteraction,
           { logger }
         );
         return;
