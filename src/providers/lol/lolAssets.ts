@@ -1,10 +1,13 @@
+import { limitConcurrency } from '../http.js';
 import { normalizeChampionLookupKey, registerChampionZhTw } from './championNamesZhTw.js';
 import type { LolSeriesSummary } from './lolSeriesSummary.js';
 
 const DDRAGON_VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 const FALLBACK_DDRAGON_VERSION = '16.24.1';
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_CACHE_ENTRIES = 160;
-const MAX_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_IMAGE_CACHE_BYTES = 8 * 1024 * 1024;
+const imageSlot = limitConcurrency(8);
 const ASSET_FETCH_TIMEOUT_MS = 6000;
 
 const MANUAL_CHAMPION_KEY_MAP: Record<string, string> = {
@@ -135,7 +138,7 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
     return existingInFlight;
   }
 
-  const task = (async (): Promise<string | null> => {
+  const task = imageSlot(async (): Promise<string | null> => {
     try {
       const res = await fetch(url, {
         headers: {
@@ -143,12 +146,13 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
         },
         signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
       });
-      if (!res.ok) {
-        setBoundedCache(url, null);
+      if (!res.ok || Number(res.headers.get('content-length')) > MAX_IMAGE_BYTES) {
+        await res.body?.cancel();
+        if (res.ok || res.status === 404) setBoundedCache(url, null);
         return null;
       }
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
+      if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) {
         setBoundedCache(url, null);
         return null;
       }
@@ -163,7 +167,7 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
     } catch {
       return null;
     }
-  })().finally(() => {
+  }).finally(() => {
     inFlightImageFetches.delete(url);
   });
 

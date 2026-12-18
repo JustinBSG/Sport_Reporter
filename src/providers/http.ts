@@ -110,3 +110,21 @@ export async function fetchText(
     async (res) => res.text()
   );
 }
+
+// Keep large batches from opening a connection and buffering a response for every item at once.
+export function limitConcurrency(max: number) {
+  if (!Number.isInteger(max) || max < 1) throw new RangeError('Expected a positive concurrency limit');
+  const waiting: Array<() => void> = [];
+  let active = 0;
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    if (active < max) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}

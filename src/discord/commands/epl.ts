@@ -1,12 +1,6 @@
-import {
-  EmbedBuilder,
-  MessageFlags,
-  SlashCommandBuilder,
-  type AttachmentBuilder,
-} from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { LEAGUE_BRANDING } from '../../core/leagueBranding.js';
 import type { AppLogger } from '../../core/logger.js';
-import { formatDiscordTimestamp } from '../../core/spoilerFormatter.js';
 import type { SubscriptionRepository } from '../../db/subscriptions.js';
 import type { CanonicalMatch } from '../../domain/types.js';
 import {
@@ -19,18 +13,22 @@ import {
   type EplMatchSummary,
 } from '../../providers/espn/eplSummary.js';
 import {
-  addUtcDays,
   createEspnEplProvider,
   fetchEspnScoreboardByDate,
-  formatEspnDate,
 } from '../../providers/espn/espnProvider.js';
 import { fetchJson, type JsonFetcher } from '../../providers/http.js';
 import { buildEplRevealPayload } from '../interactions/eplReveal.js';
+import {
+  latestCompletedMatch,
+  showSchedule,
+  teamAutocomplete,
+  type SportAutocompleteInteraction,
+  type SportCommandInteraction,
+} from './sport.js';
 
 const EPL_EMBED_COLOR = LEAGUE_BRANDING.epl.color;
 const MAX_FIELD_LEN = 1024;
 const LAST_GAME_LOOKBACK_DAYS = 14;
-const LOOKBACK_BATCH_SIZE = 3;
 
 export const eplCommandData = new SlashCommandBuilder()
   .setName('epl')
@@ -63,30 +61,8 @@ export const eplCommandData = new SlashCommandBuilder()
       )
   );
 
-export interface EplAutocompleteInteraction {
-  options: {
-    getFocused(required: true): { name: string; value: string };
-  };
-  respond(choices: Array<{ name: string; value: string }>): Promise<unknown>;
-}
-
-export interface EplCommandInteraction {
-  guildId: string | null;
-  user: {
-    id: string;
-    username: string;
-  };
-  options: {
-    getSubcommand(): string;
-    getString(name: string, required?: boolean): string | null;
-  };
-  deferReply(options: { flags?: MessageFlags.Ephemeral }): Promise<unknown>;
-  editReply(options: {
-    content?: string;
-    embeds?: EmbedBuilder[];
-    files?: AttachmentBuilder[];
-  }): Promise<unknown>;
-}
+export type EplAutocompleteInteraction = SportAutocompleteInteraction;
+export type EplCommandInteraction = SportCommandInteraction;
 
 export interface EplCommandDeps {
   subRepo: SubscriptionRepository;
@@ -122,71 +98,8 @@ function formatTableSlice(rows: readonly EplStandingRow[]): string {
   return block.length <= MAX_FIELD_LEN ? block : `${block.slice(0, MAX_FIELD_LEN - 4)}\n\`\`\``;
 }
 
-function resolveEplTeam(
-  subRepo: SubscriptionRepository,
-  rawQuery: string
-): { externalTeamId: string; displayName: string } | null {
-  const matches = subRepo.searchCatalog('epl', rawQuery, 5);
-  if (matches.length === 0) {
-    return null;
-  }
-  const normalized = rawQuery.trim().toLowerCase();
-  const exact = matches.find(
-    (m) =>
-      m.externalTeamId.toLowerCase() === normalized ||
-      m.displayName.toLowerCase() === normalized ||
-      m.aliases.some((a) => a.toLowerCase() === normalized)
-  );
-  const picked = exact ?? matches[0]!;
-  return { externalTeamId: picked.externalTeamId, displayName: picked.displayName };
-}
-
-export async function findLatestCompletedEplMatch(
-  teamId: string,
-  now: Date,
-  scoreboardDateFetcher: (dateKey: string) => Promise<CanonicalMatch[]>
-): Promise<CanonicalMatch | null> {
-  const dateKeys = Array.from({ length: LAST_GAME_LOOKBACK_DAYS + 1 }, (_v, idx) =>
-    formatEspnDate(addUtcDays(now, -idx))
-  );
-
-  for (let i = 0; i < dateKeys.length; i += LOOKBACK_BATCH_SIZE) {
-    const batch = dateKeys.slice(i, i + LOOKBACK_BATCH_SIZE);
-    const batchResults = await Promise.all(batch.map((dateKey) => scoreboardDateFetcher(dateKey)));
-
-    for (const matches of batchResults) {
-      const matching = matches
-        .filter(
-          (m) => m.status === 'FINAL' && (m.homeTeamId === teamId || m.awayTeamId === teamId)
-        )
-        .sort((a, b) => Date.parse(b.scheduledStartUtc) - Date.parse(a.scheduledStartUtc));
-
-      if (matching[0]) {
-        return matching[0];
-      }
-    }
-  }
-  return null;
-}
-
-export async function handleEplAutocomplete(
-  interaction: EplAutocompleteInteraction,
-  subRepo: SubscriptionRepository
-): Promise<void> {
-  const focused = interaction.options.getFocused(true);
-  if (focused.name !== 'team') {
-    await interaction.respond([]);
-    return;
-  }
-
-  const matches = subRepo.searchCatalog('epl', focused.value, 25);
-  await interaction.respond(
-    matches.map((team) => ({
-      name: `${team.displayName} (${team.aliases[0] ?? team.externalTeamId})`.slice(0, 100),
-      value: team.externalTeamId,
-    }))
-  );
-}
+export const findLatestCompletedEplMatch = latestCompletedMatch(LAST_GAME_LOOKBACK_DAYS);
+export const handleEplAutocomplete = teamAutocomplete('epl');
 
 export async function handleEplCommand(
   interaction: EplCommandInteraction,
@@ -229,63 +142,16 @@ export async function handleEplCommand(
   }
 
   if (subcommand === 'schedule') {
-    const rawTeam = interaction.options.getString('team', false);
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    let resolvedTeam: { externalTeamId: string; displayName: string } | null = null;
-    if (rawTeam) {
-      resolvedTeam = resolveEplTeam(deps.subRepo, rawTeam);
-      if (!resolvedTeam) {
-        await interaction.editReply({
-          content: `Could not match EPL club "${rawTeam}". Use autocomplete or check team spelling.`,
-        });
-        return;
-      }
-    }
-
-    const scheduleFetcher =
-      deps.scheduleFetcher ??
-      ((daysAhead: number) => createEspnEplProvider(fetcher, () => now).fetchSchedule(daysAhead));
-    const allMatches = await scheduleFetcher(14);
-    const upcoming = allMatches
-      .filter((m) => m.status === 'SCHEDULED' || m.status === 'IN_PROGRESS')
-      .filter((m) =>
-        resolvedTeam
-          ? m.homeTeamId === resolvedTeam.externalTeamId ||
-            m.awayTeamId === resolvedTeam.externalTeamId
-          : true
-      )
-      .sort((a, b) => Date.parse(a.scheduledStartUtc) - Date.parse(b.scheduledStartUtc))
-      .slice(0, 10);
-
-    const title = resolvedTeam
-      ? `${LEAGUE_BRANDING.epl.emoji} Upcoming Schedule — ${resolvedTeam.displayName}`
-      : `${LEAGUE_BRANDING.epl.emoji} Upcoming EPL Schedule (Next 14 Days)`;
-    const lines = upcoming.map(
-      (m) =>
-        `• **[${m.tournamentName}] ${m.homeName} vs ${m.awayName}** — ${formatDiscordTimestamp(m.scheduledStartUtc)}`
+    return showSchedule('epl', interaction, deps.subRepo, now, () =>
+      deps.scheduleFetcher?.(14) ?? createEspnEplProvider(fetcher, () => now).fetchSchedule(14)
     );
-
-    const embed = new EmbedBuilder()
-      .setColor(EPL_EMBED_COLOR)
-      .setAuthor({ name: LEAGUE_BRANDING.epl.authorText })
-      .setTitle(title)
-      .setDescription(
-        lines.length > 0
-          ? lines.join('\n')
-          : 'No upcoming scheduled EPL matches found in the next 14 days.'
-      )
-      .setTimestamp(now);
-
-    await interaction.editReply({ embeds: [embed] });
-    return;
   }
 
   if (subcommand === 'last') {
     const rawTeam = interaction.options.getString('team', true);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const resolvedTeam = rawTeam ? resolveEplTeam(deps.subRepo, rawTeam) : null;
+    const resolvedTeam = rawTeam ? deps.subRepo.searchCatalog('epl', rawTeam, 1)[0] : null;
     if (!resolvedTeam) {
       await interaction.editReply({
         content: `Could not match EPL club "${rawTeam ?? ''}". Pick a club from the EPL autocomplete list.`,
@@ -314,7 +180,7 @@ export async function handleEplCommand(
       ((eventId: string) => fetchEplMatchSummary(eventId, { fetcher }))
     )(lastMatch.externalMatchId);
 
-    const payload = buildEplRevealPayload(summary);
+    const payload = await buildEplRevealPayload(summary);
     await interaction.editReply(payload);
   }
 }

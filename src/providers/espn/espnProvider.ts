@@ -9,7 +9,7 @@ import type {
   TeamLineup,
   TrackedMatchRecord,
 } from '../../domain/types.js';
-import { fetchJson, type JsonFetcher } from '../http.js';
+import { fetchJson, limitConcurrency, type JsonFetcher } from '../http.js';
 import {
   espnScoreboardSchema,
   espnSummarySchema,
@@ -25,6 +25,7 @@ interface EspnLeagueConfig {
   readonly rosterMode: 'nba' | 'epl';
 }
 
+const fetchSlot = limitConcurrency(8);
 const ESPN_BASE_URL = 'https://site.api.espn.com/apis/site/v2/sports';
 
 export const EPL_CUP_COMPETITIONS: ReadonlyArray<{ slug: string; name: string }> = [
@@ -281,7 +282,7 @@ function extractEplRoster(match: TrackedMatchRecord, summary: EspnSummary): Cano
     const starters = players.filter((p) => p.starter === true);
 
     return {
-      hasConfirmedStarters: starters.length >= 11 || (starters.length > 0 && players.length > 0),
+      hasConfirmedStarters: starters.length > 0,
       lineup: {
         teamId,
         teamName,
@@ -313,65 +314,76 @@ function extractEplRoster(match: TrackedMatchRecord, summary: EspnSummary): Cano
   };
 }
 
+function trackedCompetition(match: TrackedMatchRecord): string {
+  try {
+    const { competitionSlug } = JSON.parse(match.lastPayloadJson);
+    if (typeof competitionSlug === 'string') {
+      return inferEplCompetitionSlug(match.tournamentName, competitionSlug);
+    }
+  } catch {
+    // Older records may only have a tournament name.
+  }
+  return inferEplCompetitionSlug(match.tournamentName);
+}
+
+async function fetchScoreboard(
+  config: EspnLeagueConfig,
+  dateKey: string,
+  fetcher: JsonFetcher,
+  cup?: { slug: string; name: string },
+  wanted?: ReadonlySet<string>
+): Promise<CanonicalMatch[]> {
+  const path = cup ? `soccer/${cup.slug}` : config.sportPath;
+  const raw = await fetcher(`${ESPN_BASE_URL}/${path}/scoreboard?dates=${dateKey}`);
+  const results: CanonicalMatch[] = [];
+  for (const event of espnScoreboardSchema.parse(raw).events) {
+    if (wanted && !wanted.has(event.id)) continue;
+    const match = normalizeEvent(event, config, cup);
+    if (!match) continue;
+    if (cup && !EPL_CLUB_TEAM_IDS.has(match.homeTeamId) && !EPL_CLUB_TEAM_IDS.has(match.awayTeamId)) {
+      continue;
+    }
+    results.push(match);
+  }
+  return results;
+}
+
 export function createEspnProvider(
   config: EspnLeagueConfig,
   fetcher: JsonFetcher = fetchJson,
   nowProvider: () => Date = () => new Date()
 ): LeagueProvider {
-  async function fetchScoreboardForDate(
-    dateKey: string,
-    competitionOverride?: { slug: string; name: string }
+  async function fetchScoreboards(
+    dates: readonly string[],
+    active?: readonly TrackedMatchRecord[]
   ): Promise<CanonicalMatch[]> {
-    const sportPath = competitionOverride
-      ? `soccer/${competitionOverride.slug}`
-      : config.sportPath;
-    const url = `${ESPN_BASE_URL}/${sportPath}/scoreboard?dates=${dateKey}`;
-    const raw = await fetcher(url);
-    const parsed = espnScoreboardSchema.parse(raw);
-
-    const results: CanonicalMatch[] = [];
-    for (const event of parsed.events) {
-      const normalized = normalizeEvent(event, config, competitionOverride);
-      if (!normalized) continue;
-      if (
-        competitionOverride &&
-        !EPL_CLUB_TEAM_IDS.has(normalized.homeTeamId) &&
-        !EPL_CLUB_TEAM_IDS.has(normalized.awayTeamId)
-      ) {
-        continue;
-      }
-      results.push(normalized);
-    }
-    return results;
-  }
-
-  async function fetchScoreboardsByDateKeys(dateKeys: Iterable<string>): Promise<CanonicalMatch[]> {
-    const keysList = Array.from(dateKeys);
-    const primaryBatches = await Promise.all(keysList.map((dateKey) => fetchScoreboardForDate(dateKey)));
-    const deduped = new Map<string, CanonicalMatch>();
-    for (const dayMatches of primaryBatches) {
-      for (const match of dayMatches) {
-        deduped.set(match.dedupKey, match);
+    const wanted = active && new Set(active.map((m) => m.externalMatchId));
+    const slugs = active && config.leagueCode === 'epl'
+      ? new Set(active.map(trackedCompetition))
+      : undefined;
+    const requests: Promise<CanonicalMatch[]>[] = [];
+    if (!slugs || slugs.has('eng.1')) {
+      for (const date of dates) {
+        requests.push(fetchSlot(() => fetchScoreboard(config, date, fetcher, undefined, wanted)));
       }
     }
-
+    const primaryCount = requests.length;
     if (config.leagueCode === 'epl') {
-      const cupBatches = await Promise.all(
-        EPL_CUP_COMPETITIONS.flatMap((cup) =>
-          keysList.map((dateKey) =>
-            fetchScoreboardForDate(dateKey, cup).catch((): CanonicalMatch[] => [])
-          )
-        )
-      );
-      for (const cupMatches of cupBatches) {
-        for (const match of cupMatches) {
-          if (!deduped.has(match.dedupKey)) {
-            deduped.set(match.dedupKey, match);
-          }
+      for (const cup of EPL_CUP_COMPETITIONS) {
+        if (slugs && !slugs.has(cup.slug)) continue;
+        for (const date of dates) {
+          requests.push(fetchSlot(() => fetchScoreboard(config, date, fetcher, cup, wanted)).catch(() => []));
         }
       }
     }
 
+    const deduped = new Map<string, CanonicalMatch>();
+    const batches = await Promise.all(requests);
+    for (const [i, batch] of batches.entries()) {
+      for (const match of batch) {
+        if (i < primaryCount || !deduped.has(match.dedupKey)) deduped.set(match.dedupKey, match);
+      }
+    }
     return Array.from(deduped.values());
   }
 
@@ -388,7 +400,7 @@ export function createEspnProvider(
         dateKeys.push(formatEspnDate(addUtcDays(base, offset)));
       }
 
-      return fetchScoreboardsByDateKeys(dateKeys);
+      return fetchScoreboards(dateKeys);
     },
 
     async fetchActiveMatches(matches: TrackedMatchRecord[]): Promise<CanonicalMatch[]> {
@@ -408,22 +420,13 @@ export function createEspnProvider(
         }
       }
 
-      return fetchScoreboardsByDateKeys(dateKeys);
+      return fetchScoreboards([...dateKeys], matches);
     },
 
     async fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster> {
-      let storedSlug: string | undefined;
-      try {
-        const parsedPayload = JSON.parse(match.lastPayloadJson) as { competitionSlug?: unknown };
-        if (typeof parsedPayload.competitionSlug === 'string') {
-          storedSlug = parsedPayload.competitionSlug;
-        }
-      } catch {
-        // Ignore malformed JSON
-      }
       const sportPath =
         config.leagueCode === 'epl'
-          ? `soccer/${inferEplCompetitionSlug(match.tournamentName, storedSlug)}`
+          ? `soccer/${trackedCompetition(match)}`
           : config.sportPath;
       const url = `${ESPN_BASE_URL}/${sportPath}/summary?event=${encodeURIComponent(match.externalMatchId)}`;
       const raw = await fetcher(url);
@@ -441,19 +444,7 @@ export async function fetchEspnScoreboardByDate(
   dateKey: string,
   fetcher: JsonFetcher = fetchJson
 ): Promise<CanonicalMatch[]> {
-  const config = ESPN_LEAGUE_CONFIGS[leagueCode];
-  const url = `${ESPN_BASE_URL}/${config.sportPath}/scoreboard?dates=${dateKey}`;
-  const raw = await fetcher(url);
-  const parsed = espnScoreboardSchema.parse(raw);
-
-  const results: CanonicalMatch[] = [];
-  for (const event of parsed.events) {
-    const normalized = normalizeEvent(event, config);
-    if (normalized) {
-      results.push(normalized);
-    }
-  }
-  return results;
+  return fetchScoreboard(ESPN_LEAGUE_CONFIGS[leagueCode], dateKey, fetcher);
 }
 
 export function createEspnNbaProvider(

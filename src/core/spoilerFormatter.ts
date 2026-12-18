@@ -17,13 +17,13 @@ const OUTCOME_WORD_PATTERN = /\b(winner|won|beats?|defeats?|overtime|sweep|draw|
 const SPOILER_BLOCK_PATTERN = /\|\|[\s\S]*?\|\|/g;
 const NON_EMPTY_SPOILER_PATTERN = /\|\|[^|]+?\|\|/;
 
-export function formatDiscordTimestamp(isoUtc: string): string {
+export function formatDiscordTimestamp(isoUtc: string, relative = true): string {
   const ms = Date.parse(isoUtc);
   if (Number.isNaN(ms)) {
     return isoUtc;
   }
   const unix = Math.floor(ms / 1000);
-  return `<t:${unix}:F> (<t:${unix}:R>)`;
+  return relative ? `<t:${unix}:F> (<t:${unix}:R>)` : `<t:${unix}:F>`;
 }
 
 function formatLineupField(lineup: TeamLineup): { name: string; value: string; inline: boolean } {
@@ -93,10 +93,7 @@ export function formatFinalResultEmbed(
     ? `Draw — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`
     : `Winner: ${result.winnerName ?? 'TBD'} — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`;
 
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   return new EmbedBuilder()
     .setColor(branding.color)
@@ -133,10 +130,7 @@ export function formatNbaLivingCardEmbed(
   stageLabel: string
 ): EmbedBuilder {
   const branding = LEAGUE_BRANDING.nba;
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   const titleSuffix = summary.completed ? 'Final Result' : 'Live Updates';
   const scoreLine = summary.completed
@@ -183,10 +177,7 @@ export function formatLolLivingCardEmbed(
   stageLabel: string
 ): EmbedBuilder {
   const branding = LEAGUE_BRANDING.lol;
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   const titleSuffix = series.completed ? 'Final Result' : 'Live Series';
   const winnerTeam =
@@ -278,10 +269,7 @@ export function formatEplLivingCardEmbed(
   stageLabel: string
 ): EmbedBuilder {
   const branding = getLeagueBranding(match.leagueCode ?? 'epl', match.tournamentName);
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   const titleSuffix = summary.completed ? 'Final Result' : 'Live Updates';
   const ht =

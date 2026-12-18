@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { formatEplLivingCardEmbed } from '../src/core/spoilerFormatter.js';
 import { renderEplMatchOverviewPng, renderEplMatchStatsPng } from '../src/core/eplCharts.js';
 import { formatEplMatchStatsEmbed } from '../src/core/eplMatchFormatter.js';
 import { parseEplMatchSummary } from '../src/providers/espn/eplSummary.js';
@@ -16,6 +17,13 @@ describe('EPL Rich Summary Parser, Formatter & Premier League PNG Graphics (Arse
   it('parses ESPN summary teams, 28 stats, formations, goals, and 0-90 momentum curve', () => {
     const raw = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8')) as unknown;
     const summary = parseEplMatchSummary(raw, '401878746');
+    const card = parseEplMatchSummary(raw, '401878746', 'eng.1', true);
+    const match = {
+      tournamentName: 'EPL', homeName: summary.home.teamName, awayName: summary.away.teamName,
+      scheduledStartUtc: summary.scheduledStartUtc,
+    };
+    expect(formatEplLivingCardEmbed(match, card, 'Final').toJSON())
+      .toEqual(formatEplLivingCardEmbed(match, summary, 'Final').toJSON());
 
     expect(summary.home.teamName).toBe('Arsenal');
     expect(summary.away.teamName).toBe('AFC Bournemouth');

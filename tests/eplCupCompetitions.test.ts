@@ -126,11 +126,36 @@ describe('EPL Cup Competitions (UCL, FA Cup, Carabao Cup)', () => {
       updatedAt: '2026-12-16T12:00:00Z',
     };
 
+    requestedUrls.length = 0;
+    const active = await provider.fetchActiveMatches([trackedCup]);
+    expect(active.map((m) => m.externalMatchId)).toEqual(['ucl-ars']);
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls.every((url) => url.includes('/uefa.champions/scoreboard'))).toBe(true);
+
+    requestedUrls.length = 0;
+    await provider.fetchActiveMatches([{ ...trackedCup, tournamentName: 'English Premier League' }]);
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls.every((url) => url.includes('/eng.1/scoreboard'))).toBe(true);
+
     const rosterFetcher = vi.fn(async () => ({ rosters: [] }));
     const rosterProvider = createEspnEplProvider(rosterFetcher);
     await rosterProvider.fetchPreGameRoster(trackedCup);
     expect(rosterFetcher).toHaveBeenCalledWith(
       expect.stringContaining('/soccer/uefa.champions/summary?event=ucl-ars')
     );
+  });
+
+  it('bounds parallel requests while fetching every date and competition', async () => {
+    let active = 0;
+    let peak = 0;
+    const fetcher = vi.fn(async () => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return { events: [] };
+    });
+    await createEspnEplProvider(fetcher).fetchSchedule(14);
+    expect(fetcher).toHaveBeenCalledTimes(56);
+    expect(peak).toBe(8);
   });
 });

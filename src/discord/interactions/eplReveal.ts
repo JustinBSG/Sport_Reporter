@@ -1,15 +1,4 @@
-import {
-  ActionRowBuilder,
-  AttachmentBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  type EmbedBuilder,
-} from 'discord.js';
-import {
-  renderEplMatchOverviewPng,
-  renderEplMatchStatsPng,
-} from '../../core/eplCharts.js';
+import { AttachmentBuilder, MessageFlags, type EmbedBuilder } from 'discord.js';
 import { formatEplMatchStatsEmbed } from '../../core/eplMatchFormatter.js';
 import type { AppLogger } from '../../core/logger.js';
 import {
@@ -17,19 +6,9 @@ import {
   type EplMatchSummary,
 } from '../../providers/espn/eplSummary.js';
 import type { JsonFetcher } from '../../providers/http.js';
+import { loadReveal, revealButton, type RevealInteraction } from './reveal.js';
 
 export const EPL_REVEAL_BUTTON_PREFIX = 'epl_reveal:';
-const MAX_REVEAL_CACHE_ENTRIES = 10;
-const REVEAL_CACHE_TTL_MS = 60_000;
-
-interface CachedEplReveal {
-  expiresAt: number;
-  summary: EplMatchSummary;
-  overviewPng: Buffer;
-  statsPng: Buffer;
-}
-
-const completedEplRevealCache = new Map<string, CachedEplReveal>();
 
 export function parseEplRevealTarget(
   customId: string
@@ -57,39 +36,24 @@ export function parseEplRevealTarget(
 export function buildEplRevealActionRow(
   eventId: string,
   competitionSlug?: string
-): ActionRowBuilder<ButtonBuilder> {
+) {
   const slug = competitionSlug?.trim();
   const suffix = slug && slug !== 'eng.1' ? `${slug}:${eventId}` : eventId;
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`${EPL_REVEAL_BUTTON_PREFIX}${suffix}`)
-      .setLabel('Reveal Match Stats & Graphs')
-      .setStyle(ButtonStyle.Secondary)
-  );
+  return revealButton(`${EPL_REVEAL_BUTTON_PREFIX}${suffix}`);
 }
 
-export interface EplRevealButtonInteraction {
-  customId: string;
-  user: {
-    id: string;
-    username: string;
-  };
-  deferReply(options: { flags?: MessageFlags.Ephemeral }): Promise<unknown>;
-  editReply(options: {
-    content?: string;
-    embeds?: EmbedBuilder[];
-    files?: AttachmentBuilder[];
-  }): Promise<unknown>;
-}
+export type EplRevealButtonInteraction = RevealInteraction;
 
 export interface EplRevealDeps {
   logger: AppLogger;
   fetcher?: JsonFetcher;
 }
 
-export function buildEplRevealPayload(
+export async function buildEplRevealPayload(
   summary: EplMatchSummary
-): { embeds: [EmbedBuilder]; files: AttachmentBuilder[] } {
+): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
+  const { renderEplMatchOverviewPng, renderEplMatchStatsPng } =
+    await import('../../core/eplCharts.js');
   const embed = formatEplMatchStatsEmbed(summary);
   const files = [
     new AttachmentBuilder(renderEplMatchOverviewPng(summary), {
@@ -113,57 +77,16 @@ export async function handleEplRevealButton(
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const cacheKey = `${target.competitionSlug}:${target.eventId}`;
-
+  const cacheKey = deps.fetcher ? undefined : `epl:${target.competitionSlug}:${target.eventId}`;
   try {
-    const canUseCache = !deps.fetcher;
-    if (canUseCache) {
-      const cached = completedEplRevealCache.get(cacheKey);
-      if (cached) {
-        if (cached.expiresAt > Date.now()) {
-          await interaction.editReply({
-            embeds: [formatEplMatchStatsEmbed(cached.summary)],
-            files: [
-              new AttachmentBuilder(cached.overviewPng, { name: 'epl-match-overview.png' }),
-              new AttachmentBuilder(cached.statsPng, { name: 'epl-match-stats.png' }),
-            ],
-          });
-          return;
-        }
-        completedEplRevealCache.delete(cacheKey);
-      }
-    }
-
-    const summary = await fetchEplMatchSummary(target.eventId, {
-      competitionSlug: target.competitionSlug,
-      fetcher: deps.fetcher,
-    });
-    const embed = formatEplMatchStatsEmbed(summary);
-    const overviewPng = renderEplMatchOverviewPng(summary);
-    const statsPng = renderEplMatchStatsPng(summary);
-
-    if (canUseCache && summary.completed) {
-      if (completedEplRevealCache.size >= MAX_REVEAL_CACHE_ENTRIES) {
-        const oldestKey = completedEplRevealCache.keys().next().value;
-        if (oldestKey !== undefined) {
-          completedEplRevealCache.delete(oldestKey);
-        }
-      }
-      completedEplRevealCache.set(cacheKey, {
-        expiresAt: Date.now() + REVEAL_CACHE_TTL_MS,
-        summary,
-        overviewPng,
-        statsPng,
+    const payload = await loadReveal(cacheKey, async () => {
+      const summary = await fetchEplMatchSummary(target.eventId, {
+        competitionSlug: target.competitionSlug,
+        fetcher: deps.fetcher,
       });
-    }
-
-    await interaction.editReply({
-      embeds: [embed],
-      files: [
-        new AttachmentBuilder(overviewPng, { name: 'epl-match-overview.png' }),
-        new AttachmentBuilder(statsPng, { name: 'epl-match-stats.png' }),
-      ],
+      return { completed: summary.completed, payload: await buildEplRevealPayload(summary) };
     });
+    await interaction.editReply(payload);
   } catch (err) {
     deps.logger.error(
       { err, eventId: target.eventId, competitionSlug: target.competitionSlug, userId: interaction.user.id },

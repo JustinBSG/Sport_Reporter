@@ -5,7 +5,7 @@ import {
   Events,
   GatewayIntentBits,
   MessageFlags,
-  REST,
+  Options,
   Routes,
   type ActionRowBuilder,
   type ButtonBuilder,
@@ -48,7 +48,6 @@ import {
   eplCommandData,
   handleEplAutocomplete,
   handleEplCommand,
-  type EplAutocompleteInteraction,
   type EplCommandInteraction,
 } from './commands/epl.js';
 import {
@@ -60,14 +59,12 @@ import {
   handleLolAutocomplete,
   handleLolCommand,
   lolCommandData,
-  type LolAutocompleteInteraction,
   type LolCommandInteraction,
 } from './commands/lol.js';
 import {
   handleNbaAutocomplete,
   handleNbaCommand,
   nbaCommandData,
-  type NbaAutocompleteInteraction,
   type NbaCommandInteraction,
 } from './commands/nba.js';
 import {
@@ -82,7 +79,6 @@ import {
   handleTeamButton,
   handleTeamCommand,
   teamCommandData,
-  type TeamAutocompleteInteraction,
   type TeamButtonInteraction,
   type TeamCommandInteraction,
 } from './commands/team.js';
@@ -116,6 +112,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
   const startedAtMs = options.startedAtMs ?? Date.now();
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
+    makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
   });
 
   const commandPayload = [
@@ -130,8 +127,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
   ];
 
   async function registerGuildCommands(): Promise<void> {
-    const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
-    await rest.put(
+    await client.rest.put(
       Routes.applicationGuildCommands(config.discordClientId, config.discordGuildId),
       { body: commandPayload }
     );
@@ -184,46 +180,24 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isAutocomplete()) {
-      if (interaction.commandName === 'team') {
-        try {
-          await handleTeamAutocomplete(
-            interaction as unknown as TeamAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
+      try {
+        switch (interaction.commandName) {
+          case 'team':
+            await handleTeamAutocomplete(interaction, subRepo);
+            break;
+          case 'nba':
+            await handleNbaAutocomplete(interaction, subRepo);
+            break;
+          case 'epl':
+            await handleEplAutocomplete(interaction, subRepo);
+            break;
+          case 'lol':
+            await handleLolAutocomplete(interaction, subRepo);
+            break;
         }
-      } else if (interaction.commandName === 'nba') {
-        try {
-          await handleNbaAutocomplete(
-            interaction as unknown as NbaAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
-        }
-      } else if (interaction.commandName === 'epl') {
-        try {
-          await handleEplAutocomplete(
-            interaction as unknown as EplAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
-        }
-      } else if (interaction.commandName === 'lol') {
-        try {
-          await handleLolAutocomplete(
-            interaction as unknown as LolAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
-        }
+      } catch (err) {
+        logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+        await interaction.respond([]).catch(() => undefined);
       }
       return;
     }
@@ -420,8 +394,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         throw new Error(`Discord channel ${channelId} is missing or not sendable`);
       }
       try {
-        const message = await channel.messages.fetch(messageId);
-        const edited = await message.edit({ embeds: [embed], components });
+        const edited = await channel.messages.edit(messageId, { embeds: [embed], components });
         return edited.id;
       } catch (err) {
         logger.warn(

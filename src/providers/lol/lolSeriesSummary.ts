@@ -1,9 +1,10 @@
 import { DEFAULT_LOL_ESPORTS_API_KEY } from '../../config/env.js';
-import { fetchJson, type JsonFetcher } from '../http.js';
+import { fetchJson, limitConcurrency, type JsonFetcher } from '../http.js';
 import { normalizeAssetUrl } from './lolAssets.js';
 import { getLeaguepediaTeamNames, getRiotTeamSlug, resolveLolTeamId } from './teamMapper.js';
 
 const RIOT_ESPORTS_BASE_URL = 'https://esports-api.lolesports.com/persisted/gw';
+const timelineSlot = limitConcurrency(8);
 const RIOT_LIVESTATS_BASE_URL = 'https://feed.lolesports.com/livestats/v1';
 const LEAGUEPEDIA_API_URL = 'https://lol.fandom.com/api.php';
 const LEAGUEPEDIA_UA = 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)';
@@ -594,13 +595,17 @@ function buildSeriesMvp(
   };
 }
 
+function gameNumberOf(game: RawLeaguepediaGameRow, fallback = 0): number {
+  return toInt(game['N GameInMatch'] ?? game.N_GameInMatch, fallback);
+}
+
+function byGameNumber(a: RawLeaguepediaGameRow, b: RawLeaguepediaGameRow): number {
+  return gameNumberOf(a) - gameNumberOf(b);
+}
+
 export function parseLolSeriesFromSources(input: LolSeriesFixtureInput): LolSeriesSummary {
   const lpMatch = input.leaguepedia?.match ?? null;
-  const lpGames = [...(input.leaguepedia?.games ?? [])].sort(
-    (a, b) =>
-      toInt(a['N GameInMatch'] ?? a.N_GameInMatch, 0) -
-      toInt(b['N GameInMatch'] ?? b.N_GameInMatch, 0)
-  );
+  const lpGames = [...(input.leaguepedia?.games ?? [])].sort(byGameNumber);
   const lpPlayers = input.leaguepedia?.players ?? [];
   const riotEvent = input.eventDetails?.data?.event;
   const riotMatch = riotEvent?.match;
@@ -655,7 +660,7 @@ export function parseLolSeriesFromSources(input: LolSeriesFixtureInput): LolSeri
   ]);
 
   const parsedGames: LolGameSummary[] = lpGames.map((g, idx) => {
-    const gameNumber = toInt(g['N GameInMatch'] ?? g.N_GameInMatch, idx + 1);
+    const gameNumber = gameNumberOf(g, idx + 1);
     const blueName = g.Team1?.trim() || teamAName;
     const redName = g.Team2?.trim() || teamBName;
     const blueId = resolveLolTeamId('', blueName);
@@ -919,29 +924,33 @@ export interface FetchLolSeriesOptions {
   riotApiKey?: string;
   fetcher?: JsonFetcher;
   leaguepediaPacingMs?: number;
+  forLivingCard?: boolean;
+  gameNumber?: number;
 }
 
+export function fetchLolSeriesSummary(options: FetchLolSeriesOptions): Promise<LolSeriesSummary>;
+export function fetchLolSeriesSummary(
+  options: FetchLolSeriesOptions,
+  isNewGame: ((number: number) => boolean) | undefined
+): Promise<LolSeriesSummary | null>;
 export async function fetchLolSeriesSummary(
-  options: FetchLolSeriesOptions
-): Promise<LolSeriesSummary> {
+  options: FetchLolSeriesOptions,
+  isNewGame?: (number: number) => boolean
+): Promise<LolSeriesSummary | null> {
   const fetcher = options.fetcher ?? fetchJson;
   const riotHeaders = { 'x-api-key': options.riotApiKey ?? DEFAULT_LOL_ESPORTS_API_KEY };
   const lpHeaders = { 'User-Agent': LEAGUEPEDIA_UA };
   const pacingMs = options.leaguepediaPacingMs ?? 1550;
 
-  let eventDetails: LolSeriesFixtureInput['eventDetails'];
-  const isNumericRiotId = /^\d+$/.test(options.matchId.trim());
-  if (isNumericRiotId) {
-    try {
-      eventDetails = (await fetcher(
-        `${RIOT_ESPORTS_BASE_URL}/getEventDetails?hl=en-US&id=${encodeURIComponent(options.matchId)}`,
-        { headers: riotHeaders }
-      )) as LolSeriesFixtureInput['eventDetails'];
-    } catch {
-      // Fall back to Leaguepedia-only lookup
-    }
+  async function getEventDetails(): Promise<LolSeriesFixtureInput['eventDetails']> {
+    if (!/^\d+$/.test(options.matchId.trim())) return;
+    const url = `${RIOT_ESPORTS_BASE_URL}/getEventDetails?hl=en-US&id=${encodeURIComponent(options.matchId)}`;
+    return (await fetcher(url, { headers: riotHeaders }).catch(() => undefined)) as
+      LolSeriesFixtureInput['eventDetails'];
   }
 
+  const deferEvent = Boolean(options.teamAId && options.teamBId);
+  let eventDetails = deferEvent ? undefined : await getEventDetails();
   const riotTeams = eventDetails?.data?.event?.match?.teams ?? [];
   const teamAId =
     options.teamAId ??
@@ -951,24 +960,22 @@ export async function fetchLolSeriesSummary(
     (riotTeams[1] ? resolveLolTeamId(riotTeams[1].code ?? '', riotTeams[1].name ?? '') : undefined);
 
   const teamMetaMap: Record<string, RawRiotTeamMeta | null> = {};
-  const slugFetches: Array<Promise<void>> = [];
-  for (const tid of [teamAId, teamBId]) {
-    if (!tid) continue;
-    const slug = getRiotTeamSlug(tid);
-    slugFetches.push(
-      fetcher(`${RIOT_ESPORTS_BASE_URL}/getTeams?hl=en-US&id=${encodeURIComponent(slug)}`, {
-        headers: riotHeaders,
-      })
-        .then((raw) => {
-          const parsed = raw as { data?: { teams?: RawRiotTeamMeta[] } };
-          teamMetaMap[tid] = parsed.data?.teams?.[0] ?? null;
-        })
-        .catch(() => {
-          teamMetaMap[tid] = null;
-        })
-    );
+  async function loadMetadata() {
+    const tasks = [teamAId, teamBId].map(async (id) => {
+      if (!id) return;
+      const slug = encodeURIComponent(getRiotTeamSlug(id));
+      const url = `${RIOT_ESPORTS_BASE_URL}/getTeams?hl=en-US&id=${slug}`;
+      const raw = (await fetcher(url, { headers: riotHeaders }).catch(() => null)) as {
+        data?: { teams?: RawRiotTeamMeta[] };
+      } | null;
+      teamMetaMap[id] = raw?.data?.teams?.[0] ?? null;
+    });
+    if (deferEvent) eventDetails = await getEventDetails();
+    await Promise.all(tasks);
   }
 
+  // Live polls already know both teams. Defer enrichment until a map needs a card.
+  let metadata = isNewGame ? undefined : loadMetadata();
   let lpMatch: RawLeaguepediaMatchRow | null = null;
   let lpGames: RawLeaguepediaGameRow[] = [];
   let lpPlayers: RawLeaguepediaPlayerRow[] = [];
@@ -1012,40 +1019,54 @@ export async function fetchLolSeriesSummary(
         lpGames = (sgRaw.cargoquery ?? [])
           .map((r) => r.title)
           .filter((r): r is RawLeaguepediaGameRow => Boolean(r));
-
-        await sleep(pacingMs);
-        const spUrl =
-          `${LEAGUEPEDIA_API_URL}?action=cargoquery&format=json&tables=ScoreboardPlayers` +
-          `&fields=GameId,MatchId,Side,Team,Name,Link,Champion,Role,Kills,Deaths,Assists,CS,Gold,DamageToChampions,PlayerWin` +
-          `&where=${encodeURIComponent(`MatchId='${escapeSql(lpMatch.MatchId)}'`)}&limit=60`;
-        const spRaw = (await fetcher(spUrl, { headers: lpHeaders })) as {
-          cargoquery?: Array<{ title?: RawLeaguepediaPlayerRow }>;
-        };
-        lpPlayers = (spRaw.cargoquery ?? [])
-          .map((r) => r.title)
-          .filter((r): r is RawLeaguepediaPlayerRow => Boolean(r));
       }
+    } catch {
+      // Fall back to Riot event data when Leaguepedia is unavailable.
+    }
+  }
+
+  lpGames.sort(byGameNumber);
+  if (isNewGame && !lpGames.some((game, i) => isNewGame(gameNumberOf(game, i + 1)))) {
+    return null;
+  }
+  metadata ??= loadMetadata();
+  if (lpMatch?.MatchId && lpGames.length) {
+    try {
+      await sleep(pacingMs);
+      const spUrl =
+        `${LEAGUEPEDIA_API_URL}?action=cargoquery&format=json&tables=ScoreboardPlayers` +
+        `&fields=GameId,MatchId,Side,Team,Name,Link,Champion,Role,Kills,Deaths,Assists,CS,Gold,DamageToChampions,PlayerWin` +
+        `&where=${encodeURIComponent(`MatchId='${escapeSql(lpMatch.MatchId)}'`)}&limit=60`;
+      const spRaw = (await fetcher(spUrl, { headers: lpHeaders })) as {
+        cargoquery?: Array<{ title?: RawLeaguepediaPlayerRow }>;
+      };
+      lpPlayers = (spRaw.cargoquery ?? [])
+        .map((r) => r.title)
+        .filter((r): r is RawLeaguepediaPlayerRow => Boolean(r));
     } catch {
       // Gracefully degrade if Leaguepedia is temporarily unavailable
     }
   }
 
-  await Promise.all(slugFetches);
+  await metadata;
 
   const riotTimelines: Record<string, RawRiotTimelineSample[]> = {};
-  const completedRiotGames = (eventDetails?.data?.event?.match?.games ?? []).filter(
-    (g) => g.id && (g.state === 'completed' || g.state === 'inProgress')
-  );
-  if (completedRiotGames.length > 0) {
-    await Promise.all(
-      completedRiotGames.map(async (rg, idx) => {
-        if (!rg.id) return;
-        const lpGame = lpGames[idx];
-        const durMin = toFloat(lpGame?.['Gamelength Number'] ?? lpGame?.Gamelength_Number, 35);
-        riotTimelines[rg.id] = await sampleRiotGameTimeline(rg.id, durMin, fetcher);
-      })
-    );
-  }
+  const riotGames = eventDetails?.data?.event?.match?.games ?? [];
+  // The text card only uses the latest map's dragon totals. Retain its timeline
+  // fallback when Leaguepedia has not published those counts.
+  const timelineFetcher: JsonFetcher = (url) => timelineSlot(() => fetcher(url));
+  await Promise.all(lpGames.map(async (game, index) => {
+    const number = gameNumberOf(game, index + 1);
+    if (options.gameNumber !== undefined && number !== options.gameNumber) return;
+    if (options.forLivingCard) {
+      if (index !== lpGames.length - 1) return;
+      if (toInt(game.Team1Dragons) > 0 && toInt(game.Team2Dragons) > 0) return;
+    }
+    const riotGame = riotGames.find((g) => g.number === number) ?? riotGames[index];
+    if (!riotGame?.id || !['completed', 'inProgress'].includes(riotGame.state ?? '')) return;
+    const duration = toFloat(game['Gamelength Number'] ?? game.Gamelength_Number, 35);
+    riotTimelines[riotGame.id] = await sampleRiotGameTimeline(riotGame.id, duration, timelineFetcher);
+  }));
 
   return parseLolSeriesFromSources({
     matchId: options.matchId,

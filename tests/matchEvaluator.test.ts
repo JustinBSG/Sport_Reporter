@@ -230,6 +230,7 @@ describe('MatchEvaluator lifecycle, 2-poll settle, and deduplication', () => {
     const provider: LeagueProvider = {
       name: 'lol-riot',
       leagueCode: 'lol',
+      expectedRostersOnly: true,
       fetchSchedule: async () => [baseMatch],
       fetchActiveMatches: async () => [current],
       fetchPreGameRoster: async () => ({
@@ -246,8 +247,10 @@ describe('MatchEvaluator lifecycle, 2-poll settle, and deduplication', () => {
 
     await evaluator.syncSchedule(provider, 7, new Date('2026-12-15T00:00:00Z'));
 
+    const getRoster = vi.spyOn(provider, 'fetchPreGameRoster');
     // At T-45m -> waits
     await evaluator.evaluateActiveMatches('guild-1', provider, new Date('2026-12-15T07:15:00Z'));
+    expect(getRoster).not.toHaveBeenCalled();
     expect(sent).toHaveLength(0);
 
     // At T-25m (inside T-30m LoL expected window) -> sends Pre-Game expected roster
@@ -273,5 +276,41 @@ describe('MatchEvaluator lifecycle, 2-poll settle, and deduplication', () => {
     expect(sent[1]?.description).toContain('||Winner: T1 — T1 2 - 1 Gen.G Esports||');
 
     db.close();
+  });
+
+  it('keeps inclusive active windows and live overrides across schedule syncs', async () => {
+    const { db, subRepo, matchRepo, evaluator } = await createHarness();
+    const now = new Date('2026-12-15T12:00:00.123Z');
+    const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+    const hour = 3600_000;
+    try {
+      for (const id of ['13', '2']) {
+        subRepo.addSubscription({
+          guildId: 'g', leagueCode: 'nba', externalTeamId: id, canonicalName: id,
+          addedById: 'u', addedByName: 'Justin',
+        });
+      }
+      const matches = [6 * hour, 6 * hour + 1, 8 * hour, 9 * hour, -75 * 60_000, -75 * 60_000 - 1]
+        .map((age, i) => makeNbaMatch({ dedupKey: String(i), scheduledStartUtc: ago(age) }));
+      matchRepo.syncSchedule(matches, () => 'SCHEDULED');
+      for (const { dedupKey } of matches) {
+        matchRepo.updateMatchState(dedupKey, 'SCHEDULED', 0, '{}', ago(2 * hour + 1));
+      }
+      matchRepo.updateMatchState('2', 'POSTPONED', 0, '{}', ago(2 * hour));
+      matchRepo.updateMatchState('3', 'FINAL_PENDING', 1, '{"period":4}', ago(7 * hour));
+      expect(matchRepo.listActiveWindowMatches('g', 'nba', now).map((m) => m.dedupKey))
+        .toEqual(['3', '2', '0', '4']);
+      expect(evaluator.hasFastPollMatch('other', now)).toBe(false);
+      expect(evaluator.hasFastPollMatch('g', now)).toBe(true);
+      matchRepo.updateMatchState('0', 'FINAL_SENT', 2, '{}', ago(0));
+      const finished = matchRepo.getByDedupKey('0');
+      matchRepo.syncSchedule(matches.map((m) => ({ ...m, homeName: 'Updated' })), () => 'SCHEDULED');
+      expect(matchRepo.getByDedupKey('0')).toEqual(finished);
+      expect(matchRepo.getByDedupKey('3')).toMatchObject({
+        homeName: 'Updated', status: 'FINAL_PENDING', finalConfirmCount: 1, lastPayloadJson: '{"period":4}',
+      });
+    } finally {
+      db.close();
+    }
   });
 });

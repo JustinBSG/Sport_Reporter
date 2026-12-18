@@ -5,12 +5,8 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import {
-  buildNewsFingerprintKeys,
-  isWithinFreshnessWindow,
-  MAX_NEWS_AGE_DAYS,
-  SEEN_NEWS_RETENTION_DAYS,
-} from './newsDedup.js';
+import { fetchTeamBatch, newsFilter } from './newsBatch.js';
+import { SEEN_NEWS_RETENTION_DAYS } from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
 import type { SettingsRepository } from '../db/repositories.js';
@@ -213,23 +209,20 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchEplGoogleNewsRss(teamName, 5));
 
   const [espnPerSub, sharedRedditItems] = await Promise.all([
-    Promise.all(
-      subs.map((sub) =>
-        fetchEspn(sub.externalTeamId).catch((err: unknown): EplNewsItem[] => {
-          deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL team news');
-          return [];
-        })
-      )
+    fetchTeamBatch(subs, (sub) =>
+      fetchEspn(sub.externalTeamId).catch((err: unknown): EplNewsItem[] => {
+        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL team news');
+        return [];
+      })
     ),
     fetchSoccerSubredditSingleCallSafely(deps, now),
   ]);
 
   const sections: EplNewsDigestTeamSection[] = [];
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
-  const seenInRun = new Set<string>();
+  const unseenKeys = newsFilter('epl', deps.newsRepo, now);
 
-  for (let i = 0; i < subs.length; i += 1) {
-    const sub = subs[i]!;
+  const articles = await fetchTeamBatch(subs, async (sub, i) => {
     const catalog = deps.subRepo.getCatalogTeam('epl', sub.externalTeamId);
     const aliases = catalog?.aliases ?? [];
     const espnItems = espnPerSub[i] ?? [];
@@ -244,6 +237,10 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
       combined = [...combined, ...googleItems];
     }
 
+    return combined;
+  });
+
+  for (const [i, sub] of subs.entries()) {
     const spoilerShieldActive = deps.matchRepo.hasRecentMatchWithinHours(
       'epl',
       sub.externalTeamId,
@@ -252,17 +249,10 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
     );
 
     const unseen: EplNewsItem[] = [];
-    for (const item of combined) {
+    for (const item of articles[i]!) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
-      if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
-      const keys = buildNewsFingerprintKeys({
-        league: 'epl',
-        itemKey: item.itemKey,
-        url: item.url,
-        headline: item.headline,
-      });
-      if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
-      for (const k of keys) seenInRun.add(k);
+      const keys = unseenKeys(item);
+      if (!keys) continue;
       unseen.push(item);
       itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
     }
@@ -334,26 +324,19 @@ export async function runEplTransferWatch(
     fetchSoccerSubredditSingleCallSafely(deps, now),
   ]);
 
-  const seenInRun = new Set<string>();
+  const unseenKeys = newsFilter('epl', deps.newsRepo, now);
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
 
   const leagueTransfers: EplNewsItem[] = [];
   for (const item of espnTransfers) {
-    if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
-    const keys = buildNewsFingerprintKeys({
-      league: 'epl',
-      itemKey: item.itemKey,
-      url: item.url,
-      headline: item.headline,
-    });
-    if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
-    for (const k of keys) seenInRun.add(k);
+    const keys = unseenKeys(item);
+    if (!keys) continue;
     leagueTransfers.push(item);
     itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
   }
 
   const teamSections: EplNewsDigestTeamSection[] = [];
-  for (const sub of subs) {
+  const teamMoves = await fetchTeamBatch(subs, async (sub) => {
     const catalog = deps.subRepo.getCatalogTeam('epl', sub.externalTeamId);
     const aliases = catalog?.aliases ?? [];
     const redditConfirmed = filterEplNewsForTeam(sharedRedditItems, sub.canonicalName, aliases).filter(
@@ -372,18 +355,15 @@ export async function runEplTransferWatch(
       candidates = [...candidates, ...googleConfirmed];
     }
 
+    return candidates;
+  });
+
+  for (const [i, sub] of subs.entries()) {
     const unseen: EplNewsItem[] = [];
-    for (const item of candidates) {
+    for (const item of teamMoves[i]!) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
-      if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
-      const keys = buildNewsFingerprintKeys({
-        league: 'epl',
-        itemKey: item.itemKey,
-        url: item.url,
-        headline: item.headline,
-      });
-      if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
-      for (const k of keys) seenInRun.add(k);
+      const keys = unseenKeys(item);
+      if (!keys) continue;
       unseen.push(item);
       itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
     }

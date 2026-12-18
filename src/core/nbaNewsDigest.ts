@@ -7,8 +7,8 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
+import { fetchTeamBatch, newsFilter } from './newsBatch.js';
 import {
-  buildNewsFingerprintKeys,
   buildTransactionClauseKeys,
   deduplicateNbaTransactions,
   isWithinFreshnessWindow,
@@ -215,17 +215,13 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
 function matchesAnySubscribedTeam(
   title: string,
   subscribedTeamNames: string[]
-): { matches: boolean; anyRecentMatch: boolean } {
+): boolean {
   const lowerTitle = title.toLowerCase();
-  const matched = subscribedTeamNames.filter((name) => {
+  return subscribedTeamNames.some((name) => {
     const parts = name.toLowerCase().split(/\s+/);
     const shortName = parts[parts.length - 1] ?? name.toLowerCase();
     return lowerTitle.includes(name.toLowerCase()) || lowerTitle.includes(shortName);
   });
-  return {
-    matches: matched.length > 0,
-    anyRecentMatch: matched.length > 0,
-  };
 }
 
 export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNewsDigestRunResult> {
@@ -245,13 +241,11 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   const fetchRss = deps.fetchRefereeRss ?? (() => fetchNbaRefereeRss());
 
   const [teamNewsPerSub, rssItems] = await Promise.all([
-    Promise.all(
-      subs.map((sub) =>
-        fetchNews(sub.externalTeamId).catch((err: unknown): NbaTeamNewsItem[] => {
-          deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
-          return [];
-        })
-      )
+    fetchTeamBatch(subs, (sub) =>
+      fetchNews(sub.externalTeamId).catch((err: unknown): NbaTeamNewsItem[] => {
+        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
+        return [];
+      })
     ),
     fetchRss().catch((err: unknown): NbaRefereeRssItem[] => {
       deps.logger.warn({ err }, 'Failed fetching NBA L2M Google News RSS');
@@ -267,7 +261,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   );
 
   const sections: NbaNewsDigestTeamSection[] = [];
-  const seenInRun = new Set<string>();
+  const unseenKeys = newsFilter('nba', deps.newsRepo, now);
   const itemsToMark: Array<{
     itemKeys: string[];
     category: 'team_news' | 'referee_l2m';
@@ -282,15 +276,8 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
 
     for (const article of teamNews) {
       if (unseenNews.length >= MAX_ITEMS_PER_TEAM) break;
-      if (!isWithinFreshnessWindow(article.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
-      const keys = buildNewsFingerprintKeys({
-        league: 'nba',
-        itemKey: article.itemKey,
-        url: article.url,
-        headline: article.headline,
-      });
-      if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
-      for (const k of keys) seenInRun.add(k);
+      const keys = unseenKeys(article);
+      if (!keys) continue;
       unseenNews.push(article);
       itemsToMark.push({
         itemKeys: keys,
@@ -318,18 +305,9 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
 
   for (const item of rssItems) {
     if (refereeReports.length >= MAX_L2M_ITEMS) break;
-    if (!isWithinFreshnessWindow(item.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
-    const teamMatch = matchesAnySubscribedTeam(item.title, subscribedNames);
-    if (!teamMatch.matches && subs.length === 0) continue;
-    const keys = buildNewsFingerprintKeys({
-      league: 'nba',
-      itemKey: item.itemKey,
-      url: item.url,
-      headline: item.title,
-    });
-    if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) continue;
-    for (const k of keys) seenInRun.add(k);
-    const spoilerShieldActive = recentAnySubscribed || teamMatch.anyRecentMatch;
+    const keys = unseenKeys(item);
+    if (!keys) continue;
+    const spoilerShieldActive = recentAnySubscribed || matchesAnySubscribedTeam(item.title, subscribedNames);
     itemsToMark.push({
       itemKeys: keys,
       category: 'referee_l2m',
@@ -392,6 +370,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   ]);
 
   const seenInRun = new Set<string>();
+  const unseenKeys = newsFilter('nba', deps.newsRepo, now, seenInRun);
   const itemsToMark: Array<{
     itemKeys: string[];
     category: 'shams_trade' | 'transaction';
@@ -400,19 +379,8 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
 
   const unseenShams: NbaShamsBreakingItem[] = [];
   for (const deal of shamsItems) {
-    if (!isWithinFreshnessWindow(deal.publishedAt, now, MAX_NEWS_AGE_DAYS)) {
-      continue;
-    }
-    const keys = buildNewsFingerprintKeys({
-      league: 'nba',
-      itemKey: deal.itemKey,
-      url: deal.url,
-      headline: deal.headline,
-    });
-    if (keys.some((k) => seenInRun.has(k)) || deps.newsRepo.hasSeenAny(keys)) {
-      continue;
-    }
-    for (const k of keys) seenInRun.add(k);
+    const keys = unseenKeys(deal);
+    if (!keys) continue;
     unseenShams.push(deal);
     itemsToMark.push({
       itemKeys: keys,
@@ -428,12 +396,12 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     for (const tx of transactions) {
       if (tx.teamId !== sub.externalTeamId) continue;
       if (!isWithinFreshnessWindow(tx.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
+      if (seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey)) continue;
       const clauseKeys = buildTransactionClauseKeys(tx.teamId, tx.description);
-      const exactSeen = seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey);
       const allClausesSeen =
         clauseKeys.length > 0 &&
         clauseKeys.every((k) => seenInRun.has(k) || deps.newsRepo.hasSeen(k));
-      if (exactSeen || allClausesSeen) continue;
+      if (allClausesSeen) continue;
 
       const allKeys = [tx.itemKey, ...clauseKeys];
       for (const k of allKeys) seenInRun.add(k);

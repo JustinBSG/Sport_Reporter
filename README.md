@@ -74,12 +74,12 @@ npm test
 |---|---|
 | [`src/config/`](src/config/) | Environment schema loading and defaults |
 | [`src/core/`](src/core/) | Adaptive 2.5m/25s scheduler, match evaluator, NBA & LCK-style LoL Living Cards + PNG charts, NBA/LoL news digests, spoiler guard, health watchdog, logger |
-| [`src/db/`](src/db/) | SQLite migrations (`001_init.sql`, `002_release2_nba.sql`), repositories, news dedup, online backups, config import/export |
+| [`src/db/`](src/db/) | SQLite migration runner, repositories, news dedup, online backups, config import/export |
 | [`src/discord/`](src/discord/) | Discord Gateway client, `Sport Reporter` category + `#general`/`#news`/`#health` onboarding, slash commands (`/channel`, `/team`, `/nba`, `/lol`, `/bot-status`, `/config`, `/help`), and Reveal button handlers |
 | [`src/domain/`](src/domain/) | Sport-agnostic canonical match, roster, result, and provider contracts |
 | [`src/providers/`](src/providers/) | Retry HTTP client (`fetchJson`/`fetchText`), ESPN NBA/EPL/standings/summary/news, Google/Reddit LoL RSS, Data Dragon assets, Riot (`lck`/`lpl`/`lec`/`lcs`/international) + Leaguepedia hybrid LoL adapters |
 | [`src/scripts/`](src/scripts/) | Live API Discord preview CLI (`npm run preview:*`) |
-| [`migrations/`](migrations/) | Versioned SQLite DDL (`001_init.sql`, `002_release2_nba.sql`) |
+| [`migrations/`](migrations/) | Versioned SQLite schema and polling indexes |
 | [`tests/`](tests/) | Automated Vitest suites and recorded API fixtures |
 
 ## Documentation

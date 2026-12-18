@@ -29,11 +29,9 @@ export class NewsRepository {
     return this.hasSeenStmt.get(itemKey) !== undefined;
   }
 
-  hasSeenAny(itemKeys: readonly string[]): boolean {
-    for (const key of itemKeys) {
-      if (this.hasSeenStmt.get(key) !== undefined) {
-        return true;
-      }
+  hasSeenAny(itemKeys: readonly string[], start = 0): boolean {
+    for (let i = start; i < itemKeys.length; i++) {
+      if (this.hasSeen(itemKeys[i]!)) return true;
     }
     return false;
   }

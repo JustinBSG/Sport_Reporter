@@ -731,6 +731,7 @@ export function createLolLeaguepediaProvider(
   return {
     name: 'lol-leaguepedia',
     leagueCode: 'lol',
+    expectedRostersOnly: true,
 
     async fetchSchedule(daysAhead: number): Promise<CanonicalMatch[]> {
       const nowMs = client.nowProvider().getTime();
@@ -769,7 +770,7 @@ export function createLolLeaguepediaProvider(
       const windowStart = new Date(minStart - 6 * 60 * 60 * 1000);
       const windowEnd = new Date(maxStart + 24 * 60 * 60 * 1000);
 
-      const dynamicTeams = new Set<string>(client.trackedTeamNames);
+      const dynamicTeams = new Set<string>();
       for (const match of matches) {
         for (const name of getLeaguepediaTeamNames(match.homeTeamId)) {
           dynamicTeams.add(name);

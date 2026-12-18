@@ -1,67 +1,66 @@
 import { z } from 'zod';
+import { stringValue, optionalText, optionalFlag, optionalNumber } from './schemas.js';
 import { fetchJson, type JsonFetcher } from '../http.js';
 
 const ESPN_NBA_SUMMARY_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=';
 
-const stringOrNum = z.union([z.string(), z.number()]).transform((v) => String(v));
-
 const linescoreSchema = z.object({
-  displayValue: stringOrNum.optional(),
-  value: z.number().optional(),
+  displayValue: stringValue.optional(),
+  value: optionalNumber,
 });
 
 const headerCompetitorSchema = z.object({
-  id: stringOrNum.optional(),
+  id: stringValue.optional(),
   homeAway: z.enum(['home', 'away']),
-  winner: z.boolean().optional(),
-  score: stringOrNum.optional(),
+  winner: optionalFlag,
+  score: stringValue.optional(),
   linescores: z.array(linescoreSchema).optional().default([]),
   team: z.object({
-    id: stringOrNum,
+    id: stringValue,
     displayName: z.string(),
-    abbreviation: z.string().optional(),
-    color: z.string().optional(),
-    alternateColor: z.string().optional(),
+    abbreviation: optionalText,
+    color: optionalText,
+    alternateColor: optionalText,
   }),
 });
 
 const teamStatItemSchema = z.object({
   name: z.string(),
-  displayValue: stringOrNum.optional().default(''),
-  label: z.string().optional(),
+  displayValue: stringValue.optional().default(''),
+  label: optionalText,
 });
 
 const boxscoreTeamSchema = z.object({
   team: z.object({
-    id: stringOrNum,
-    displayName: z.string().optional(),
-    abbreviation: z.string().optional(),
+    id: stringValue,
+    displayName: optionalText,
+    abbreviation: optionalText,
   }),
   statistics: z.array(teamStatItemSchema).optional().default([]),
 });
 
 const boxscorePlayerAthleteSchema = z.object({
-  starter: z.boolean().optional().default(false),
-  didNotPlay: z.boolean().optional().default(false),
-  reason: z.string().optional(),
+  starter: optionalFlag.default(false),
+  didNotPlay: optionalFlag.default(false),
+  reason: optionalText,
   athlete: z.object({
-    id: stringOrNum,
+    id: stringValue,
     displayName: z.string(),
-    shortName: z.string().optional(),
+    shortName: optionalText,
     position: z
       .object({
-        abbreviation: z.string().optional(),
+        abbreviation: optionalText,
       })
       .optional(),
   }),
-  stats: z.array(stringOrNum).optional().default([]),
+  stats: z.array(stringValue).optional().default([]),
 });
 
 const boxscoreTeamPlayersSchema = z.object({
   team: z.object({
-    id: stringOrNum,
-    displayName: z.string().optional(),
+    id: stringValue,
+    displayName: optionalText,
   }),
   statistics: z
     .array(
@@ -75,33 +74,33 @@ const boxscoreTeamPlayersSchema = z.object({
 });
 
 const playSchema = z.object({
-  id: stringOrNum.optional(),
+  id: stringValue.optional(),
   type: z
     .object({
-      text: z.string().optional(),
+      text: optionalText,
     })
     .optional(),
-  text: z.string().optional().default(''),
-  awayScore: z.number().optional(),
-  homeScore: z.number().optional(),
+  text: optionalText.default(''),
+  awayScore: optionalNumber,
+  homeScore: optionalNumber,
   period: z
     .object({
       number: z.number().int().positive(),
-      displayValue: z.string().optional(),
+      displayValue: optionalText,
     })
     .optional(),
   clock: z
     .object({
-      displayValue: z.string().optional(),
+      displayValue: optionalText,
     })
     .optional(),
-  scoringPlay: z.boolean().optional().default(false),
-  scoreValue: z.number().optional().default(0),
-  pointsAttempted: z.number().optional(),
-  shootingPlay: z.boolean().optional().default(false),
+  scoringPlay: optionalFlag.default(false),
+  scoreValue: optionalNumber.default(0),
+  pointsAttempted: optionalNumber,
+  shootingPlay: optionalFlag.default(false),
   team: z
     .object({
-      id: stringOrNum,
+      id: stringValue,
     })
     .optional(),
   participants: z
@@ -109,7 +108,7 @@ const playSchema = z.object({
       z.object({
         athlete: z
           .object({
-            id: stringOrNum,
+            id: stringValue,
           })
           .optional(),
       })
@@ -127,22 +126,22 @@ const playSchema = z.object({
 const nbaRichSummarySchema = z.object({
   header: z
     .object({
-      id: stringOrNum.optional(),
+      id: stringValue.optional(),
       competitions: z
         .array(
           z.object({
-            id: stringOrNum.optional(),
-            date: z.string().optional(),
+            id: stringValue.optional(),
+            date: optionalText,
             status: z
               .object({
                 period: z.number().int().nonnegative().optional(),
-                displayClock: z.string().optional(),
+                displayClock: optionalText,
                 type: z
                   .object({
-                    name: z.string().optional(),
+                    name: optionalText,
                     state: z.enum(['pre', 'in', 'post']).optional(),
-                    completed: z.boolean().optional(),
-                    shortDetail: z.string().optional(),
+                    completed: optionalFlag,
+                    shortDetail: optionalText,
                   })
                   .optional(),
               })
@@ -158,8 +157,8 @@ const nbaRichSummarySchema = z.object({
       officials: z
         .array(
           z.object({
-            displayName: z.string().optional(),
-            fullName: z.string().optional(),
+            displayName: optionalText,
+            fullName: optionalText,
           })
         )
         .optional()
@@ -174,6 +173,8 @@ const nbaRichSummarySchema = z.object({
     .optional(),
   plays: z.array(playSchema).optional().default([]),
 });
+
+const nbaCardSchema = nbaRichSummarySchema.omit({ plays: true });
 
 export type ShotZone =
   | 'paint'
@@ -468,8 +469,14 @@ function parsePlayers(
   });
 }
 
-export function parseNbaGameSummary(raw: unknown, fallbackEventId = ''): NbaGameSummary {
-  const parsed = nbaRichSummarySchema.parse(raw);
+export function parseNbaGameSummary(
+  raw: unknown,
+  fallbackEventId = '',
+  forLivingCard = false
+): NbaGameSummary {
+  const parsed = forLivingCard
+    ? { ...nbaCardSchema.parse(raw), plays: [] }
+    : nbaRichSummarySchema.parse(raw);
   const comp = parsed.header?.competitions[0];
   if (!comp) {
     throw new Error('ESPN NBA summary missing header competition data.');
@@ -649,8 +656,9 @@ export function parseNbaGameSummary(raw: unknown, fallbackEventId = ''): NbaGame
 
 export async function fetchNbaGameSummary(
   eventId: string,
-  fetcher: JsonFetcher = fetchJson
+  fetcher: JsonFetcher = fetchJson,
+  options: { forLivingCard?: boolean } = {}
 ): Promise<NbaGameSummary> {
   const raw = await fetcher(`${ESPN_NBA_SUMMARY_URL}${encodeURIComponent(eventId)}`);
-  return parseNbaGameSummary(raw, eventId);
+  return parseNbaGameSummary(raw, eventId, options.forLivingCard);
 }

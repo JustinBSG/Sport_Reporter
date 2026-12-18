@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalText, optionalFlag, optionalNumber, optionalValue } from './schemas.js';
 import { fetchJson, type JsonFetcher } from '../http.js';
 
 const ESPN_SOCCER_BASE_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
@@ -12,38 +13,38 @@ const COMPETITION_NAMES: Record<string, string> = {
 
 const espnStatSchema = z.object({
   name: z.string(),
-  value: z.number().optional(),
-  displayValue: z.string().optional(),
+  value: optionalNumber,
+  displayValue: optionalText,
 });
 
 const espnTeamRefSchema = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  displayName: z.string().optional(),
-  name: z.string().optional(),
-  abbreviation: z.string().optional(),
-  color: z.string().optional(),
+  id: optionalValue,
+  displayName: optionalText,
+  name: optionalText,
+  abbreviation: optionalText,
+  color: optionalText,
   logos: z.array(z.object({ href: z.string() })).optional(),
 });
 
 const espnEplSummarySchema = z.object({
   header: z
     .object({
-      league: z.object({ name: z.string().optional(), abbreviation: z.string().optional() }).optional(),
+      league: z.object({ name: optionalText, abbreviation: optionalText }).optional(),
       competitions: z
         .array(
           z.object({
-            date: z.string().optional(),
+            date: optionalText,
             status: z
               .object({
-                period: z.number().optional(),
-                displayClock: z.string().optional(),
+                period: optionalNumber,
+                displayClock: optionalText,
                 type: z
                   .object({
                     name: z.string(),
-                    state: z.string().optional(),
-                    completed: z.boolean().optional(),
-                    detail: z.string().optional(),
-                    shortDetail: z.string().optional(),
+                    state: optionalText,
+                    completed: optionalFlag,
+                    detail: optionalText,
+                    shortDetail: optionalText,
                   })
                   .optional(),
               })
@@ -51,15 +52,15 @@ const espnEplSummarySchema = z.object({
             competitors: z
               .array(
                 z.object({
-                  id: z.union([z.string(), z.number()]).optional(),
+                  id: optionalValue,
                   homeAway: z.enum(['home', 'away']),
-                  score: z.union([z.string(), z.number()]).optional(),
-                  winner: z.boolean().optional(),
+                  score: optionalValue,
+                  winner: optionalFlag,
                   linescores: z
                     .array(
                       z.object({
-                        displayValue: z.string().optional(),
-                        value: z.number().optional(),
+                        displayValue: optionalText,
+                        value: optionalNumber,
                       })
                     )
                     .optional(),
@@ -90,24 +91,24 @@ const espnEplSummarySchema = z.object({
       z.object({
         homeAway: z.enum(['home', 'away']).optional(),
         team: espnTeamRefSchema.optional(),
-        formation: z.string().optional().nullable(),
+        formation: optionalText.nullable(),
         roster: z
           .array(
             z.object({
-              starter: z.boolean().optional(),
-              subbedIn: z.boolean().optional(),
-              subbedOut: z.boolean().optional(),
-              jersey: z.string().optional(),
+              starter: optionalFlag,
+              subbedIn: optionalFlag,
+              subbedOut: optionalFlag,
+              jersey: optionalText,
               position: z
                 .object({
-                  abbreviation: z.string().optional(),
-                  displayName: z.string().optional(),
+                  abbreviation: optionalText,
+                  displayName: optionalText,
                 })
                 .optional(),
               athlete: z
                 .object({
-                  displayName: z.string().optional(),
-                  shortName: z.string().optional(),
+                  displayName: optionalText,
+                  shortName: optionalText,
                 })
                 .optional(),
               stats: z.array(espnStatSchema).optional(),
@@ -119,9 +120,9 @@ const espnEplSummarySchema = z.object({
     .default([]),
   gameInfo: z
     .object({
-      venue: z.object({ fullName: z.string().optional() }).optional(),
-      attendance: z.number().optional(),
-      officials: z.array(z.object({ displayName: z.string().optional() })).optional(),
+      venue: z.object({ fullName: optionalText }).optional(),
+      attendance: optionalNumber,
+      officials: z.array(z.object({ displayName: optionalText })).optional(),
     })
     .optional(),
   keyEvents: z
@@ -129,29 +130,29 @@ const espnEplSummarySchema = z.object({
       z.object({
         clock: z
           .object({
-            value: z.number().optional(),
-            displayValue: z.string().optional(),
+            value: optionalNumber,
+            displayValue: optionalText,
           })
           .optional(),
-        period: z.object({ number: z.number().optional() }).optional(),
-        type: z.object({ text: z.string().optional() }).optional(),
+        period: z.object({ number: optionalNumber }).optional(),
+        type: z.object({ text: optionalText }).optional(),
         team: z
           .object({
-            id: z.union([z.string(), z.number()]).optional(),
-            displayName: z.string().optional(),
+            id: optionalValue,
+            displayName: optionalText,
           })
           .optional(),
-        scoringPlay: z.boolean().optional(),
-        ownGoal: z.boolean().optional(),
-        text: z.string().optional(),
+        scoringPlay: optionalFlag,
+        ownGoal: optionalFlag,
+        text: optionalText,
         participants: z
           .array(
             z.object({
-              type: z.string().optional(),
+              type: optionalText,
               athlete: z
                 .object({
-                  displayName: z.string().optional(),
-                  shortName: z.string().optional(),
+                  displayName: optionalText,
+                  shortName: optionalText,
                 })
                 .optional(),
             })
@@ -163,29 +164,29 @@ const espnEplSummarySchema = z.object({
   commentary: z
     .array(
       z.object({
-        sequence: z.number().optional(),
+        sequence: optionalNumber,
         time: z
           .object({
-            value: z.number().optional(),
-            displayValue: z.string().optional(),
+            value: optionalNumber,
+            displayValue: optionalText,
           })
           .optional(),
-        text: z.string().optional(),
+        text: optionalText,
         play: z
           .object({
-            id: z.union([z.string(), z.number()]).optional(),
-            type: z.object({ text: z.string().optional(), type: z.string().optional() }).optional(),
+            id: optionalValue,
+            type: z.object({ text: optionalText, type: optionalText }).optional(),
             clock: z
               .object({
-                value: z.number().optional(),
-                displayValue: z.string().optional(),
+                value: optionalNumber,
+                displayValue: optionalText,
               })
               .optional(),
-            period: z.object({ number: z.number().optional() }).optional(),
+            period: z.object({ number: optionalNumber }).optional(),
             team: z
               .object({
-                id: z.union([z.string(), z.number()]).optional(),
-                displayName: z.string().optional(),
+                id: optionalValue,
+                displayName: optionalText,
               })
               .optional(),
           })
@@ -194,6 +195,8 @@ const espnEplSummarySchema = z.object({
     )
     .default([]),
 });
+
+const eplCardSchema = espnEplSummarySchema.omit({ commentary: true });
 
 export interface EplTeamStats {
   possessionPct: number;
@@ -529,9 +532,12 @@ function buildMomentumTimeline(
 export function parseEplMatchSummary(
   raw: unknown,
   eventId: string,
-  competitionSlug: string = 'eng.1'
+  competitionSlug: string = 'eng.1',
+  forLivingCard = false
 ): EplMatchSummary {
-  const parsed = espnEplSummarySchema.parse(raw);
+  const parsed = forLivingCard
+    ? { ...eplCardSchema.parse(raw), commentary: [] }
+    : espnEplSummarySchema.parse(raw);
   const comp = parsed.header?.competitions?.[0];
   const competitors = comp?.competitors ?? [];
   const homeComp = competitors.find((c) => c.homeAway === 'home') ?? competitors[0];
@@ -571,7 +577,7 @@ export function parseEplMatchSummary(
     const htRaw = compSide?.linescores?.[0];
     const halfTimeScore =
       htRaw !== undefined ? parseNumber(htRaw.value ?? htRaw.displayValue, 0) : null;
-    const players = extractRosterPlayers(roster?.roster ?? []);
+    const players = extractRosterPlayers(forLivingCard ? [] : roster?.roster ?? []);
 
     return {
       teamId,
@@ -627,7 +633,7 @@ export function parseEplMatchSummary(
     };
   });
 
-  const momentum = buildMomentumTimeline(
+  const momentum = forLivingCard ? [] : buildMomentumTimeline(
     parsed.commentary,
     keyEvents,
     home.teamId,
@@ -663,11 +669,11 @@ export function parseEplMatchSummary(
 
 export async function fetchEplMatchSummary(
   eventId: string,
-  options: { competitionSlug?: string; fetcher?: JsonFetcher } = {}
+  options: { competitionSlug?: string; fetcher?: JsonFetcher; forLivingCard?: boolean } = {}
 ): Promise<EplMatchSummary> {
   const slug = options.competitionSlug?.trim() || 'eng.1';
   const fetcher = options.fetcher ?? fetchJson;
   const url = `${ESPN_SOCCER_BASE_URL}/${encodeURIComponent(slug)}/summary?event=${encodeURIComponent(eventId)}`;
   const raw = await fetcher(url);
-  return parseEplMatchSummary(raw, eventId, slug);
+  return parseEplMatchSummary(raw, eventId, slug, options.forLivingCard);
 }
