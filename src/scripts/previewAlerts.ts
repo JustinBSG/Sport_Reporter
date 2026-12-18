@@ -3,6 +3,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
+import {
+  renderEplMatchOverviewPng,
+  renderEplMatchStatsPng,
+} from '../core/eplCharts.js';
+import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -46,6 +51,7 @@ import {
   fetchEspnScoreboardByDate,
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
+import { fetchEplMatchSummary } from '../providers/espn/eplSummary.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
 import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
@@ -73,6 +79,7 @@ export type PreviewTarget =
   | 'nba-news'
   | 'nba-trades'
   | 'epl'
+  | 'epl-graphs'
   | 'lol'
   | 'lol-graphs'
   | 'lol-living'
@@ -101,6 +108,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-news' ||
     value === 'nba-trades' ||
     value === 'epl' ||
+    value === 'epl-graphs' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
     value === 'lol-living' ||
@@ -132,7 +140,9 @@ export function parsePreviewArgs(argv: string[]): {
           target === 'nba-news' ||
           target === 'nba-trades'
         ? 'nba'
-        : target;
+        : target === 'epl-graphs'
+          ? 'epl'
+          : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
   const eventId = argv.find((arg) => /^\d{6,}$/.test(arg));
   return eventId ? { target, league, dryRun, eventId } : { target, league, dryRun };
@@ -572,6 +582,27 @@ export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = 
   return { newsEmbed: tradeEmbeds[0]! };
 }
 
+export async function buildEplGraphsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const eventId = options.eventId ?? '401878746';
+  const summary = await fetchEplMatchSummary(eventId, {
+    fetcher: options.espnFetcher ?? fetchJson,
+  });
+  const statsEmbed = formatEplMatchStatsEmbed(summary);
+  const files: PreviewFileAttachment[] = [
+    {
+      name: 'epl-match-overview.png',
+      data: renderEplMatchOverviewPng(summary),
+      contentType: 'image/png',
+    },
+    {
+      name: 'epl-match-stats.png',
+      data: renderEplMatchStatsPng(summary),
+      contentType: 'image/png',
+    },
+  ];
+  return { statsEmbed, files };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -635,6 +666,22 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           boxScoreEmbed: graphsBundle.boxScoreEmbed.toJSON(),
           charts: graphsBundle.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-graphs') {
+    const eplGraphs = await buildEplGraphsPreview(opts);
+    graphsBundle = { boxScoreEmbed: eplGraphs.statsEmbed, files: eplGraphs.files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401878746',
+          statsEmbed: eplGraphs.statsEmbed.toJSON(),
+          charts: eplGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
         },
         null,
         2
