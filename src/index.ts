@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
 import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
+import { runEplNewsDigest, runEplTransferWatch } from './core/eplNewsDigest.js';
 import { runLolNewsDigest, runLolTradeWatch } from './core/lolNewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
@@ -128,6 +129,17 @@ export async function main(): Promise<void> {
           watchdog,
           nowProvider: () => now,
         }),
+        runEplNewsDigest({
+          guildId: config.discordGuildId,
+          subRepo,
+          matchRepo,
+          settingsRepo: repo,
+          newsRepo,
+          dispatcher: bot,
+          logger,
+          watchdog,
+          nowProvider: () => now,
+        }),
       ]);
       for (const res of results) {
         if (res.status === 'rejected') {
@@ -150,6 +162,16 @@ export async function main(): Promise<void> {
           guildId: config.discordGuildId,
           subRepo,
           matchRepo,
+          settingsRepo: repo,
+          newsRepo,
+          dispatcher: bot,
+          logger,
+          watchdog,
+          nowProvider: () => now,
+        }),
+        runEplTransferWatch({
+          guildId: config.discordGuildId,
+          subRepo,
           settingsRepo: repo,
           newsRepo,
           dispatcher: bot,

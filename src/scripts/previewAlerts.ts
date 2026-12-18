@@ -7,6 +7,11 @@ import {
   renderEplMatchOverviewPng,
   renderEplMatchStatsPng,
 } from '../core/eplCharts.js';
+import {
+  buildEplNewsDigestEmbeds,
+  buildEplTransferWatchEmbeds,
+  type EplNewsDigestTeamSection,
+} from '../core/eplNewsDigest.js';
 import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
@@ -54,6 +59,12 @@ import {
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
 import { fetchEplMatchSummary } from '../providers/espn/eplSummary.js';
+import {
+  fetchEplConfirmedTransfers,
+  fetchEplTeamNews,
+  filterEplNewsForTeam,
+  fetchSoccerSubredditNewRss,
+} from '../providers/epl/newsProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
 import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
@@ -83,6 +94,8 @@ export type PreviewTarget =
   | 'epl'
   | 'epl-graphs'
   | 'epl-living'
+  | 'epl-news'
+  | 'epl-transfers'
   | 'lol'
   | 'lol-graphs'
   | 'lol-living'
@@ -113,6 +126,8 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'epl' ||
     value === 'epl-graphs' ||
     value === 'epl-living' ||
+    value === 'epl-news' ||
+    value === 'epl-transfers' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
     value === 'lol-living' ||
@@ -144,7 +159,10 @@ export function parsePreviewArgs(argv: string[]): {
           target === 'nba-news' ||
           target === 'nba-trades'
         ? 'nba'
-        : target === 'epl-graphs' || target === 'epl-living'
+        : target === 'epl-graphs' ||
+            target === 'epl-living' ||
+            target === 'epl-news' ||
+            target === 'epl-transfers'
           ? 'epl'
           : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -625,6 +643,39 @@ export async function buildEplLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
+export async function buildEplNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const rssFetcher = options.rssFetcher ?? fetchText;
+  const [arsenalNews, redditItems] = await Promise.all([
+    fetchEplTeamNews('359', 5, fetcher),
+    fetchSoccerSubredditNewRss(25, rssFetcher).catch(() => []),
+  ]);
+  const arsenalReddit = filterEplNewsForTeam(redditItems, 'Arsenal', ['ARS', 'Gunners']);
+  const sections: EplNewsDigestTeamSection[] = [
+    {
+      teamId: '359',
+      teamName: 'Arsenal',
+      spoilerShieldActive: true,
+      items: [...arsenalNews.slice(0, 3), ...arsenalReddit.slice(0, 2)],
+    },
+  ];
+  const embeds = buildEplNewsDigestEmbeds({ generatedAt: now, sections });
+  return { newsEmbed: embeds[0]! };
+}
+
+export async function buildEplTransfersPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const leagueTransfers = await fetchEplConfirmedTransfers(50, fetcher);
+  const embeds = buildEplTransferWatchEmbeds({
+    generatedAt: now,
+    leagueTransfers: leagueTransfers.slice(0, 5),
+    teamSections: [],
+  });
+  return { newsEmbed: embeds[0]! };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -765,6 +816,34 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           livingCardEmbed: livingBundle.livingEmbed.toJSON(),
           components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-news') {
+    const builtEplNews = await buildEplNewsPreview(opts);
+    newsEmbed = builtEplNews.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-transfers') {
+    const builtEplTransfers = await buildEplTransfersPreview(opts);
+    newsEmbed = builtEplTransfers.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          transferWatchEmbed: newsEmbed.toJSON(),
         },
         null,
         2
