@@ -83,6 +83,26 @@ function readStoredPeriod(lastPayloadJson: string): number | null {
   }
 }
 
+function readStoredClock(lastPayloadJson: string): string | undefined {
+  try {
+    const parsed = JSON.parse(lastPayloadJson) as { displayClock?: unknown };
+    return typeof parsed.displayClock === 'string' ? parsed.displayClock : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseEplMatchMinute(displayClock?: string): number | null {
+  if (!displayClock) {
+    return null;
+  }
+  const match = /(\d+)/.exec(displayClock.trim());
+  if (!match?.[1]) {
+    return null;
+  }
+  return Number.parseInt(match[1], 10);
+}
+
 function buildQuarterStage(period: number): { milestoneKey: string; label: string } {
   if (period === 1) {
     return { milestoneKey: 'nba_q_1_end', label: 'End of Q1' };
@@ -191,8 +211,30 @@ export class MatchEvaluator {
     );
   }
 
+  hasClosingEplMatch(guildId: string, now: Date = new Date()): boolean {
+    const activeEpl = this.matchRepo.listActiveWindowMatches(guildId, 'epl', now);
+    return activeEpl.some((match) => {
+      if (match.status === 'FINAL_PENDING') {
+        return true;
+      }
+      if (match.status === 'IN_PROGRESS') {
+        const period = readStoredPeriod(match.lastPayloadJson) ?? 0;
+        if (period >= 3) {
+          return true;
+        }
+        const minute = parseEplMatchMinute(readStoredClock(match.lastPayloadJson));
+        return period >= 2 && minute !== null && minute >= 75;
+      }
+      return false;
+    });
+  }
+
   hasFastPollMatch(guildId: string, now: Date = new Date()): boolean {
-    return this.hasClosingNbaMatch(guildId, now) || this.hasLiveLolMatch(guildId, now);
+    return (
+      this.hasClosingNbaMatch(guildId, now) ||
+      this.hasLiveLolMatch(guildId, now) ||
+      this.hasClosingEplMatch(guildId, now)
+    );
   }
 
   async syncSchedule(
