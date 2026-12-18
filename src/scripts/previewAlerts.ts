@@ -28,6 +28,7 @@ import {
 } from '../core/nbaCharts.js';
 import {
   assertNoSpoilerLeak,
+  formatEplLivingCardEmbed,
   formatFinalResultEmbed,
   formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
@@ -35,6 +36,7 @@ import {
 } from '../core/spoilerFormatter.js';
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
+import { buildEplRevealActionRow } from '../discord/interactions/eplReveal.js';
 import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
@@ -80,6 +82,7 @@ export type PreviewTarget =
   | 'nba-trades'
   | 'epl'
   | 'epl-graphs'
+  | 'epl-living'
   | 'lol'
   | 'lol-graphs'
   | 'lol-living'
@@ -109,6 +112,7 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-trades' ||
     value === 'epl' ||
     value === 'epl-graphs' ||
+    value === 'epl-living' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
     value === 'lol-living' ||
@@ -140,7 +144,7 @@ export function parsePreviewArgs(argv: string[]): {
           target === 'nba-news' ||
           target === 'nba-trades'
         ? 'nba'
-        : target === 'epl-graphs'
+        : target === 'epl-graphs' || target === 'epl-living'
           ? 'epl'
           : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
@@ -603,6 +607,24 @@ export async function buildEplGraphsPreview(options: BuildSampleEmbedsOptions = 
   return { statsEmbed, files };
 }
 
+export async function buildEplLivingPreview(options: BuildSampleEmbedsOptions = {}) {
+  const eventId = options.eventId ?? '401878746';
+  const summary = await fetchEplMatchSummary(eventId, {
+    fetcher: options.espnFetcher ?? fetchJson,
+  });
+  const matchInfo = {
+    tournamentName: summary.competitionName,
+    homeName: summary.home.teamName,
+    awayName: summary.away.teamName,
+    scheduledStartUtc: summary.scheduledStartUtc,
+  };
+  const stageLabel = summary.completed ? 'Final' : summary.statusDetail || 'Live';
+  const livingEmbed = formatEplLivingCardEmbed(matchInfo, summary, stageLabel);
+  assertNoSpoilerLeak(livingEmbed);
+  const actionRow = buildEplRevealActionRow(eventId, summary.competitionSlug);
+  return { livingEmbed, actionRow };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -711,6 +733,21 @@ async function run(): Promise<void> {
           target,
           league,
           eventId: eventId ?? '115660540726095121',
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-living') {
+    livingBundle = await buildEplLivingPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401878746',
           livingCardEmbed: livingBundle.livingEmbed.toJSON(),
           components: [livingBundle.actionRow.toJSON()],
         },

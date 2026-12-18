@@ -2,6 +2,7 @@ import type { ActionRowBuilder, ButtonBuilder, EmbedBuilder } from 'discord.js';
 import type { AppLogger } from './logger.js';
 import {
   assertNoSpoilerLeak,
+  formatEplLivingCardEmbed,
   formatFinalResultEmbed,
   formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
@@ -9,6 +10,7 @@ import {
 } from './spoilerFormatter.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
+import { buildEplRevealActionRow } from '../discord/interactions/eplReveal.js';
 import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
@@ -18,6 +20,7 @@ import type {
   LeagueProvider,
   TrackedMatchRecord,
 } from '../domain/types.js';
+import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 
@@ -42,6 +45,7 @@ export interface EmbedSender {
 
 export interface MatchEvaluatorOptions {
   nbaSummaryFetcher?: (eventId: string) => Promise<NbaGameSummary>;
+  eplSummaryFetcher?: (eventId: string, competitionSlug?: string) => Promise<EplMatchSummary>;
   lolSeriesSummaryFetcher?: (match: CanonicalMatch | TrackedMatchRecord) => Promise<LolSeriesSummary>;
 }
 
@@ -116,6 +120,28 @@ function detectNbaQuarterMilestone(
   const prevPeriod = readStoredPeriod(tracked.lastPayloadJson);
   if (prevPeriod !== null && prevPeriod >= 1 && currPeriod > prevPeriod) {
     return buildQuarterStage(prevPeriod);
+  }
+
+  return null;
+}
+
+function detectEplHalftimeMilestone(
+  tracked: TrackedMatchRecord,
+  snapshot: CanonicalMatch
+): { milestoneKey: string; label: string } | null {
+  if (snapshot.leagueCode !== 'epl' || snapshot.status !== 'IN_PROGRESS') {
+    return null;
+  }
+
+  const detail = snapshot.statusDetailName?.toUpperCase() ?? '';
+  const currPeriod = snapshot.period ?? 0;
+  if (detail === 'STATUS_HALFTIME') {
+    return { milestoneKey: 'epl_halftime', label: 'Halftime' };
+  }
+
+  const prevPeriod = readStoredPeriod(tracked.lastPayloadJson);
+  if (prevPeriod !== null && prevPeriod === 1 && currPeriod >= 2) {
+    return { milestoneKey: 'epl_halftime', label: 'Halftime' };
   }
 
   return null;
@@ -299,6 +325,47 @@ export class MatchEvaluator {
           }
         }
 
+        const eplMilestone = detectEplHalftimeMilestone(tracked, snapshot);
+        if (
+          eplMilestone &&
+          this.evaluatorOptions.eplSummaryFetcher &&
+          !this.matchRepo.hasDispatchedEvent(
+            guildId,
+            channelId,
+            tracked.dedupKey,
+            eplMilestone.milestoneKey
+          )
+        ) {
+          try {
+            const summary = await this.evaluatorOptions.eplSummaryFetcher(snapshot.externalMatchId);
+            const embed = formatEplLivingCardEmbed(snapshot, summary, eplMilestone.label);
+            assertNoSpoilerLeak(embed);
+            await this.sendOrEditLivingCard(
+              guildId,
+              channelId,
+              tracked.dedupKey,
+              [buildEplRevealActionRow(snapshot.externalMatchId, summary.competitionSlug)],
+              embed
+            );
+            this.matchRepo.recordDispatchedEvent(
+              guildId,
+              channelId,
+              tracked.dedupKey,
+              eplMilestone.milestoneKey,
+              null
+            );
+            this.logger.info(
+              { guildId, channelId, dedupKey: tracked.dedupKey, stage: eplMilestone.label },
+              'Updated EPL living match card at halftime'
+            );
+          } catch (err) {
+            this.logger.warn(
+              { err, dedupKey: tracked.dedupKey, stage: eplMilestone.label },
+              'Failed updating EPL living match card at halftime'
+            );
+          }
+        }
+
         if (snapshot.leagueCode === 'lol' && this.evaluatorOptions.lolSeriesSummaryFetcher) {
           try {
             const series = await this.evaluatorOptions.lolSeriesSummaryFetcher(snapshot);
@@ -397,6 +464,22 @@ export class MatchEvaluator {
               this.logger.warn(
                 { err, dedupKey: tracked.dedupKey },
                 'Failed fetching rich NBA final summary; falling back to standard final embed'
+              );
+            }
+          } else if (provider.leagueCode === 'epl' && this.evaluatorOptions.eplSummaryFetcher) {
+            try {
+              const summary = await this.evaluatorOptions.eplSummaryFetcher(
+                snapshot.externalMatchId
+              );
+              embed = formatEplLivingCardEmbed(snapshot, summary, 'Final');
+              livingComponents = [
+                buildEplRevealActionRow(snapshot.externalMatchId, summary.competitionSlug),
+              ];
+              useLivingCard = true;
+            } catch (err) {
+              this.logger.warn(
+                { err, dedupKey: tracked.dedupKey },
+                'Failed fetching rich EPL final summary; falling back to standard final embed'
               );
             }
           } else if (provider.leagueCode === 'lol' && this.evaluatorOptions.lolSeriesSummaryFetcher) {

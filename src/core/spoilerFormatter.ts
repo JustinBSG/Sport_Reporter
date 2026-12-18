@@ -331,7 +331,7 @@ export function formatEplLivingCardEmbed(
       },
       {
         name: 'Formations',
-        value: formationLine,
+        value: `||${padSpoilerContent(formationLine, 48)}||`,
       }
     )
     .setFooter({ text: 'Tap spoiler bars to reveal scores, or click below for stats & graphs.' });
