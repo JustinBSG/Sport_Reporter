@@ -21,6 +21,7 @@ import type {
   TrackedMatchRecord,
 } from '../domain/types.js';
 import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
+import { inferEplCompetitionSlug } from '../providers/espn/espnProvider.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 
@@ -379,7 +380,10 @@ export class MatchEvaluator {
           )
         ) {
           try {
-            const summary = await this.evaluatorOptions.eplSummaryFetcher(snapshot.externalMatchId);
+            const summary = await this.evaluatorOptions.eplSummaryFetcher(
+              snapshot.externalMatchId,
+              inferEplCompetitionSlug(snapshot.tournamentName, snapshot.competitionSlug)
+            );
             const embed = formatEplLivingCardEmbed(snapshot, summary, eplMilestone.label);
             assertNoSpoilerLeak(embed);
             await this.sendOrEditLivingCard(
@@ -511,7 +515,8 @@ export class MatchEvaluator {
           } else if (provider.leagueCode === 'epl' && this.evaluatorOptions.eplSummaryFetcher) {
             try {
               const summary = await this.evaluatorOptions.eplSummaryFetcher(
-                snapshot.externalMatchId
+                snapshot.externalMatchId,
+                inferEplCompetitionSlug(snapshot.tournamentName, snapshot.competitionSlug)
               );
               embed = formatEplLivingCardEmbed(snapshot, summary, 'Final');
               livingComponents = [

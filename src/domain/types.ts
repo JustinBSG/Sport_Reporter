@@ -96,6 +96,7 @@ export interface CanonicalResult {
 export interface CanonicalMatch {
   leagueCode: LeagueCode;
   source: string;
+  competitionSlug?: string;
   externalMatchId: string;
   dedupKey: string;
   tournamentName: string;
