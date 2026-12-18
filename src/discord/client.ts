@@ -45,6 +45,13 @@ import {
   type ConfigCommandInteraction,
 } from './commands/config.js';
 import {
+  eplCommandData,
+  handleEplAutocomplete,
+  handleEplCommand,
+  type EplAutocompleteInteraction,
+  type EplCommandInteraction,
+} from './commands/epl.js';
+import {
   handleHelpCommand,
   helpCommandData,
   type HelpCommandInteraction,
@@ -117,6 +124,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
     nbaCommandData.toJSON(),
+    eplCommandData.toJSON(),
     lolCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
@@ -190,6 +198,16 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         try {
           await handleNbaAutocomplete(
             interaction as unknown as NbaAutocompleteInteraction,
+            subRepo
+          );
+        } catch (err) {
+          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+          await interaction.respond([]).catch(() => undefined);
+        }
+      } else if (interaction.commandName === 'epl') {
+        try {
+          await handleEplAutocomplete(
+            interaction as unknown as EplAutocompleteInteraction,
             subRepo
           );
         } catch (err) {
@@ -311,6 +329,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
       if (interaction.commandName === 'nba') {
         await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
+          subRepo,
+          logger,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'epl') {
+        await handleEplCommand(interaction as unknown as EplCommandInteraction, {
           subRepo,
           logger,
         });
