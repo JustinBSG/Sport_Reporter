@@ -8,10 +8,13 @@ const PL_CARD_ALT = '#3f0747';
 const PL_DIVIDER = '#592061';
 const PL_TEXT = '#ffffff';
 const PL_MUTED = '#c7a4d1';
+const HEX6_PATTERN = /^[0-9a-fA-F]{6}$/;
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 function hexToRgb(hex: string): [number, number, number] | null {
   const clean = hex.replace('#', '').trim();
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  if (!HEX6_PATTERN.test(clean)) return null;
   return [
     Number.parseInt(clean.slice(0, 2), 16),
     Number.parseInt(clean.slice(2, 4), 16),
@@ -39,14 +42,14 @@ function resolveContrastPair(homeColor: string, awayColor: string): { home: stri
 }
 
 function formatScorerSummary(events: readonly EplKeyEvent[], team: EplTeamSummary): string[] {
-  const goalEvents = events.filter(
-    (e) =>
-      e.kind === 'goal' &&
-      ((e.teamId && e.teamId === team.teamId) ||
-        (e.teamName && team.teamName.toLowerCase().includes(e.teamName.toLowerCase())))
-  );
+  const teamNameLower = team.teamName.toLowerCase();
   const byPlayer = new Map<string, string[]>();
-  for (const g of goalEvents) {
+  for (const g of events) {
+    if (g.kind !== 'goal') continue;
+    const isTeamGoal =
+      (g.teamId && g.teamId === team.teamId) ||
+      (g.teamName && teamNameLower.includes(g.teamName.toLowerCase()));
+    if (!isTeamGoal) continue;
     const rawName = g.playerName ?? 'Goal';
     const lastName = rawName.split(/\s+/).at(-1) ?? rawName;
     const min = g.clockDisplay || `${g.minute}'`;
@@ -65,9 +68,7 @@ function formatScorerSummary(events: readonly EplKeyEvent[], team: EplTeamSummar
 function formatShortMatchDate(isoUtc: string): string {
   const d = new Date(isoUtc);
   if (Number.isNaN(d.getTime())) return isoUtc.slice(0, 10);
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
-  return `${days[d.getUTCDay()]} ${d.getUTCDate()} ${months[d.getUTCMonth()]}`;
+  return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
 }
 
 interface StatRowSpec {
@@ -213,11 +214,13 @@ export function renderEplMatchOverviewPng(summary: EplMatchSummary): Buffer {
   posCoords.push(`${(plotX + plotW).toFixed(1)},${midY}`);
   negCoords.push(`${(plotX + plotW).toFixed(1)},${midY}`);
 
+  const homeNameLower = summary.home.teamName.toLowerCase();
   const goalMarkers: string[] = [];
-  for (const ev of summary.keyEvents.filter((k) => k.kind === 'goal')) {
+  for (const ev of summary.keyEvents) {
+    if (ev.kind !== 'goal') continue;
     const isHome =
       (ev.teamId && ev.teamId === summary.home.teamId) ||
-      (ev.teamName && summary.home.teamName.toLowerCase().includes(ev.teamName.toLowerCase()));
+      (ev.teamName && homeNameLower.includes(ev.teamName.toLowerCase()));
     const gx = toPlotX(ev.minute);
     const gy = isHome ? midY - maxAmp - 12 : midY + maxAmp + 14;
     goalMarkers.push(

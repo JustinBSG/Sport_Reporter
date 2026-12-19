@@ -11,6 +11,13 @@ const COMPETITION_NAMES: Record<string, string> = {
   'eng.league_cup': 'Carabao Cup',
 };
 
+const STOPPAGE_CLOCK_REGEX = /(\d+)'\s*\+\s*(\d+)'?/;
+const BASE_CLOCK_REGEX = /(\d+)'?/;
+const HEX6_REGEX = /^[0-9a-fA-F]{6}$/;
+const PENALTY_TYPE_REGEX = /penalty/i;
+const PENALTY_TEXT_REGEX = /\(pen\)/i;
+const OWN_GOAL_REGEX = /own\s+goal/i;
+
 const espnStatSchema = z.object({
   name: z.string(),
   value: optionalNumber,
@@ -320,11 +327,11 @@ export function parseSoccerClockMinute(
   clockSeconds: number | undefined
 ): number {
   if (clockDisplay) {
-    const stopMatch = /(\d+)'\s*\+\s*(\d+)'?/.exec(clockDisplay);
+    const stopMatch = STOPPAGE_CLOCK_REGEX.exec(clockDisplay);
     if (stopMatch?.[1] && stopMatch[2]) {
       return Number.parseInt(stopMatch[1], 10) + Number.parseInt(stopMatch[2], 10);
     }
-    const baseMatch = /(\d+)'?/.exec(clockDisplay);
+    const baseMatch = BASE_CLOCK_REGEX.exec(clockDisplay);
     if (baseMatch?.[1]) {
       return Number.parseInt(baseMatch[1], 10);
     }
@@ -396,10 +403,16 @@ function extractRosterPlayers(
   for (const row of rosterRows) {
     const name = row.athlete?.displayName?.trim() || row.athlete?.shortName?.trim();
     if (!name) continue;
-    const statMap = new Map<string, number>();
+    let goals = 0;
+    let assists = 0;
+    let yellowCards = 0;
+    let redCards = 0;
     for (const s of row.stats ?? []) {
       const val = s.value ?? parseNumber(s.displayValue, 0);
-      statMap.set(s.name, val);
+      if (s.name === 'totalGoals') goals = val;
+      else if (s.name === 'goalAssists') assists = val;
+      else if (s.name === 'yellowCards') yellowCards = val;
+      else if (s.name === 'redCards') redCards = val;
     }
     const player: EplRosterPlayer = {
       name,
@@ -408,10 +421,10 @@ function extractRosterPlayers(
       starter: Boolean(row.starter),
       subbedIn: Boolean(row.subbedIn),
       subbedOut: Boolean(row.subbedOut),
-      goals: statMap.get('totalGoals') ?? 0,
-      assists: statMap.get('goalAssists') ?? 0,
-      yellowCards: statMap.get('yellowCards') ?? 0,
-      redCards: statMap.get('redCards') ?? 0,
+      goals,
+      assists,
+      yellowCards,
+      redCards,
     };
     if (player.starter) {
       starters.push(player);
@@ -464,14 +477,14 @@ function buildMomentumTimeline(
   const rawBins = new Array<number>(BIN_COUNT).fill(0);
   const seenPlayIds = new Set<string>();
 
+  const homeLower = homeName.toLowerCase();
+  const awayLower = awayName.toLowerCase();
   const resolveSide = (teamId: string | null, teamName: string | null): 1 | -1 | 0 => {
     if (teamId && teamId === homeTeamId) return 1;
     if (teamId && teamId === awayTeamId) return -1;
     const lowerName = (teamName ?? '').toLowerCase();
-    if (lowerName && homeName.toLowerCase().includes(lowerName)) return 1;
-    if (lowerName && lowerName.includes(homeName.toLowerCase())) return 1;
-    if (lowerName && awayName.toLowerCase().includes(lowerName)) return -1;
-    if (lowerName && lowerName.includes(awayName.toLowerCase())) return -1;
+    if (lowerName && (homeLower.includes(lowerName) || lowerName.includes(homeLower))) return 1;
+    if (lowerName && (awayLower.includes(lowerName) || lowerName.includes(awayLower))) return -1;
     return 0;
   };
 
@@ -571,7 +584,7 @@ export function parseEplMatchSummary(
     const abbreviation =
       teamRef?.abbreviation ?? teamName.slice(0, 3).toUpperCase();
     const rawColor = teamRef?.color?.replace(/^#/, '').trim();
-    const color = rawColor && /^[0-9a-fA-F]{6}$/.test(rawColor) ? `#${rawColor}` : fallbackColor;
+    const color = rawColor && HEX6_REGEX.test(rawColor) ? `#${rawColor}` : fallbackColor;
     const logoUrl = teamRef?.logos?.[0]?.href ?? null;
     const score = parseNumber(compSide?.score, 0);
     const htRaw = compSide?.linescores?.[0];
@@ -622,8 +635,8 @@ export function parseEplMatchSummary(
       period: ev.period?.number ?? 1,
       type: typeText,
       kind,
-      isPenalty: /penalty/i.test(typeText) || /\(pen\)/i.test(text),
-      isOwnGoal: Boolean(ev.ownGoal) || /own\s+goal/i.test(typeText),
+      isPenalty: PENALTY_TYPE_REGEX.test(typeText) || PENALTY_TEXT_REGEX.test(text),
+      isOwnGoal: Boolean(ev.ownGoal) || OWN_GOAL_REGEX.test(typeText),
       scoringPlay,
       teamId: ev.team?.id !== undefined ? String(ev.team.id) : null,
       teamName: ev.team?.displayName?.trim() ?? null,

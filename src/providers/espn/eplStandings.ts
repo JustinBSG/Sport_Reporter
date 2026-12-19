@@ -58,35 +58,23 @@ export interface EplStandingsResult {
   rows: EplStandingRow[];
 }
 
-function readNumStat(
-  stats: ReadonlyArray<{ name: string; value?: number; displayValue?: string }>,
-  name: string,
-  fallback: number = 0
-): number {
-  const found = stats.find((s) => s.name === name);
-  if (!found) return fallback;
-  if (found.value !== undefined && Number.isFinite(found.value)) return found.value;
-  if (found.displayValue !== undefined) {
-    const parsed = Number.parseFloat(found.displayValue);
+function toNum(stat: { value?: number; displayValue?: string }): number | undefined {
+  if (stat.value !== undefined && Number.isFinite(stat.value)) return stat.value;
+  if (stat.displayValue !== undefined) {
+    const parsed = Number.parseFloat(stat.displayValue);
     if (Number.isFinite(parsed)) return parsed;
   }
-  return fallback;
+  return undefined;
 }
 
-function readDisplayStat(
-  stats: ReadonlyArray<{ name: string; value?: number; displayValue?: string }>,
-  name: string,
-  fallback: string = '0'
-): string {
-  const found = stats.find((s) => s.name === name);
-  if (!found) return fallback;
-  if (found.displayValue !== undefined && found.displayValue.trim().length > 0) {
-    return found.displayValue.trim();
+function toDisplay(stat: { value?: number; displayValue?: string }): string | undefined {
+  if (stat.displayValue !== undefined && stat.displayValue.trim().length > 0) {
+    return stat.displayValue.trim();
   }
-  if (found.value !== undefined && Number.isFinite(found.value)) {
-    return found.value > 0 ? `+${found.value}` : String(found.value);
+  if (stat.value !== undefined && Number.isFinite(stat.value)) {
+    return stat.value > 0 ? `+${stat.value}` : String(stat.value);
   }
-  return fallback;
+  return undefined;
 }
 
 export function parseEplStandings(raw: unknown): EplStandingsResult {
@@ -95,14 +83,41 @@ export function parseEplStandings(raw: unknown): EplStandingsResult {
   const entries = group?.standings?.entries ?? [];
 
   const rows: EplStandingRow[] = entries.map((entry, idx) => {
-    const stats = entry.stats;
-    const rank = readNumStat(stats, 'rank', idx + 1);
-    const played = readNumStat(stats, 'gamesPlayed', 0);
-    const wins = readNumStat(stats, 'wins', 0);
-    const draws = readNumStat(stats, 'ties', 0);
-    const losses = readNumStat(stats, 'losses', 0);
-    const points = readNumStat(stats, 'points', 0);
-    const goalDiff = readDisplayStat(stats, 'pointDifferential', '0');
+    let rank = idx + 1;
+    let played = 0;
+    let wins = 0;
+    let draws = 0;
+    let losses = 0;
+    let points = 0;
+    let goalDiff = '0';
+
+    for (const s of entry.stats) {
+      switch (s.name) {
+        case 'rank':
+          rank = toNum(s) ?? rank;
+          break;
+        case 'gamesPlayed':
+          played = toNum(s) ?? played;
+          break;
+        case 'wins':
+          wins = toNum(s) ?? wins;
+          break;
+        case 'ties':
+          draws = toNum(s) ?? draws;
+          break;
+        case 'losses':
+          losses = toNum(s) ?? losses;
+          break;
+        case 'points':
+          points = toNum(s) ?? points;
+          break;
+        case 'pointDifferential':
+          goalDiff = toDisplay(s) ?? goalDiff;
+          break;
+        default:
+          break;
+      }
+    }
 
     return {
       rank,

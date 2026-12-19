@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
 import { isHttp429Error } from '../lol/newsProvider.js';
-import { extractAtomLinkHref, extractXmlTag } from '../xml.js';
+import { parseRssOrAtomEntries } from '../xml.js';
 
 const EPL_NEWS_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news';
 const REDDIT_SOCCER_NEW_RSS_URL = 'https://www.reddit.com/r/soccer/new.rss';
@@ -158,49 +158,14 @@ export function parseEplRssFeed(
   source: 'reddit' | 'google_news',
   limit: number = 10
 ): EplNewsItem[] {
-  const items: EplNewsItem[] = [];
   const prefix = source === 'google_news' ? 'epl_gnews' : 'epl_reddit';
-
-  const rssItemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = rssItemRegex.exec(xml)) !== null && items.length < limit) {
-    const block = match[1] ?? '';
-    const title = extractXmlTag(block, 'title');
-    if (!title) continue;
-    const url = extractXmlTag(block, 'link');
-    const pubDate = extractXmlTag(block, 'pubDate');
-    const guid = extractXmlTag(block, 'guid') ?? url ?? title;
-    items.push({
-      itemKey: `${prefix}:${hashShort(guid)}`,
-      source,
-      headline: title,
-      url,
-      publishedAt: normalizeIsoTimestamp(pubDate),
-    });
-  }
-
-  if (items.length > 0) {
-    return items;
-  }
-
-  const atomEntryRegex = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
-  while ((match = atomEntryRegex.exec(xml)) !== null && items.length < limit) {
-    const block = match[1] ?? '';
-    const title = extractXmlTag(block, 'title');
-    if (!title) continue;
-    const url = extractAtomLinkHref(block) ?? extractXmlTag(block, 'link');
-    const updated = extractXmlTag(block, 'updated') ?? extractXmlTag(block, 'published');
-    const entryId = extractXmlTag(block, 'id') ?? url ?? title;
-    items.push({
-      itemKey: `${prefix}:${hashShort(entryId)}`,
-      source,
-      headline: title,
-      url,
-      publishedAt: normalizeIsoTimestamp(updated),
-    });
-  }
-
-  return items;
+  return parseRssOrAtomEntries(xml, limit).map((entry) => ({
+    itemKey: `${prefix}:${hashShort(entry.id)}`,
+    source,
+    headline: entry.title,
+    url: entry.url,
+    publishedAt: normalizeIsoTimestamp(entry.publishedRaw),
+  }));
 }
 
 export async function fetchSoccerSubredditNewRss(

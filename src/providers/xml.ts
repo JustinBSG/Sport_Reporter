@@ -1,20 +1,32 @@
 const XML_TAG_REGEX_CACHE = new Map<string, RegExp>();
 const ATOM_LINK_HREF_REGEX = /<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i;
+const RSS_ITEM_REGEX = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+const ATOM_ENTRY_REGEX = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+
+export interface ParsedFeedEntry {
+  title: string;
+  url: string | null;
+  publishedRaw: string | null;
+  id: string;
+}
 
 export function decodeXmlEntities(raw: string): string {
   const withoutCdata = raw.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1').trim();
-  return withoutCdata
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_match, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16))
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+  const decoded = !withoutCdata.includes('&')
+    ? withoutCdata
+    : withoutCdata
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&#(\d+);/g, (_match, dec: string) =>
+          String.fromCodePoint(Number.parseInt(dec, 10))
+        )
+        .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) =>
+          String.fromCodePoint(Number.parseInt(hex, 16))
+        );
+  return decoded.replace(/\s+/g, ' ').trim();
 }
 
 export function extractXmlTag(block: string, tagName: string): string | null {
@@ -34,4 +46,36 @@ export function extractXmlTag(block: string, tagName: string): string | null {
 export function extractAtomLinkHref(block: string): string | null {
   const match = ATOM_LINK_HREF_REGEX.exec(block);
   return match?.[1] ? decodeXmlEntities(match[1]) : null;
+}
+
+export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEntry[] {
+  const entries: ParsedFeedEntry[] = [];
+
+  for (const match of xml.matchAll(RSS_ITEM_REGEX)) {
+    if (entries.length >= limit) break;
+    const block = match[1] ?? '';
+    const title = extractXmlTag(block, 'title');
+    if (!title) continue;
+    const url = extractXmlTag(block, 'link');
+    const publishedRaw = extractXmlTag(block, 'pubDate');
+    const id = extractXmlTag(block, 'guid') ?? url ?? title;
+    entries.push({ title, url, publishedRaw, id });
+  }
+
+  if (entries.length > 0) {
+    return entries;
+  }
+
+  for (const match of xml.matchAll(ATOM_ENTRY_REGEX)) {
+    if (entries.length >= limit) break;
+    const block = match[1] ?? '';
+    const title = extractXmlTag(block, 'title');
+    if (!title) continue;
+    const url = extractAtomLinkHref(block) ?? extractXmlTag(block, 'link');
+    const publishedRaw = extractXmlTag(block, 'updated') ?? extractXmlTag(block, 'published');
+    const id = extractXmlTag(block, 'id') ?? url ?? title;
+    entries.push({ title, url, publishedRaw, id });
+  }
+
+  return entries;
 }

@@ -59,13 +59,21 @@ const RESVG_RENDER_OPTIONS: ResvgRenderOptions = {
   font: RESVG_FONT_CONFIG,
 };
 
+const XML_ESCAPE_TEST_RE = /[&<>"']/;
+const XML_ESCAPE_RE = /[&<>"']/g;
+const XML_ENTITY_MAP: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+};
+
 export function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+  if (!XML_ESCAPE_TEST_RE.test(raw)) {
+    return raw;
+  }
+  return raw.replace(XML_ESCAPE_RE, (ch) => XML_ENTITY_MAP[ch] ?? ch);
 }
 
 export function svgToPngBuffer(svg: string): Buffer {
