@@ -2,6 +2,7 @@ import type { ActionRowBuilder, ButtonBuilder, EmbedBuilder } from 'discord.js';
 import type { AppLogger } from './logger.js';
 import {
   assertNoSpoilerLeak,
+  formatEplLivingCardEmbed,
   formatFinalResultEmbed,
   formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
@@ -9,6 +10,7 @@ import {
 } from './spoilerFormatter.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
+import { buildEplRevealActionRow } from '../discord/interactions/eplReveal.js';
 import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
@@ -18,6 +20,8 @@ import type {
   LeagueProvider,
   TrackedMatchRecord,
 } from '../domain/types.js';
+import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
+import { inferEplCompetitionSlug } from '../providers/espn/espnProvider.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 
@@ -42,7 +46,11 @@ export interface EmbedSender {
 
 export interface MatchEvaluatorOptions {
   nbaSummaryFetcher?: (eventId: string) => Promise<NbaGameSummary>;
-  lolSeriesSummaryFetcher?: (match: CanonicalMatch | TrackedMatchRecord) => Promise<LolSeriesSummary>;
+  eplSummaryFetcher?: (eventId: string, competitionSlug?: string) => Promise<EplMatchSummary>;
+  lolSeriesSummaryFetcher?: (
+    match: CanonicalMatch | TrackedMatchRecord,
+    isNewGame?: (number: number) => boolean
+  ) => Promise<LolSeriesSummary | null>;
 }
 
 const PRE_GAME_WINDOW_MS = 75 * 60 * 1000;
@@ -61,22 +69,28 @@ function computeScoreSignature(result: CanonicalResult): string {
   return `${result.homeScore}-${result.awayScore}-${result.winnerTeamId ?? 'draw'}`;
 }
 
-function readPendingScoreSignature(lastPayloadJson: string): string | null {
+function readPayload(json: string): { period?: number; displayClock?: string; pendingScoreSig?: string } {
   try {
-    const parsed = JSON.parse(lastPayloadJson) as { pendingScoreSig?: unknown };
-    return typeof parsed.pendingScoreSig === 'string' ? parsed.pendingScoreSig : null;
+    const { period, displayClock, pendingScoreSig } = JSON.parse(json);
+    return {
+      period: Number.isFinite(period) ? period : undefined,
+      displayClock: typeof displayClock === 'string' ? displayClock : undefined,
+      pendingScoreSig: typeof pendingScoreSig === 'string' ? pendingScoreSig : undefined,
+    };
   } catch {
-    return null;
+    return {};
   }
 }
 
-function readStoredPeriod(lastPayloadJson: string): number | null {
-  try {
-    const parsed = JSON.parse(lastPayloadJson) as { period?: unknown };
-    return typeof parsed.period === 'number' && Number.isFinite(parsed.period) ? parsed.period : null;
-  } catch {
+export function parseEplMatchMinute(displayClock?: string): number | null {
+  if (!displayClock) {
     return null;
   }
+  const match = /(\d+)/.exec(displayClock.trim());
+  if (!match?.[1]) {
+    return null;
+  }
+  return Number.parseInt(match[1], 10);
 }
 
 function buildQuarterStage(period: number): { milestoneKey: string; label: string } {
@@ -113,9 +127,31 @@ function detectNbaQuarterMilestone(
     return buildQuarterStage(currPeriod);
   }
 
-  const prevPeriod = readStoredPeriod(tracked.lastPayloadJson);
-  if (prevPeriod !== null && prevPeriod >= 1 && currPeriod > prevPeriod) {
+  const prevPeriod = readPayload(tracked.lastPayloadJson).period;
+  if (prevPeriod !== undefined && prevPeriod >= 1 && currPeriod > prevPeriod) {
     return buildQuarterStage(prevPeriod);
+  }
+
+  return null;
+}
+
+function detectEplHalftimeMilestone(
+  tracked: TrackedMatchRecord,
+  snapshot: CanonicalMatch
+): { milestoneKey: string; label: string } | null {
+  if (snapshot.leagueCode !== 'epl' || snapshot.status !== 'IN_PROGRESS') {
+    return null;
+  }
+
+  const detail = snapshot.statusDetailName?.toUpperCase() ?? '';
+  const currPeriod = snapshot.period ?? 0;
+  if (detail === 'STATUS_HALFTIME') {
+    return { milestoneKey: 'epl_halftime', label: 'Halftime' };
+  }
+
+  const prevPeriod = readPayload(tracked.lastPayloadJson).period;
+  if (prevPeriod === 1 && currPeriod >= 2) {
+    return { milestoneKey: 'epl_halftime', label: 'Halftime' };
   }
 
   return null;
@@ -145,28 +181,27 @@ export class MatchEvaluator {
     private readonly evaluatorOptions: MatchEvaluatorOptions = {}
   ) {}
 
-  hasClosingNbaMatch(guildId: string, now: Date = new Date()): boolean {
-    const activeNba = this.matchRepo.listActiveWindowMatches(guildId, 'nba', now);
-    return activeNba.some((match) => {
-      if (match.status === 'FINAL_PENDING') {
-        return true;
-      }
-      if (match.status === 'IN_PROGRESS') {
-        return (readStoredPeriod(match.lastPayloadJson) ?? 0) >= 4;
-      }
-      return false;
+  hasClosingNbaMatch(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'nba');
+  }
+
+  hasLiveLolMatch(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'lol');
+  }
+
+  hasClosingEplMatch(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'epl');
+  }
+
+  // Live and pending matches stay active regardless of the scheduled start time.
+  hasFastPollMatch(guildId: string, _now?: Date, league?: LeagueCode): boolean {
+    return this.matchRepo.listLiveMatches(guildId).some((match) => {
+      if (league && match.leagueCode !== league) return false;
+      if (match.status === 'FINAL_PENDING' || match.leagueCode === 'lol') return true;
+      const { period = 0, displayClock } = readPayload(match.lastPayloadJson);
+      if (match.leagueCode === 'nba') return period >= 4;
+      return period >= 3 || (period >= 2 && (parseEplMatchMinute(displayClock) ?? 0) >= 75);
     });
-  }
-
-  hasLiveLolMatch(guildId: string, now: Date = new Date()): boolean {
-    const activeLol = this.matchRepo.listActiveWindowMatches(guildId, 'lol', now);
-    return activeLol.some(
-      (match) => match.status === 'IN_PROGRESS' || match.status === 'FINAL_PENDING'
-    );
-  }
-
-  hasFastPollMatch(guildId: string, now: Date = new Date()): boolean {
-    return this.hasClosingNbaMatch(guildId, now) || this.hasLiveLolMatch(guildId, now);
   }
 
   async syncSchedule(
@@ -178,13 +213,9 @@ export class MatchEvaluator {
     const matches = await provider.fetchSchedule(daysAhead);
     const nowMs = now.getTime();
 
-    for (const match of matches) {
-      const initialState = isOldFinishedMatch(match, nowMs, isInitialDbSeed)
-        ? 'FINAL_SKIPPED'
-        : 'SCHEDULED';
-      this.matchRepo.upsertScheduledMatch(match, initialState);
-    }
-
+    this.matchRepo.syncSchedule(matches, (match) =>
+      isOldFinishedMatch(match, nowMs, isInitialDbSeed) ? 'FINAL_SKIPPED' : 'SCHEDULED'
+    );
     return matches.length;
   }
 
@@ -198,8 +229,6 @@ export class MatchEvaluator {
       return { preGameSent: 0, finalSent: 0 };
     }
 
-    const snapshots = await provider.fetchActiveMatches(activeMatches);
-    const snapshotByDedup = new Map(snapshots.map((item) => [item.dedupKey, item]));
     const channelId = this.settingsRepo.resolveChannelForLeague(guildId, provider.leagueCode);
 
     if (!channelId) {
@@ -209,6 +238,10 @@ export class MatchEvaluator {
       );
       return { preGameSent: 0, finalSent: 0 };
     }
+
+    const snapshots = await provider.fetchActiveMatches(activeMatches);
+    const snapshotByDedup = new Map<string, CanonicalMatch>();
+    for (const item of snapshots) snapshotByDedup.set(item.dedupKey, item);
 
     let preGameSent = 0;
     let finalSent = 0;
@@ -234,16 +267,11 @@ export class MatchEvaluator {
         continue;
       }
 
-      const sentPre = await this.maybeSendPreGame(
-        guildId,
-        channelId,
-        provider,
-        tracked,
-        snapshot,
-        nowMs
-      );
-      if (sentPre) {
-        preGameSent += 1;
+      if (snapshot.status === 'SCHEDULED') {
+        if (await this.maybeSendPreGame(guildId, channelId, provider, tracked, snapshot, nowMs)) {
+          preGameSent++;
+        }
+        continue;
       }
 
       if (snapshot.status === 'POSTPONED' || snapshot.status === 'CANCELLED') {
@@ -258,91 +286,21 @@ export class MatchEvaluator {
       }
 
       if (snapshot.status === 'IN_PROGRESS') {
-        const milestone = detectNbaQuarterMilestone(tracked, snapshot);
-        if (
-          milestone &&
-          this.evaluatorOptions.nbaSummaryFetcher &&
-          !this.matchRepo.hasDispatchedEvent(
-            guildId,
-            channelId,
-            tracked.dedupKey,
-            milestone.milestoneKey
-          )
-        ) {
-          try {
-            const summary = await this.evaluatorOptions.nbaSummaryFetcher(snapshot.externalMatchId);
-            const embed = formatNbaLivingCardEmbed(snapshot, summary, milestone.label);
-            assertNoSpoilerLeak(embed);
-            await this.sendOrEditLivingCard(
-              guildId,
-              channelId,
-              tracked.dedupKey,
-              [buildNbaRevealActionRow(snapshot.externalMatchId)],
-              embed
-            );
-            this.matchRepo.recordDispatchedEvent(
-              guildId,
-              channelId,
-              tracked.dedupKey,
-              milestone.milestoneKey,
-              null
-            );
-            this.logger.info(
-              { guildId, channelId, dedupKey: tracked.dedupKey, stage: milestone.label },
-              'Updated NBA living match card at quarter break'
-            );
-          } catch (err) {
-            this.logger.warn(
-              { err, dedupKey: tracked.dedupKey, stage: milestone.label },
-              'Failed updating NBA living match card at quarter break'
-            );
-          }
-        }
-
-        if (snapshot.leagueCode === 'lol' && this.evaluatorOptions.lolSeriesSummaryFetcher) {
-          try {
-            const series = await this.evaluatorOptions.lolSeriesSummaryFetcher(snapshot);
-            const newGames = series.games.filter(
-              (g) =>
-                !this.matchRepo.hasDispatchedEvent(
-                  guildId,
-                  channelId,
-                  tracked.dedupKey,
-                  `lol_game_${g.gameNumber}`
-                )
-            );
-            if (newGames.length > 0) {
-              const latestGame = newGames[newGames.length - 1]!;
-              const stageLabel = `Game ${latestGame.gameNumber} Complete`;
-              const embed = formatLolLivingCardEmbed(snapshot, series, stageLabel);
-              assertNoSpoilerLeak(embed);
-              await this.sendOrEditLivingCard(
-                guildId,
-                channelId,
-                tracked.dedupKey,
-                [buildLolRevealActionRow(snapshot.externalMatchId)],
-                embed
-              );
-              for (const g of newGames) {
-                this.matchRepo.recordDispatchedEvent(
-                  guildId,
-                  channelId,
-                  tracked.dedupKey,
-                  `lol_game_${g.gameNumber}`,
-                  null
-                );
-              }
-              this.logger.info(
-                { guildId, channelId, dedupKey: tracked.dedupKey, stage: stageLabel },
-                'Updated LoL living match card after map completion'
-              );
+        try {
+          const card = await this.buildLivingCard(guildId, channelId, tracked, snapshot);
+          if (card) {
+            assertNoSpoilerLeak(card.embed);
+            await this.sendOrEditLivingCard(guildId, channelId, tracked.dedupKey, [card.button], card.embed);
+            for (const key of card.events) {
+              this.matchRepo.recordDispatchedEvent(guildId, channelId, tracked.dedupKey, key, null);
             }
-          } catch (err) {
-            this.logger.warn(
-              { err, dedupKey: tracked.dedupKey },
-              'Failed updating LoL living match card mid-series'
+            this.logger.info(
+              { guildId, channelId, dedupKey: tracked.dedupKey, events: card.events },
+              'Updated living match card'
             );
           }
+        } catch (err) {
+          this.logger.warn({ err, dedupKey: tracked.dedupKey }, 'Failed updating living match card');
         }
 
         this.matchRepo.updateMatchState(
@@ -357,7 +315,7 @@ export class MatchEvaluator {
 
       if (snapshot.status === 'FINAL' && snapshot.result) {
         const scoreSig = computeScoreSignature(snapshot.result);
-        const prevSig = readPendingScoreSignature(tracked.lastPayloadJson);
+        const prevSig = readPayload(tracked.lastPayloadJson).pendingScoreSig;
         const isConfirmedSecondPoll =
           tracked.status === 'FINAL_PENDING' &&
           prevSig === scoreSig &&
@@ -382,46 +340,17 @@ export class MatchEvaluator {
             'final_result'
           )
         ) {
-          let embed = formatFinalResultEmbed(snapshot, snapshot.result);
-          let useLivingCard = false;
-          let livingComponents = [buildNbaRevealActionRow(snapshot.externalMatchId)];
-
-          if (provider.leagueCode === 'nba' && this.evaluatorOptions.nbaSummaryFetcher) {
-            try {
-              const summary = await this.evaluatorOptions.nbaSummaryFetcher(
-                snapshot.externalMatchId
-              );
-              embed = formatNbaLivingCardEmbed(snapshot, summary, 'Final');
-              useLivingCard = true;
-            } catch (err) {
-              this.logger.warn(
-                { err, dedupKey: tracked.dedupKey },
-                'Failed fetching rich NBA final summary; falling back to standard final embed'
-              );
-            }
-          } else if (provider.leagueCode === 'lol' && this.evaluatorOptions.lolSeriesSummaryFetcher) {
-            try {
-              const series = await this.evaluatorOptions.lolSeriesSummaryFetcher(snapshot);
-              embed = formatLolLivingCardEmbed(snapshot, series, 'Final');
-              livingComponents = [buildLolRevealActionRow(snapshot.externalMatchId)];
-              useLivingCard = true;
-            } catch (err) {
-              this.logger.warn(
-                { err, dedupKey: tracked.dedupKey },
-                'Failed fetching rich LoL final summary; falling back to standard final embed'
-              );
-            }
-          }
-
+          const card = await this.buildLivingCard(guildId, channelId, tracked, snapshot).catch((err) => {
+            this.logger.warn(
+              { err, dedupKey: tracked.dedupKey },
+              'Failed fetching final summary, falling back to standard final embed'
+            );
+            return null;
+          });
+          const embed = card?.embed ?? formatFinalResultEmbed(snapshot, snapshot.result);
           assertNoSpoilerLeak(embed);
-          const messageId = useLivingCard
-            ? await this.sendOrEditLivingCard(
-                guildId,
-                channelId,
-                tracked.dedupKey,
-                livingComponents,
-                embed
-              )
+          const messageId = card
+            ? await this.sendOrEditLivingCard(guildId, channelId, tracked.dedupKey, [card.button], embed)
             : await this.sender.sendEmbed(channelId, embed);
 
           this.matchRepo.recordDispatchedEvent(
@@ -449,6 +378,61 @@ export class MatchEvaluator {
     }
 
     return { preGameSent, finalSent };
+  }
+
+  private async buildLivingCard(
+    guildId: string,
+    channelId: string,
+    tracked: TrackedMatchRecord,
+    snapshot: CanonicalMatch
+  ) {
+    const { nbaSummaryFetcher, eplSummaryFetcher, lolSeriesSummaryFetcher } = this.evaluatorOptions;
+    const { leagueCode, externalMatchId } = snapshot;
+    const final = snapshot.status === 'FINAL';
+    const unseen = (event: string) =>
+      !this.matchRepo.hasDispatchedEvent(guildId, channelId, tracked.dedupKey, event);
+
+    if (leagueCode === 'lol') {
+      if (!lolSeriesSummaryFetcher) return null;
+      const isNewGame = (number: number) => unseen(`lol_game_${number}`);
+      const series = await lolSeriesSummaryFetcher(snapshot, final ? undefined : isNewGame);
+      if (!series) return null;
+      const games = final ? [] : series.games.filter((game) => isNewGame(game.gameNumber));
+      const latest = games.at(-1);
+      if (!final && !latest) return null;
+      const label = latest ? `Game ${latest.gameNumber} Complete` : 'Final';
+      return {
+        embed: formatLolLivingCardEmbed(snapshot, series, label),
+        button: buildLolRevealActionRow(externalMatchId),
+        events: games.map((game) => `lol_game_${game.gameNumber}`),
+      };
+    }
+
+    const milestone = final ? null : leagueCode === 'nba'
+      ? detectNbaQuarterMilestone(tracked, snapshot)
+      : detectEplHalftimeMilestone(tracked, snapshot);
+    if (!final && (!milestone || !unseen(milestone.milestoneKey))) return null;
+    const label = milestone?.label ?? 'Final';
+    const events = milestone ? [milestone.milestoneKey] : [];
+
+    if (leagueCode === 'nba' && nbaSummaryFetcher) {
+      const summary = await nbaSummaryFetcher(externalMatchId);
+      return {
+        embed: formatNbaLivingCardEmbed(snapshot, summary, label),
+        button: buildNbaRevealActionRow(externalMatchId),
+        events,
+      };
+    }
+    if (leagueCode === 'epl' && eplSummaryFetcher) {
+      const slug = inferEplCompetitionSlug(snapshot.tournamentName, snapshot.competitionSlug);
+      const summary = await eplSummaryFetcher(externalMatchId, slug);
+      return {
+        embed: formatEplLivingCardEmbed(snapshot, summary, label),
+        button: buildEplRevealActionRow(externalMatchId, summary.competitionSlug),
+        events,
+      };
+    }
+    return null;
   }
 
   private async sendOrEditLivingCard(
@@ -499,16 +483,15 @@ export class MatchEvaluator {
     snapshot: CanonicalMatch,
     nowMs: number
   ): Promise<boolean> {
-    if (snapshot.status !== 'SCHEDULED') {
-      return false;
-    }
-
     if (this.matchRepo.hasDispatchedEvent(guildId, channelId, tracked.dedupKey, 'pregame_roster')) {
       return false;
     }
 
     const startMs = Date.parse(tracked.scheduledStartUtc);
-    if (Number.isNaN(startMs) || nowMs < startMs - PRE_GAME_WINDOW_MS) {
+    const windowMs = provider.expectedRostersOnly && provider.leagueCode === 'lol'
+      ? LOL_EXPECTED_ROSTER_WINDOW_MS
+      : PRE_GAME_WINDOW_MS;
+    if (Number.isNaN(startMs) || nowMs < startMs - windowMs) {
       return false;
     }
 

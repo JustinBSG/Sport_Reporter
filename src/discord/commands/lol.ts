@@ -1,12 +1,6 @@
-import {
-  EmbedBuilder,
-  MessageFlags,
-  SlashCommandBuilder,
-  type AttachmentBuilder,
-} from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { LEAGUE_BRANDING } from '../../core/leagueBranding.js';
 import type { AppLogger } from '../../core/logger.js';
-import { formatDiscordTimestamp } from '../../core/spoilerFormatter.js';
 import type { SubscriptionRepository } from '../../db/subscriptions.js';
 import type { CanonicalMatch } from '../../domain/types.js';
 import {
@@ -25,8 +19,14 @@ import {
   type LolStandingsResult,
 } from '../../providers/lol/lolStandings.js';
 import { createLolRiotProvider } from '../../providers/lol/riotProvider.js';
-import { fetchJson, type JsonFetcher } from '../../providers/http.js';
+import type { JsonFetcher } from '../../providers/http.js';
 import { buildLolRevealPayload } from '../interactions/lolReveal.js';
+import {
+  showSchedule,
+  teamAutocomplete,
+  type SportAutocompleteInteraction,
+  type SportCommandInteraction,
+} from './sport.js';
 
 const LOL_EMBED_COLOR = LEAGUE_BRANDING.lol.color;
 const MAX_FIELD_LEN = 1024;
@@ -84,31 +84,10 @@ export const lolCommandData = new SlashCommandBuilder()
       )
   );
 
-export interface LolAutocompleteInteraction {
-  options: {
-    getFocused(required: true): { name: string; value: string };
-  };
-  respond(choices: Array<{ name: string; value: string }>): Promise<unknown>;
-}
-
-export interface LolCommandInteraction {
-  guildId: string | null;
-  user: {
-    id: string;
-    username: string;
-  };
-  options: {
-    getSubcommand(): string;
-    getString(name: string, required?: boolean): string | null;
-    getInteger(name: string, required?: boolean): number | null;
-  };
-  deferReply(options: { flags?: MessageFlags.Ephemeral }): Promise<unknown>;
-  editReply(options: {
-    content?: string;
-    embeds?: EmbedBuilder[];
-    files?: AttachmentBuilder[];
-  }): Promise<unknown>;
-}
+export type LolAutocompleteInteraction = SportAutocompleteInteraction;
+export type LolCommandInteraction = SportCommandInteraction & {
+  options: { getInteger(name: string, required?: boolean): number | null };
+};
 
 export interface LolCommandDeps {
   subRepo: SubscriptionRepository;
@@ -138,50 +117,14 @@ function formatStandingsTable(rows: LolStandingsResult['rows']): string {
   return block.length <= MAX_FIELD_LEN ? block : `${block.slice(0, MAX_FIELD_LEN - 4)}\n\`\`\``;
 }
 
-function resolveLolTeam(
-  subRepo: SubscriptionRepository,
-  rawQuery: string
-): { externalTeamId: string; displayName: string } | null {
-  const matches = subRepo.searchCatalog('lol', rawQuery, 5);
-  if (matches.length === 0) {
-    return null;
-  }
-  const normalized = rawQuery.trim().toLowerCase();
-  const exact = matches.find(
-    (m) =>
-      m.externalTeamId.toLowerCase() === normalized ||
-      m.displayName.toLowerCase() === normalized ||
-      m.aliases.some((a) => a.toLowerCase() === normalized)
-  );
-  const picked = exact ?? matches[0]!;
-  return { externalTeamId: picked.externalTeamId, displayName: picked.displayName };
-}
-
-export async function handleLolAutocomplete(
-  interaction: LolAutocompleteInteraction,
-  subRepo: SubscriptionRepository
-): Promise<void> {
-  const focused = interaction.options.getFocused(true);
-  if (focused.name !== 'team') {
-    await interaction.respond([]);
-    return;
-  }
-
-  const matches = subRepo.searchCatalog('lol', focused.value, 25);
-  await interaction.respond(
-    matches.map((team) => ({
-      name: `${team.displayName} (${team.aliases[0] ?? team.externalTeamId})`.slice(0, 100),
-      value: team.externalTeamId,
-    }))
-  );
-}
+export const handleLolAutocomplete = teamAutocomplete('lol');
 
 export async function handleLolCommand(
   interaction: LolCommandInteraction,
   deps: LolCommandDeps
 ): Promise<void> {
   const subcommand = interaction.options.getSubcommand();
-  const fetcher = deps.fetcher ?? fetchJson;
+  const fetcher = deps.fetcher;
   const now = (deps.nowProvider ?? (() => new Date()))();
 
   if (subcommand === 'standings') {
@@ -213,56 +156,11 @@ export async function handleLolCommand(
     return;
   }
 
+  const riotOptions = { apiKey: deps.riotApiKey, fetcher, nowProvider: () => now };
   if (subcommand === 'schedule') {
-    const rawTeam = interaction.options.getString('team', false);
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    let resolvedTeam: { externalTeamId: string; displayName: string } | null = null;
-    if (rawTeam) {
-      resolvedTeam = resolveLolTeam(deps.subRepo, rawTeam);
-      if (!resolvedTeam) {
-        await interaction.editReply({
-          content: `Could not match LoL team "${rawTeam}". Use autocomplete or check team spelling.`,
-        });
-        return;
-      }
-    }
-
-    const scheduleFetcher =
-      deps.scheduleFetcher ??
-      (() => createLolRiotProvider({ apiKey: deps.riotApiKey, fetcher, nowProvider: () => now }).fetchSchedule(14));
-    const allMatches = await scheduleFetcher();
-    const upcoming = allMatches
-      .filter((m) => m.status === 'SCHEDULED' || m.status === 'IN_PROGRESS')
-      .filter((m) =>
-        resolvedTeam
-          ? m.homeTeamId === resolvedTeam.externalTeamId ||
-            m.awayTeamId === resolvedTeam.externalTeamId
-          : true
-      )
-      .sort((a, b) => Date.parse(a.scheduledStartUtc) - Date.parse(b.scheduledStartUtc))
-      .slice(0, 10);
-
-    const title = resolvedTeam
-      ? `${LEAGUE_BRANDING.lol.emoji} Upcoming LoL Schedule — ${resolvedTeam.displayName}`
-      : `${LEAGUE_BRANDING.lol.emoji} Upcoming LoL Esports Schedule`;
-    const lines = upcoming.map(
-      (m) => `• **[${m.tournamentName}] ${m.homeName} vs ${m.awayName}** — ${formatDiscordTimestamp(m.scheduledStartUtc)}`
+    return showSchedule('lol', interaction, deps.subRepo, now, () =>
+      deps.scheduleFetcher?.() ?? createLolRiotProvider(riotOptions).fetchSchedule(14)
     );
-
-    const embed = new EmbedBuilder()
-      .setColor(LOL_EMBED_COLOR)
-      .setAuthor({ name: LEAGUE_BRANDING.lol.authorText })
-      .setTitle(title)
-      .setDescription(
-        lines.length > 0
-          ? lines.join('\n')
-          : 'No upcoming scheduled LoL Esports matches found.'
-      )
-      .setTimestamp(now);
-
-    await interaction.editReply({ embeds: [embed] });
-    return;
   }
 
   if (subcommand === 'last') {
@@ -270,7 +168,7 @@ export async function handleLolCommand(
     const gameNumber = interaction.options.getInteger('game', false) ?? undefined;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const resolvedTeam = rawTeam ? resolveLolTeam(deps.subRepo, rawTeam) : null;
+    const resolvedTeam = rawTeam ? deps.subRepo.searchCatalog('lol', rawTeam, 1)[0] : null;
     if (!resolvedTeam) {
       await interaction.editReply({
         content: `Could not match LoL team "${rawTeam ?? ''}". Pick a team from the LoL autocomplete list.`,
@@ -280,7 +178,7 @@ export async function handleLolCommand(
 
     const scheduleFetcher =
       deps.scheduleFetcher ??
-      (() => createLolRiotProvider({ apiKey: deps.riotApiKey, fetcher, nowProvider: () => now }).fetchSchedule(30));
+      (() => createLolRiotProvider(riotOptions).fetchSchedule(30));
     const allMatches = await scheduleFetcher();
     const latestFinal = allMatches
       .filter(
@@ -300,6 +198,7 @@ export async function handleLolCommand(
 
     const series = await (deps.seriesSummaryFetcher ?? fetchLolSeriesSummary)({
       matchId: latestFinal.externalMatchId,
+      gameNumber,
       teamAId: latestFinal.homeTeamId,
       teamBId: latestFinal.awayTeamId,
       scheduledStartUtc: latestFinal.scheduledStartUtc,
@@ -324,7 +223,7 @@ export async function handleLolCommand(
           includeMvp: series.completed && gameNumber === undefined,
         }).catch(() => createEmptyLolChartAssets());
 
-    const payload = buildLolRevealPayload(series, { gameNumber, assets });
+    const payload = await buildLolRevealPayload(series, { gameNumber, assets });
     await interaction.editReply(payload);
   }
 }

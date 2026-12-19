@@ -1,6 +1,6 @@
 {
   "name": "sport-reporter",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Private Discord bot reporting pre-game rosters and spoiler-safe results for NBA, LCK/LoL Esports, and English Premier League.",
   "type": "module",
@@ -22,6 +22,11 @@
     "preview:nba-news": "tsx src/scripts/previewAlerts.ts nba-news",
     "preview:nba-trades": "tsx src/scripts/previewAlerts.ts nba-trades",
     "preview:epl": "tsx src/scripts/previewAlerts.ts epl",
+    "preview:epl-graphs": "tsx src/scripts/previewAlerts.ts epl-graphs",
+    "preview:epl-arsenal": "tsx src/scripts/previewAlerts.ts epl-graphs 401878746",
+    "preview:epl-living": "tsx src/scripts/previewAlerts.ts epl-living 401878746",
+    "preview:epl-news": "tsx src/scripts/previewAlerts.ts epl-news",
+    "preview:epl-transfers": "tsx src/scripts/previewAlerts.ts epl-transfers",
     "preview:lol": "tsx src/scripts/previewAlerts.ts lol",
     "preview:lol-worlds": "tsx src/scripts/previewAlerts.ts lol-graphs 115660540726095121",
     "preview:lol-living": "tsx src/scripts/previewAlerts.ts lol-living 115660540726095121",
@@ -31,7 +36,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^12.11.1",
     "discord.js": "^14.19.3",
     "dotenv": "^16.5.0",
     "pino": "^9.6.0",
@@ -48,7 +53,7 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "better-sqlite3@11.10.0": true,
+    "better-sqlite3@12.11.1": true,
     "esbuild@0.28.2": true
   }
 }

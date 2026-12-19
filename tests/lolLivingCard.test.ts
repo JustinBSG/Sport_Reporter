@@ -18,6 +18,7 @@ import {
 import type { CanonicalMatch, LeagueProvider } from '../src/domain/types.js';
 import { createEmptyLolChartAssets } from '../src/providers/lol/lolAssets.js';
 import {
+  fetchLolSeriesSummary,
   parseLolSeriesFromSources,
   type LolSeriesFixtureInput,
   type LolSeriesSummary,
@@ -210,5 +211,36 @@ describe('LoL BO3/BO5 Living Match Card & Ephemeral Reveal', () => {
     assertNoSpoilerLeak(directCard);
 
     db.close();
+  });
+
+  it('skips unchanged map details and only samples timelines needed by the requested view', async () => {
+    const fixture = loadFixture();
+    const lp = fixture.leaguepedia!;
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('getEventDetails')) return fixture.eventDetails;
+      if (url.includes('getTeams')) return { data: { teams: [] } };
+      if (url.includes('/window/')) {
+        return { frames: [{ rfc460Timestamp: '2026-11-08T22:00:00Z', blueTeam: {}, redTeam: {} }] };
+      }
+      const rows = url.includes('ScoreboardGames') ? lp.games! :
+        url.includes('ScoreboardPlayers') ? lp.players! : [lp.match];
+      return { cargoquery: rows.map((title) => ({ title })) };
+    });
+    const opts = {
+      matchId: fixture.matchId, teamAId: 'blg', teamBId: 't1', leaguepediaPacingMs: 0, fetcher,
+    };
+    const cardOpts = { ...opts, forLivingCard: true };
+    expect(await fetchLolSeriesSummary(cardOpts, () => false)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockClear();
+    const card = await fetchLolSeriesSummary(cardOpts, (number) => number === 4);
+    expect(fetcher).toHaveBeenCalledTimes(6);
+    const match = { tournamentName: 'Worlds', homeName: 'BLG', awayName: 'T1', scheduledStartUtc: '2026-11-08T22:00Z' };
+    const full = await fetchLolSeriesSummary(opts);
+    expect(formatLolLivingCardEmbed(match, card!, 'Final').toJSON())
+      .toEqual(formatLolLivingCardEmbed(match, full, 'Final').toJSON());
+    expect(full.games.every((game) => game.goldTimeline.length > 0)).toBe(true);
+    const single = await fetchLolSeriesSummary({ ...opts, gameNumber: 2 });
+    expect(single.games.filter((game) => game.goldTimeline.length).map((g) => g.gameNumber)).toEqual([2]);
   });
 });

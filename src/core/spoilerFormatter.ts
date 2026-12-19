@@ -1,6 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import { getLeagueBranding, LEAGUE_BRANDING } from './leagueBranding.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
+import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
 import type {
   CanonicalMatch,
@@ -16,13 +17,13 @@ const OUTCOME_WORD_PATTERN = /\b(winner|won|beats?|defeats?|overtime|sweep|draw|
 const SPOILER_BLOCK_PATTERN = /\|\|[\s\S]*?\|\|/g;
 const NON_EMPTY_SPOILER_PATTERN = /\|\|[^|]+?\|\|/;
 
-export function formatDiscordTimestamp(isoUtc: string): string {
+export function formatDiscordTimestamp(isoUtc: string, relative = true): string {
   const ms = Date.parse(isoUtc);
   if (Number.isNaN(ms)) {
     return isoUtc;
   }
   const unix = Math.floor(ms / 1000);
-  return `<t:${unix}:F> (<t:${unix}:R>)`;
+  return relative ? `<t:${unix}:F> (<t:${unix}:R>)` : `<t:${unix}:F>`;
 }
 
 function formatLineupField(lineup: TeamLineup): { name: string; value: string; inline: boolean } {
@@ -92,10 +93,7 @@ export function formatFinalResultEmbed(
     ? `Draw — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`
     : `Winner: ${result.winnerName ?? 'TBD'} — ${match.homeName} ${result.homeScore} - ${result.awayScore} ${match.awayName}`;
 
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   return new EmbedBuilder()
     .setColor(branding.color)
@@ -132,10 +130,7 @@ export function formatNbaLivingCardEmbed(
   stageLabel: string
 ): EmbedBuilder {
   const branding = LEAGUE_BRANDING.nba;
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   const titleSuffix = summary.completed ? 'Final Result' : 'Live Updates';
   const scoreLine = summary.completed
@@ -182,10 +177,7 @@ export function formatLolLivingCardEmbed(
   stageLabel: string
 ): EmbedBuilder {
   const branding = LEAGUE_BRANDING.lol;
-  const ms = Date.parse(match.scheduledStartUtc);
-  const startText = Number.isNaN(ms)
-    ? match.scheduledStartUtc
-    : `<t:${Math.floor(ms / 1000)}:F>`;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
 
   const titleSuffix = series.completed ? 'Final Result' : 'Live Series';
   const winnerTeam =
@@ -245,6 +237,92 @@ export function formatLolLivingCardEmbed(
     .setFooter({
       text: 'Tap spoiler bars to reveal scores, or click below for game graphs & post-series MVP.',
     });
+}
+
+function formatEplGoalLineForLivingCard(summary: EplMatchSummary): string {
+  const formatTeam = (team: EplMatchSummary['home']) => {
+    const goals = summary.keyEvents.filter(
+      (e) =>
+        e.kind === 'goal' &&
+        ((e.teamId && e.teamId === team.teamId) ||
+          (e.teamName && team.teamName.toLowerCase().includes(e.teamName.toLowerCase())))
+    );
+    if (goals.length === 0) {
+      return `${team.abbreviation}: None`;
+    }
+    const items = goals.slice(0, 6).map((g) => {
+      const last = (g.playerName ?? 'Goal').split(/\s+/).at(-1) ?? 'Goal';
+      const min = g.clockDisplay || `${g.minute}'`;
+      const tag = g.isOwnGoal ? ' OG' : g.isPenalty ? ' Pen' : '';
+      return `${last} ${min}${tag}`;
+    });
+    return `${team.abbreviation}: ${items.join(', ')}`;
+  };
+  return `${formatTeam(summary.home)} | ${formatTeam(summary.away)}`;
+}
+
+export function formatEplLivingCardEmbed(
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'> & {
+    leagueCode?: LeagueCode;
+  },
+  summary: EplMatchSummary,
+  stageLabel: string
+): EmbedBuilder {
+  const branding = getLeagueBranding(match.leagueCode ?? 'epl', match.tournamentName);
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
+
+  const titleSuffix = summary.completed ? 'Final Result' : 'Live Updates';
+  const ht =
+    summary.home.halfTimeScore !== null && summary.away.halfTimeScore !== null
+      ? ` (HT ${summary.home.halfTimeScore}-${summary.away.halfTimeScore})`
+      : '';
+  let outcomeText: string;
+  if (summary.completed) {
+    if (summary.home.score === summary.away.score && !summary.home.winner && !summary.away.winner) {
+      outcomeText = `Draw — ${summary.home.teamName} ${summary.home.score} - ${summary.away.score} ${summary.away.teamName}${ht}`;
+    } else {
+      const winnerName = summary.home.winner || summary.home.score > summary.away.score
+        ? summary.home.teamName
+        : summary.away.teamName;
+      outcomeText = `${winnerName} win — ${summary.home.teamName} ${summary.home.score} - ${summary.away.score} ${summary.away.teamName}${ht}`;
+    }
+  } else {
+    outcomeText = `${stageLabel}: ${summary.home.teamName} ${summary.home.score} - ${summary.away.score} ${summary.away.teamName}`;
+  }
+
+  const statLines = [
+    `${summary.home.abbreviation}: Poss ${summary.home.stats.possessionPct.toFixed(1)}%, Shots ${summary.home.stats.totalShots} (${summary.home.stats.shotsOnTarget} OT), Pass ${summary.home.stats.passPct}%, COR ${summary.home.stats.wonCorners}`,
+    `${summary.away.abbreviation}: Poss ${summary.away.stats.possessionPct.toFixed(1)}%, Shots ${summary.away.stats.totalShots} (${summary.away.stats.shotsOnTarget} OT), Pass ${summary.away.stats.passPct}%, COR ${summary.away.stats.wonCorners}`,
+  ].join('\n');
+
+  const formationLine = `${summary.home.abbreviation} (${summary.home.formation ?? 'TBD'}) vs ${summary.away.abbreviation} (${summary.away.formation ?? 'TBD'})`;
+
+  return new EmbedBuilder()
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
+    .setDescription(
+      [
+        `**Match Time:** ${startText}`,
+        `**Progress:** ${stageLabel}`,
+        `**Score:** ||${padSpoilerContent(outcomeText, 48)}||`,
+      ].join('\n')
+    )
+    .addFields(
+      {
+        name: 'Goalscorers',
+        value: `||${padSpoilerContent(formatEplGoalLineForLivingCard(summary), 48)}||`.slice(0, 1024),
+      },
+      {
+        name: 'Team Stats',
+        value: `||${padSpoilerContent(statLines, 48)}||`.slice(0, 1024),
+      },
+      {
+        name: 'Formations',
+        value: `||${padSpoilerContent(formationLine, 48)}||`,
+      }
+    )
+    .setFooter({ text: 'Tap spoiler bars to reveal scores, or click below for stats & graphs.' });
 }
 
 function checkTextForLeaks(label: string, text: string | undefined): void {

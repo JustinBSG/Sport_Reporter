@@ -5,7 +5,7 @@ import {
   Events,
   GatewayIntentBits,
   MessageFlags,
-  REST,
+  Options,
   Routes,
   type ActionRowBuilder,
   type ButtonBuilder,
@@ -19,6 +19,11 @@ import type { HealthRepository } from '../db/health.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
+import {
+  EPL_REVEAL_BUTTON_PREFIX,
+  handleEplRevealButton,
+  type EplRevealButtonInteraction,
+} from './interactions/eplReveal.js';
 import {
   handleLolRevealButton,
   LOL_REVEAL_BUTTON_PREFIX,
@@ -40,6 +45,12 @@ import {
   type ConfigCommandInteraction,
 } from './commands/config.js';
 import {
+  eplCommandData,
+  handleEplAutocomplete,
+  handleEplCommand,
+  type EplCommandInteraction,
+} from './commands/epl.js';
+import {
   handleHelpCommand,
   helpCommandData,
   type HelpCommandInteraction,
@@ -48,14 +59,12 @@ import {
   handleLolAutocomplete,
   handleLolCommand,
   lolCommandData,
-  type LolAutocompleteInteraction,
   type LolCommandInteraction,
 } from './commands/lol.js';
 import {
   handleNbaAutocomplete,
   handleNbaCommand,
   nbaCommandData,
-  type NbaAutocompleteInteraction,
   type NbaCommandInteraction,
 } from './commands/nba.js';
 import {
@@ -70,7 +79,6 @@ import {
   handleTeamButton,
   handleTeamCommand,
   teamCommandData,
-  type TeamAutocompleteInteraction,
   type TeamButtonInteraction,
   type TeamCommandInteraction,
 } from './commands/team.js';
@@ -104,6 +112,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
   const startedAtMs = options.startedAtMs ?? Date.now();
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
+    makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
   });
 
   const commandPayload = [
@@ -112,13 +121,13 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     statusCommandData.toJSON(),
     configCommandData.toJSON(),
     nbaCommandData.toJSON(),
+    eplCommandData.toJSON(),
     lolCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
   async function registerGuildCommands(): Promise<void> {
-    const rest = new REST({ version: '10' }).setToken(config.discordBotToken);
-    await rest.put(
+    await client.rest.put(
       Routes.applicationGuildCommands(config.discordClientId, config.discordGuildId),
       { body: commandPayload }
     );
@@ -171,36 +180,24 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isAutocomplete()) {
-      if (interaction.commandName === 'team') {
-        try {
-          await handleTeamAutocomplete(
-            interaction as unknown as TeamAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
+      try {
+        switch (interaction.commandName) {
+          case 'team':
+            await handleTeamAutocomplete(interaction, subRepo);
+            break;
+          case 'nba':
+            await handleNbaAutocomplete(interaction, subRepo);
+            break;
+          case 'epl':
+            await handleEplAutocomplete(interaction, subRepo);
+            break;
+          case 'lol':
+            await handleLolAutocomplete(interaction, subRepo);
+            break;
         }
-      } else if (interaction.commandName === 'nba') {
-        try {
-          await handleNbaAutocomplete(
-            interaction as unknown as NbaAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
-        }
-      } else if (interaction.commandName === 'lol') {
-        try {
-          await handleLolAutocomplete(
-            interaction as unknown as LolAutocompleteInteraction,
-            subRepo
-          );
-        } catch (err) {
-          logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
-          await interaction.respond([]).catch(() => undefined);
-        }
+      } catch (err) {
+        logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
+        await interaction.respond([]).catch(() => undefined);
       }
       return;
     }
@@ -235,6 +232,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
         await handleNbaRevealButton(
           interaction as unknown as NbaRevealButtonInteraction,
+          { logger }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(EPL_REVEAL_BUTTON_PREFIX)) {
+        await handleEplRevealButton(
+          interaction as unknown as EplRevealButtonInteraction,
           { logger }
         );
         return;
@@ -298,6 +303,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
 
       if (interaction.commandName === 'nba') {
         await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
+          subRepo,
+          logger,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'epl') {
+        await handleEplCommand(interaction as unknown as EplCommandInteraction, {
           subRepo,
           logger,
         });
@@ -381,8 +394,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         throw new Error(`Discord channel ${channelId} is missing or not sendable`);
       }
       try {
-        const message = await channel.messages.fetch(messageId);
-        const edited = await message.edit({ embeds: [embed], components });
+        const edited = await channel.messages.edit(messageId, { embeds: [embed], components });
         return edited.id;
       } catch (err) {
         logger.warn(

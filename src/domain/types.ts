@@ -96,6 +96,7 @@ export interface CanonicalResult {
 export interface CanonicalMatch {
   leagueCode: LeagueCode;
   source: string;
+  competitionSlug?: string;
   externalMatchId: string;
   dedupKey: string;
   tournamentName: string;
@@ -132,6 +133,7 @@ export interface TrackedMatchRecord {
 export interface LeagueProvider {
   readonly name: string;
   readonly leagueCode: LeagueCode;
+  readonly expectedRostersOnly?: boolean;
   fetchSchedule(daysAhead: number): Promise<CanonicalMatch[]>;
   fetchActiveMatches(matches: TrackedMatchRecord[]): Promise<CanonicalMatch[]>;
   fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster>;

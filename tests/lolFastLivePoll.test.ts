@@ -140,5 +140,12 @@ describe('Adaptive fast live LoL polling & Leaguepedia cooldown', () => {
     await hybrid.fetchActiveMatches([tracked]);
     expect(riotFetchActive).toHaveBeenCalledTimes(4);
     expect(lpFetchActive).toHaveBeenCalledTimes(2);
+
+    clockMs += 25_000;
+    riotFetchActive.mockRejectedValueOnce(new Error('offline'));
+    await hybrid.fetchActiveMatches([tracked]);
+    expect(riotFetchActive).toHaveBeenCalledTimes(5);
+    expect(lpFetchActive).toHaveBeenCalledTimes(3);
+    expect(hybrid.getConsecutiveRiotFailures()).toBe(1);
   });
 });

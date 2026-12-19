@@ -30,6 +30,13 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
 
     // Search capping at Discord's 25-option autocomplete limit
     expect(repo.searchCatalog('nba', '', 100)).toHaveLength(25);
+    const team = repo.searchCatalog('nba', 'LAL')[0]!;
+    team.aliases.length = 0;
+    expect(repo.searchCatalog('nba', 'LAL')[0]?.aliases.length).toBeGreaterThan(0);
+    repo.seedTeamCatalog([{ ...team, aliases: ['LAL', 'New alias'] }]);
+    expect(repo.searchCatalog('nba', 'new alias')[0]?.displayName).toBe('Los Angeles Lakers');
+
+    expect(repo.findCatalogTeamByQuery('epl', 'Manchester')).toBeNull();
 
     // Alias lookups across all 3 leagues
     expect(repo.findCatalogTeamByQuery('nba', 'LAL')?.displayName).toBe('Los Angeles Lakers');

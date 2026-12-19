@@ -62,7 +62,14 @@ export function inferLeagueCode(
   if (lower.includes('nba')) {
     return 'nba';
   }
-  if (lower.includes('premier league') || /\bepl\b/.test(lower)) {
+  if (
+    lower.includes('premier league') ||
+    lower.includes('champions league') ||
+    lower.includes('fa cup') ||
+    lower.includes('carabao cup') ||
+    lower.includes('efl cup') ||
+    /\bepl\b/.test(lower)
+  ) {
     return 'epl';
   }
   if (/\b(lck|worlds|msi|first stand|ewc|esports world cup|kespa|lol)\b/.test(lower)) {

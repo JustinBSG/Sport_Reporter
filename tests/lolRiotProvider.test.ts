@@ -91,6 +91,18 @@ describe('Riot LoL Esports provider', () => {
     expect(upcoming?.awayTeamId).toBe('geng');
     expect(upcoming?.status).toBe('SCHEDULED');
 
+    const tracked = {
+      ...upcoming!, id: 1, status: 'SCHEDULED' as const, finalConfirmCount: 0,
+      lastPayloadJson: '{}', updatedAt: upcoming!.scheduledStartUtc,
+    };
+    fetcher.mockClear();
+    expect(await provider.fetchActiveMatches([tracked])).toEqual([upcoming]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce({ data: { schedule: { events: [] } } });
+    expect(await provider.fetchActiveMatches([tracked])).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+
     const rebranded = matches.find((m) => m.externalMatchId === '115548128963037519');
     expect(rebranded?.homeTeamId).toBe('bro');
     expect(rebranded?.awayTeamId).toBe('drx');

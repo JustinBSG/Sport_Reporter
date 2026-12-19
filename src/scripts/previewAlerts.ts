@@ -3,6 +3,16 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
+import {
+  renderEplMatchOverviewPng,
+  renderEplMatchStatsPng,
+} from '../core/eplCharts.js';
+import {
+  buildEplNewsDigestEmbeds,
+  buildEplTransferWatchEmbeds,
+  type EplNewsDigestTeamSection,
+} from '../core/eplNewsDigest.js';
+import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -23,6 +33,7 @@ import {
 } from '../core/nbaCharts.js';
 import {
   assertNoSpoilerLeak,
+  formatEplLivingCardEmbed,
   formatFinalResultEmbed,
   formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
@@ -30,6 +41,7 @@ import {
 } from '../core/spoilerFormatter.js';
 import { initDatabase } from '../db/database.js';
 import { SettingsRepository } from '../db/repositories.js';
+import { buildEplRevealActionRow } from '../discord/interactions/eplReveal.js';
 import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
 import type {
@@ -46,6 +58,13 @@ import {
   fetchEspnScoreboardByDate,
   formatEspnDate,
 } from '../providers/espn/espnProvider.js';
+import { fetchEplMatchSummary } from '../providers/espn/eplSummary.js';
+import {
+  fetchEplConfirmedTransfers,
+  fetchEplTeamNews,
+  filterEplNewsForTeam,
+  fetchSoccerSubredditNewRss,
+} from '../providers/epl/newsProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
 import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
@@ -73,6 +92,10 @@ export type PreviewTarget =
   | 'nba-news'
   | 'nba-trades'
   | 'epl'
+  | 'epl-graphs'
+  | 'epl-living'
+  | 'epl-news'
+  | 'epl-transfers'
   | 'lol'
   | 'lol-graphs'
   | 'lol-living'
@@ -101,6 +124,10 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'nba-news' ||
     value === 'nba-trades' ||
     value === 'epl' ||
+    value === 'epl-graphs' ||
+    value === 'epl-living' ||
+    value === 'epl-news' ||
+    value === 'epl-transfers' ||
     value === 'lol' ||
     value === 'lol-graphs' ||
     value === 'lol-living' ||
@@ -132,7 +159,12 @@ export function parsePreviewArgs(argv: string[]): {
           target === 'nba-news' ||
           target === 'nba-trades'
         ? 'nba'
-        : target;
+        : target === 'epl-graphs' ||
+            target === 'epl-living' ||
+            target === 'epl-news' ||
+            target === 'epl-transfers'
+          ? 'epl'
+          : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
   const eventId = argv.find((arg) => /^\d{6,}$/.test(arg));
   return eventId ? { target, league, dryRun, eventId } : { target, league, dryRun };
@@ -572,6 +604,78 @@ export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = 
   return { newsEmbed: tradeEmbeds[0]! };
 }
 
+export async function buildEplGraphsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const eventId = options.eventId ?? '401878746';
+  const summary = await fetchEplMatchSummary(eventId, {
+    fetcher: options.espnFetcher ?? fetchJson,
+  });
+  const statsEmbed = formatEplMatchStatsEmbed(summary);
+  const files: PreviewFileAttachment[] = [
+    {
+      name: 'epl-match-overview.png',
+      data: renderEplMatchOverviewPng(summary),
+      contentType: 'image/png',
+    },
+    {
+      name: 'epl-match-stats.png',
+      data: renderEplMatchStatsPng(summary),
+      contentType: 'image/png',
+    },
+  ];
+  return { statsEmbed, files };
+}
+
+export async function buildEplLivingPreview(options: BuildSampleEmbedsOptions = {}) {
+  const eventId = options.eventId ?? '401878746';
+  const summary = await fetchEplMatchSummary(eventId, {
+    fetcher: options.espnFetcher ?? fetchJson,
+  });
+  const matchInfo = {
+    tournamentName: summary.competitionName,
+    homeName: summary.home.teamName,
+    awayName: summary.away.teamName,
+    scheduledStartUtc: summary.scheduledStartUtc,
+  };
+  const stageLabel = summary.completed ? 'Final' : summary.statusDetail || 'Live';
+  const livingEmbed = formatEplLivingCardEmbed(matchInfo, summary, stageLabel);
+  assertNoSpoilerLeak(livingEmbed);
+  const actionRow = buildEplRevealActionRow(eventId, summary.competitionSlug);
+  return { livingEmbed, actionRow };
+}
+
+export async function buildEplNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const rssFetcher = options.rssFetcher ?? fetchText;
+  const [arsenalNews, redditItems] = await Promise.all([
+    fetchEplTeamNews('359', 5, fetcher),
+    fetchSoccerSubredditNewRss(25, rssFetcher).catch(() => []),
+  ]);
+  const arsenalReddit = filterEplNewsForTeam(redditItems, 'Arsenal', ['ARS', 'Gunners']);
+  const sections: EplNewsDigestTeamSection[] = [
+    {
+      teamId: '359',
+      teamName: 'Arsenal',
+      spoilerShieldActive: true,
+      items: [...arsenalNews.slice(0, 3), ...arsenalReddit.slice(0, 2)],
+    },
+  ];
+  const embeds = buildEplNewsDigestEmbeds({ generatedAt: now, sections });
+  return { newsEmbed: embeds[0]! };
+}
+
+export async function buildEplTransfersPreview(options: BuildSampleEmbedsOptions = {}) {
+  const now = (options.nowProvider ?? (() => new Date()))();
+  const fetcher = options.espnFetcher ?? fetchJson;
+  const leagueTransfers = await fetchEplConfirmedTransfers(50, fetcher);
+  const embeds = buildEplTransferWatchEmbeds({
+    generatedAt: now,
+    leagueTransfers: leagueTransfers.slice(0, 5),
+    teamSections: [],
+  });
+  return { newsEmbed: embeds[0]! };
+}
+
 export async function buildSampleEmbeds(
   target: PreviewTarget,
   options: BuildSampleEmbedsOptions = {}
@@ -640,6 +744,22 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'epl-graphs') {
+    const eplGraphs = await buildEplGraphsPreview(opts);
+    graphsBundle = { boxScoreEmbed: eplGraphs.statsEmbed, files: eplGraphs.files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401878746',
+          statsEmbed: eplGraphs.statsEmbed.toJSON(),
+          charts: eplGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'lol-graphs') {
     const lolGraphs = await buildLolGraphsPreview(opts);
     graphsBundle = { boxScoreEmbed: lolGraphs.statsEmbed, files: lolGraphs.files };
@@ -671,6 +791,21 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'epl-living') {
+    livingBundle = await buildEplLivingPreview(opts);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: eventId ?? '401878746',
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'nba-living') {
     livingBundle = await buildNbaLivingPreview(opts);
     process.stdout.write(
@@ -681,6 +816,34 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401910114',
           livingCardEmbed: livingBundle.livingEmbed.toJSON(),
           components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-news') {
+    const builtEplNews = await buildEplNewsPreview(opts);
+    newsEmbed = builtEplNews.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'epl-transfers') {
+    const builtEplTransfers = await buildEplTransfersPreview(opts);
+    newsEmbed = builtEplTransfers.newsEmbed;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          transferWatchEmbed: newsEmbed.toJSON(),
         },
         null,
         2

@@ -69,33 +69,20 @@ function mapSubscriptionRow(row: SubscriptionRow): TeamSubscription {
   };
 }
 
-function scoreMatch(entry: TeamCatalogEntry, normalizedQuery: string): number | null {
-  if (!normalizedQuery) {
-    return 100;
-  }
+interface SearchEntry {
+  team: TeamCatalogEntry;
+  id: string;
+  names: string[];
+}
 
-  const nameLower = entry.displayName.toLowerCase();
-  const idLower = entry.externalTeamId.toLowerCase();
-  const aliasesLower = entry.aliases.map((alias) => alias.toLowerCase());
-
-  if (nameLower === normalizedQuery || idLower === normalizedQuery || aliasesLower.includes(normalizedQuery)) {
-    return 0;
-  }
-  if (nameLower.startsWith(normalizedQuery) || aliasesLower.some((a) => a.startsWith(normalizedQuery))) {
-    return 1;
-  }
-  if (
-    nameLower.includes(normalizedQuery) ||
-    idLower.includes(normalizedQuery) ||
-    aliasesLower.some((a) => a.includes(normalizedQuery))
-  ) {
-    return 2;
-  }
-
-  return null;
+function scoreMatch({ id, names }: SearchEntry, query: string): number {
+  if (!query || id === query || names.includes(query)) return 0;
+  if (names.some((name) => name.startsWith(query))) return 1;
+  return id.includes(query) || names.some((name) => name.includes(query)) ? 2 : -1;
 }
 
 export class SubscriptionRepository {
+  private readonly searchIndex = new Map<LeagueCode, SearchEntry[]>();
   private readonly upsertCatalogStmt: Database.Statement;
   private readonly getCatalogTeamStmt: Database.Statement;
   private readonly listCatalogByLeagueStmt: Database.Statement;
@@ -169,7 +156,9 @@ export class SubscriptionRepository {
       return items.length;
     });
 
-    return runSeed(entries);
+    const count = runSeed(entries);
+    this.searchIndex.clear();
+    return count;
   }
 
   getCatalogTeam(leagueCode: LeagueCode, externalTeamId: string): TeamCatalogEntry | null {
@@ -187,21 +176,25 @@ export class SubscriptionRepository {
   searchCatalog(leagueCode: LeagueCode, query: string, limit: number = 25): TeamCatalogEntry[] {
     const cappedLimit = Math.max(1, Math.min(limit, 25));
     const normalized = query.trim().toLowerCase();
-    const entries = this.listCatalogByLeague(leagueCode);
-
-    const scored: Array<{ entry: TeamCatalogEntry; rank: number }> = [];
-    for (const entry of entries) {
-      const rank = scoreMatch(entry, normalized);
-      if (rank !== null) {
-        scored.push({ entry, rank });
-      }
+    let entries = this.searchIndex.get(leagueCode);
+    if (!entries) {
+      entries = this.listCatalogByLeague(leagueCode)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName))
+        .map((team) => ({
+          team,
+          id: team.externalTeamId.toLowerCase(),
+          names: [team.displayName, ...team.aliases].map((name) => name.toLowerCase()),
+        }));
+      this.searchIndex.set(leagueCode, entries);
     }
 
-    scored.sort(
-      (a, b) => a.rank - b.rank || a.entry.displayName.localeCompare(b.entry.displayName)
-    );
-
-    return scored.slice(0, cappedLimit).map((item) => item.entry);
+    const ranks: TeamCatalogEntry[][] = [[], [], []];
+    for (const entry of entries) {
+      const rank = scoreMatch(entry, normalized);
+      if (rank >= 0 && ranks[rank]!.length < cappedLimit) ranks[rank]!.push(entry.team);
+      if (ranks[0]!.length === cappedLimit) break;
+    }
+    return ranks.flat().slice(0, cappedLimit).map((team) => ({ ...team, aliases: [...team.aliases] }));
   }
 
   findCatalogTeamByQuery(leagueCode: LeagueCode, rawInput: string): TeamCatalogEntry | null {
@@ -215,21 +208,13 @@ export class SubscriptionRepository {
       return byId;
     }
 
-    const normalized = trimmed.toLowerCase();
-    const entries = this.listCatalogByLeague(leagueCode);
-
-    const exact = entries.find(
-      (entry) =>
-        entry.externalTeamId.toLowerCase() === normalized ||
-        entry.displayName.toLowerCase() === normalized ||
-        entry.aliases.some((alias) => alias.toLowerCase() === normalized)
-    );
-    if (exact) {
-      return exact;
-    }
-
     const matches = this.searchCatalog(leagueCode, trimmed, 2);
-    return matches.length === 1 ? (matches[0] ?? null) : null;
+    const first = matches[0];
+    if (!first || matches.length === 1) return first ?? null;
+    // Exact matches precede ambiguous prefixes and substrings.
+    const normalized = trimmed.toLowerCase();
+    return [first.externalTeamId, first.displayName, ...first.aliases]
+      .some((name) => name.toLowerCase() === normalized) ? first : null;
   }
 
   addSubscription(input: AddSubscriptionInput): AddSubscriptionResult {

@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEnv } from './config/env.js';
 import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
+import { runEplNewsDigest, runEplTransferWatch } from './core/eplNewsDigest.js';
 import { runLolNewsDigest, runLolTradeWatch } from './core/lolNewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
@@ -18,6 +19,7 @@ import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
 import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
+import { fetchEplMatchSummary } from './providers/espn/eplSummary.js';
 import { fetchNbaGameSummary } from './providers/espn/nbaSummary.js';
 import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvider.js';
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
@@ -84,16 +86,39 @@ export async function main(): Promise<void> {
   });
 
   const evaluator = new MatchEvaluator(matchRepo, repo, bot, logger, {
-    nbaSummaryFetcher: (eventId) => fetchNbaGameSummary(eventId),
-    lolSeriesSummaryFetcher: (match) =>
+    nbaSummaryFetcher: (eventId) => fetchNbaGameSummary(eventId, undefined, { forLivingCard: true }),
+    eplSummaryFetcher: (eventId, competitionSlug) =>
+      fetchEplMatchSummary(eventId, { competitionSlug, forLivingCard: true }),
+    lolSeriesSummaryFetcher: (match, isNewGame) =>
       fetchLolSeriesSummary({
         matchId: match.externalMatchId,
+        forLivingCard: true,
         teamAId: match.homeTeamId,
         teamBId: match.awayTeamId,
         scheduledStartUtc: match.scheduledStartUtc,
         riotApiKey: config.lolEsportsApiKey,
-      }),
+      }, isNewGame),
   });
+  function newsDeps(now: Date) {
+    return {
+      guildId: config.discordGuildId,
+      subRepo,
+      matchRepo,
+      settingsRepo: repo,
+      newsRepo,
+      dispatcher: bot,
+      logger,
+      watchdog,
+      nowProvider: () => now,
+    };
+  }
+
+  async function runNewsTasks(tasks: Promise<unknown>[], message: string) {
+    for (const result of await Promise.allSettled(tasks)) {
+      if (result.status === 'rejected') logger.error({ err: result.reason }, message);
+    }
+  }
+
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
@@ -102,64 +127,19 @@ export async function main(): Promise<void> {
     onDailyBackup: async () => {
       await runDailyBackup(db, config.backupsDir, { logger });
     },
-    onNewsDigest: async (now) => {
-      const results = await Promise.allSettled([
-        runNbaNewsDigest({
-          guildId: config.discordGuildId,
-          subRepo,
-          matchRepo,
-          settingsRepo: repo,
-          newsRepo,
-          dispatcher: bot,
-          logger,
-          nowProvider: () => now,
-        }),
-        runLolNewsDigest({
-          guildId: config.discordGuildId,
-          subRepo,
-          matchRepo,
-          settingsRepo: repo,
-          newsRepo,
-          dispatcher: bot,
-          logger,
-          watchdog,
-          nowProvider: () => now,
-        }),
-      ]);
-      for (const res of results) {
-        if (res.status === 'rejected') {
-          logger.error({ err: res.reason }, 'News digest task failed');
-        }
-      }
+    onNewsDigest: (now) => {
+      const deps = newsDeps(now);
+      return runNewsTasks(
+        [runNbaNewsDigest(deps), runLolNewsDigest(deps), runEplNewsDigest(deps)],
+        'News digest task failed'
+      );
     },
-    onHourlyTradeWatch: async (now) => {
-      const results = await Promise.allSettled([
-        runNbaTradeWatch({
-          guildId: config.discordGuildId,
-          subRepo,
-          settingsRepo: repo,
-          newsRepo,
-          dispatcher: bot,
-          logger,
-          nowProvider: () => now,
-        }),
-        runLolTradeWatch({
-          guildId: config.discordGuildId,
-          subRepo,
-          matchRepo,
-          settingsRepo: repo,
-          newsRepo,
-          dispatcher: bot,
-          logger,
-          watchdog,
-          nowProvider: () => now,
-        }),
-      ]);
-      for (const res of results) {
-        if (res.status === 'rejected') {
-          logger.error({ err: res.reason }, 'Hourly confirmed trade watch task failed');
-        }
-      }
+    onHourlyTradeWatch: (now) => {
+      const deps = newsDeps(now);
+      return runNewsTasks(
+        [runNbaTradeWatch(deps), runLolTradeWatch(deps), runEplTransferWatch(deps)],
+        'Hourly confirmed trade watch task failed'
+      );
     },
     logger,
   });

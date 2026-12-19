@@ -6,57 +6,27 @@ import type {
   TrackedMatchState,
 } from '../domain/types.js';
 
-interface TrackedMatchRow {
-  id: number;
-  league_code: LeagueCode;
-  source: string;
-  external_match_id: string;
-  dedup_key: string;
-  tournament_name: string;
-  home_team_id: string;
-  away_team_id: string;
-  home_name: string;
-  away_name: string;
-  scheduled_start_utc: string;
-  status: TrackedMatchState;
-  final_confirm_count: number;
-  last_payload_json: string;
-  updated_at: string;
-}
+const MATCH_COLUMNS = `id, league_code AS leagueCode, source, external_match_id AS externalMatchId,
+  dedup_key AS dedupKey, tournament_name AS tournamentName, home_team_id AS homeTeamId,
+  away_team_id AS awayTeamId, home_name AS homeName, away_name AS awayName,
+  scheduled_start_utc AS scheduledStartUtc, status, final_confirm_count AS finalConfirmCount,
+  last_payload_json AS lastPayloadJson, updated_at AS updatedAt`;
 
-function mapTrackedMatchRow(row: TrackedMatchRow): TrackedMatchRecord {
-  return {
-    id: row.id,
-    leagueCode: row.league_code,
-    source: row.source,
-    externalMatchId: row.external_match_id,
-    dedupKey: row.dedup_key,
-    tournamentName: row.tournament_name,
-    homeTeamId: row.home_team_id,
-    awayTeamId: row.away_team_id,
-    homeName: row.home_name,
-    awayName: row.away_name,
-    scheduledStartUtc: row.scheduled_start_utc,
-    status: row.status,
-    finalConfirmCount: row.final_confirm_count,
-    lastPayloadJson: row.last_payload_json,
-    updatedAt: row.updated_at,
-  };
-}
+const NON_TERMINAL = "status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')";
+const SUBSCRIBED = `EXISTS (
+  SELECT 1 FROM subscriptions s
+  WHERE s.guild_id = @guildId AND s.league_code = tm.league_code
+    AND s.external_team_id IN (tm.home_team_id, tm.away_team_id)
+)`;
 
-const TERMINAL_STATES = new Set<TrackedMatchState>([
-  'FINAL_SENT',
-  'FINAL_SKIPPED',
-  'CANCELLED',
-  'TIMED_OUT',
-]);
+type LiveMatch = Pick<TrackedMatchRecord, 'leagueCode' | 'status' | 'lastPayloadJson'>;
 
 export class MatchRepository {
   private readonly countStmt: Database.Statement;
   private readonly getByDedupStmt: Database.Statement;
   private readonly getByExternalStmt: Database.Statement;
-  private readonly insertScheduledStmt: Database.Statement;
-  private readonly updateScheduledStmt: Database.Statement;
+  private readonly upsertScheduledStmt: Database.Statement;
+  private readonly liveMatchesStmt: Database.Statement;
   private readonly updateStateStmt: Database.Statement;
   private readonly listActiveWindowStmt: Database.Statement;
   private readonly listUpcomingStmt: Database.Statement;
@@ -69,38 +39,29 @@ export class MatchRepository {
   constructor(private readonly db: Database.Database) {
     this.countStmt = this.db.prepare('SELECT COUNT(*) AS count FROM tracked_matches');
     this.getByDedupStmt = this.db.prepare(
-      `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
-              home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
-              status, final_confirm_count, last_payload_json, updated_at
-       FROM tracked_matches
-       WHERE dedup_key = ?`
+      `SELECT ${MATCH_COLUMNS} FROM tracked_matches WHERE dedup_key = ?`
     );
     this.getByExternalStmt = this.db.prepare(
-      `SELECT id, league_code, source, external_match_id, dedup_key, tournament_name,
-              home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
-              status, final_confirm_count, last_payload_json, updated_at
-       FROM tracked_matches
-       WHERE league_code = ? AND external_match_id = ?
-       LIMIT 1`
+      `SELECT ${MATCH_COLUMNS} FROM tracked_matches
+       WHERE league_code = ? AND external_match_id = ? LIMIT 1`
     );
-    this.insertScheduledStmt = this.db.prepare(
+    this.upsertScheduledStmt = this.db.prepare(
       `INSERT INTO tracked_matches (
          league_code, source, external_match_id, dedup_key, tournament_name,
          home_team_id, away_team_id, home_name, away_name, scheduled_start_utc,
          status, final_confirm_count, last_payload_json, updated_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', ?)`
-    );
-    this.updateScheduledStmt = this.db.prepare(
-      `UPDATE tracked_matches
-       SET source = ?,
-           external_match_id = ?,
-           tournament_name = ?,
-           home_name = ?,
-           away_name = ?,
-           scheduled_start_utc = ?,
-           updated_at = ?
-       WHERE dedup_key = ?`
+       VALUES (@leagueCode, @source, @externalMatchId, @dedupKey, @tournamentName,
+               @homeTeamId, @awayTeamId, @homeName, @awayName, @scheduledStartUtc, ?, 0, '{}', ?)
+       ON CONFLICT(dedup_key) DO UPDATE SET
+         source = excluded.source,
+         external_match_id = excluded.external_match_id,
+         tournament_name = excluded.tournament_name,
+         home_name = excluded.home_name,
+         away_name = excluded.away_name,
+         scheduled_start_utc = excluded.scheduled_start_utc,
+         updated_at = excluded.updated_at
+       WHERE ${NON_TERMINAL}`
     );
     this.updateStateStmt = this.db.prepare(
       `UPDATE tracked_matches
@@ -110,32 +71,32 @@ export class MatchRepository {
            updated_at = ?
        WHERE dedup_key = ?`
     );
+    // Match the partial indexes in 003_poll_indexes. Old unsubscribed fixtures can
+    // stay SCHEDULED forever, so seek by window end instead of scanning their history.
     this.listActiveWindowStmt = this.db.prepare(
-      `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key,
-              tm.tournament_name, tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name,
-              tm.scheduled_start_utc, tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
+      `SELECT ${MATCH_COLUMNS} FROM tracked_matches tm
+       WHERE league_code = @leagueCode AND status IN ('IN_PROGRESS', 'FINAL_PENDING')
+         AND ${SUBSCRIBED}
+       UNION ALL
+       SELECT ${MATCH_COLUMNS} FROM tracked_matches tm
+       WHERE league_code = @leagueCode AND status IN ('SCHEDULED', 'POSTPONED')
+         AND max(unixepoch(scheduled_start_utc, 'subsec') + 21600,
+                 coalesce(unixepoch(updated_at, 'subsec'), 0) + 7200) >= @now
+         AND unixepoch(scheduled_start_utc, 'subsec') <= @latestStart
+         AND ${SUBSCRIBED}
+       ORDER BY scheduledStartUtc`
+    );
+    this.liveMatchesStmt = this.db.prepare(
+      `SELECT league_code AS leagueCode, status, last_payload_json AS lastPayloadJson
        FROM tracked_matches tm
-       INNER JOIN subscriptions s
-         ON s.guild_id = ?
-        AND s.league_code = tm.league_code
-        AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
-       WHERE tm.league_code = ?
-         AND tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
-       ORDER BY tm.scheduled_start_utc ASC`
+       WHERE status IN ('IN_PROGRESS', 'FINAL_PENDING') AND ${SUBSCRIBED}`
     );
     this.listUpcomingStmt = this.db.prepare(
-      `SELECT DISTINCT tm.id, tm.league_code, tm.source, tm.external_match_id, tm.dedup_key, tm.tournament_name,
-              tm.home_team_id, tm.away_team_id, tm.home_name, tm.away_name, tm.scheduled_start_utc,
-              tm.status, tm.final_confirm_count, tm.last_payload_json, tm.updated_at
-       FROM tracked_matches tm
-       INNER JOIN subscriptions s
-         ON s.guild_id = ?
-         AND s.league_code = tm.league_code
-         AND (s.external_team_id = tm.home_team_id OR s.external_team_id = tm.away_team_id)
-       WHERE tm.status NOT IN ('FINAL_SENT', 'FINAL_SKIPPED', 'CANCELLED', 'TIMED_OUT')
-         AND (tm.status IN ('IN_PROGRESS', 'FINAL_PENDING') OR tm.scheduled_start_utc >= ?)
-       ORDER BY tm.scheduled_start_utc ASC
-       LIMIT ?`
+      `SELECT ${MATCH_COLUMNS} FROM tracked_matches tm
+       WHERE ${NON_TERMINAL}
+         AND (status IN ('IN_PROGRESS', 'FINAL_PENDING') OR scheduled_start_utc >= @since)
+         AND ${SUBSCRIBED}
+       ORDER BY scheduled_start_utc LIMIT @limit`
     );
     this.hasDispatchedStmt = this.db.prepare(
       `SELECT 1 FROM dispatched_events
@@ -177,18 +138,26 @@ export class MatchRepository {
   }
 
   getByDedupKey(dedupKey: string): TrackedMatchRecord | null {
-    const row = this.getByDedupStmt.get(dedupKey) as TrackedMatchRow | undefined;
-    return row ? mapTrackedMatchRow(row) : null;
+    return (this.getByDedupStmt.get(dedupKey) as TrackedMatchRecord | undefined) ?? null;
   }
 
   getByExternalMatchId(
     leagueCode: LeagueCode,
     externalMatchId: string
   ): TrackedMatchRecord | null {
-    const row = this.getByExternalStmt.get(leagueCode, externalMatchId) as
-      | TrackedMatchRow
-      | undefined;
-    return row ? mapTrackedMatchRow(row) : null;
+    return (this.getByExternalStmt.get(leagueCode, externalMatchId) as TrackedMatchRecord | undefined) ?? null;
+  }
+
+  syncSchedule(
+    matches: readonly CanonicalMatch[],
+    initialState: (match: CanonicalMatch) => TrackedMatchState
+  ): void {
+    const now = new Date().toISOString();
+    this.db.transaction(() => {
+      for (const match of matches) {
+        this.upsertScheduledStmt.run(match, initialState(match), now);
+      }
+    })();
   }
 
   upsertScheduledMatch(
@@ -196,42 +165,7 @@ export class MatchRepository {
     initialState: TrackedMatchState = 'SCHEDULED'
   ): TrackedMatchRecord {
     const now = new Date().toISOString();
-    const existing = this.getByDedupKey(match.dedupKey);
-
-    if (!existing) {
-      this.insertScheduledStmt.run(
-        match.leagueCode,
-        match.source,
-        match.externalMatchId,
-        match.dedupKey,
-        match.tournamentName,
-        match.homeTeamId,
-        match.awayTeamId,
-        match.homeName,
-        match.awayName,
-        match.scheduledStartUtc,
-        initialState,
-        now
-      );
-
-      return this.getByDedupKey(match.dedupKey)!;
-    }
-
-    if (TERMINAL_STATES.has(existing.status)) {
-      return existing;
-    }
-
-    this.updateScheduledStmt.run(
-      match.source,
-      match.externalMatchId,
-      match.tournamentName,
-      match.homeName,
-      match.awayName,
-      match.scheduledStartUtc,
-      now,
-      match.dedupKey
-    );
-
+    this.upsertScheduledStmt.run(match, initialState, now);
     return this.getByDedupKey(match.dedupKey)!;
   }
 
@@ -250,31 +184,17 @@ export class MatchRepository {
     leagueCode: LeagueCode,
     now: Date = new Date()
   ): TrackedMatchRecord[] {
-    const rows = this.listActiveWindowStmt.all(guildId, leagueCode) as TrackedMatchRow[];
+    const seconds = now.getTime() / 1000;
+    return this.listActiveWindowStmt.all({
+      guildId,
+      leagueCode,
+      latestStart: seconds + 75 * 60,
+      now: seconds,
+    }) as TrackedMatchRecord[];
+  }
 
-    const nowMs = now.getTime();
-    const preWindowMs = 75 * 60 * 1000;
-    const baseOverrunMs = 6 * 60 * 60 * 1000;
-    const liveExtendMs = 2 * 60 * 60 * 1000;
-
-    return rows.map(mapTrackedMatchRow).filter((match) => {
-      if (match.status === 'IN_PROGRESS' || match.status === 'FINAL_PENDING') {
-        return true;
-      }
-
-      const startMs = Date.parse(match.scheduledStartUtc);
-      const updatedMs = Date.parse(match.updatedAt);
-      if (Number.isNaN(startMs)) {
-        return false;
-      }
-
-      const windowStart = startMs - preWindowMs;
-      const windowEnd = Math.max(
-        startMs + baseOverrunMs,
-        Number.isNaN(updatedMs) ? 0 : updatedMs + liveExtendMs
-      );
-      return nowMs >= windowStart && nowMs <= windowEnd;
-    });
+  listLiveMatches(guildId: string): LiveMatch[] {
+    return this.liveMatchesStmt.all({ guildId }) as LiveMatch[];
   }
 
   listUpcomingTrackedMatchesForGuild(
@@ -283,8 +203,7 @@ export class MatchRepository {
     now: Date = new Date()
   ): TrackedMatchRecord[] {
     const lookbackIso = new Date(now.getTime() - 6 * 60 * 60 * 1000).toISOString();
-    const rows = this.listUpcomingStmt.all(guildId, lookbackIso, limit) as TrackedMatchRow[];
-    return rows.map(mapTrackedMatchRow);
+    return this.listUpcomingStmt.all({ guildId, since: lookbackIso, limit }) as TrackedMatchRecord[];
   }
 
   hasDispatchedEvent(

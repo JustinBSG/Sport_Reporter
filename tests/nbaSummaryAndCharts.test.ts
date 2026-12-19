@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { formatNbaLivingCardEmbed } from '../src/core/spoilerFormatter.js';
 import { formatNbaBoxScoreEmbed } from '../src/core/nbaBoxScoreFormatter.js';
 import {
   renderNbaComparisonChartPng,
@@ -24,6 +25,13 @@ describe('NBA rich summary parser, box score formatter, and SVG-to-PNG charts (D
   it('parses linescores, team splits, player stats, officials, shots without free throws, and lead timeline', () => {
     const raw = readFixture('espn-nba-lakers-pelicans-20261215.json');
     const summary = parseNbaGameSummary(raw, '401910114');
+    const card = parseNbaGameSummary(raw, '401910114', true);
+    const match = {
+      tournamentName: 'NBA', homeName: summary.home.teamName, awayName: summary.away.teamName,
+      scheduledStartUtc: summary.scheduledStartUtc,
+    };
+    expect(formatNbaLivingCardEmbed(match, card, 'Final').toJSON())
+      .toEqual(formatNbaLivingCardEmbed(match, summary, 'Final').toJSON());
 
     expect(summary.eventId).toBe('401910114');
     expect(summary.completed).toBe(true);

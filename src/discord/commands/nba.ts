@@ -1,19 +1,11 @@
-import {
-  EmbedBuilder,
-  MessageFlags,
-  SlashCommandBuilder,
-  type AttachmentBuilder,
-} from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { LEAGUE_BRANDING } from '../../core/leagueBranding.js';
 import type { AppLogger } from '../../core/logger.js';
-import { formatDiscordTimestamp } from '../../core/spoilerFormatter.js';
 import type { SubscriptionRepository } from '../../db/subscriptions.js';
 import type { CanonicalMatch } from '../../domain/types.js';
 import {
-  addUtcDays,
   createEspnNbaProvider,
   fetchEspnScoreboardByDate,
-  formatEspnDate,
 } from '../../providers/espn/espnProvider.js';
 import {
   fetchNbaStandings,
@@ -23,11 +15,17 @@ import {
 import { fetchNbaGameSummary, type NbaGameSummary } from '../../providers/espn/nbaSummary.js';
 import { fetchJson, type JsonFetcher } from '../../providers/http.js';
 import { buildNbaRevealPayload } from '../interactions/nbaReveal.js';
+import {
+  latestCompletedMatch,
+  showSchedule,
+  teamAutocomplete,
+  type SportAutocompleteInteraction,
+  type SportCommandInteraction,
+} from './sport.js';
 
 const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const MAX_FIELD_LEN = 1024;
 const LAST_GAME_LOOKBACK_DAYS = 10;
-const LOOKBACK_BATCH_SIZE = 3;
 
 export const nbaCommandData = new SlashCommandBuilder()
   .setName('nba')
@@ -79,30 +77,8 @@ export const nbaCommandData = new SlashCommandBuilder()
       )
   );
 
-export interface NbaAutocompleteInteraction {
-  options: {
-    getFocused(required: true): { name: string; value: string };
-  };
-  respond(choices: Array<{ name: string; value: string }>): Promise<unknown>;
-}
-
-export interface NbaCommandInteraction {
-  guildId: string | null;
-  user: {
-    id: string;
-    username: string;
-  };
-  options: {
-    getSubcommand(): string;
-    getString(name: string, required?: boolean): string | null;
-  };
-  deferReply(options: { flags?: MessageFlags.Ephemeral }): Promise<unknown>;
-  editReply(options: {
-    content?: string;
-    embeds?: EmbedBuilder[];
-    files?: AttachmentBuilder[];
-  }): Promise<unknown>;
-}
+export type NbaAutocompleteInteraction = SportAutocompleteInteraction;
+export type NbaCommandInteraction = SportCommandInteraction;
 
 export interface NbaCommandDeps {
   subRepo: SubscriptionRepository;
@@ -130,71 +106,8 @@ function formatConferenceTable(rows: NbaStandingRow[]): string {
   return block.length <= MAX_FIELD_LEN ? block : `${block.slice(0, MAX_FIELD_LEN - 4)}\n\`\`\``;
 }
 
-function resolveNbaTeam(
-  subRepo: SubscriptionRepository,
-  rawQuery: string
-): { externalTeamId: string; displayName: string } | null {
-  const matches = subRepo.searchCatalog('nba', rawQuery, 5);
-  if (matches.length === 0) {
-    return null;
-  }
-  const normalized = rawQuery.trim().toLowerCase();
-  const exact = matches.find(
-    (m) =>
-      m.externalTeamId.toLowerCase() === normalized ||
-      m.displayName.toLowerCase() === normalized ||
-      m.aliases.some((a) => a.toLowerCase() === normalized)
-  );
-  const picked = exact ?? matches[0]!;
-  return { externalTeamId: picked.externalTeamId, displayName: picked.displayName };
-}
-
-export async function findLatestCompletedNbaMatch(
-  teamId: string,
-  now: Date,
-  scoreboardDateFetcher: (dateKey: string) => Promise<CanonicalMatch[]>
-): Promise<CanonicalMatch | null> {
-  const dateKeys = Array.from({ length: LAST_GAME_LOOKBACK_DAYS + 1 }, (_v, idx) =>
-    formatEspnDate(addUtcDays(now, -idx))
-  );
-
-  for (let i = 0; i < dateKeys.length; i += LOOKBACK_BATCH_SIZE) {
-    const batch = dateKeys.slice(i, i + LOOKBACK_BATCH_SIZE);
-    const batchResults = await Promise.all(batch.map((dateKey) => scoreboardDateFetcher(dateKey)));
-
-    for (const matches of batchResults) {
-      const matching = matches
-        .filter(
-          (m) => m.status === 'FINAL' && (m.homeTeamId === teamId || m.awayTeamId === teamId)
-        )
-        .sort((a, b) => Date.parse(b.scheduledStartUtc) - Date.parse(a.scheduledStartUtc));
-
-      if (matching[0]) {
-        return matching[0];
-      }
-    }
-  }
-  return null;
-}
-
-export async function handleNbaAutocomplete(
-  interaction: NbaAutocompleteInteraction,
-  subRepo: SubscriptionRepository
-): Promise<void> {
-  const focused = interaction.options.getFocused(true);
-  if (focused.name !== 'team') {
-    await interaction.respond([]);
-    return;
-  }
-
-  const matches = subRepo.searchCatalog('nba', focused.value, 25);
-  await interaction.respond(
-    matches.map((team) => ({
-      name: `${team.displayName} (${team.aliases[0] ?? team.externalTeamId})`.slice(0, 100),
-      value: team.externalTeamId,
-    }))
-  );
-}
+export const findLatestCompletedNbaMatch = latestCompletedMatch(LAST_GAME_LOOKBACK_DAYS);
+export const handleNbaAutocomplete = teamAutocomplete('nba');
 
 export async function handleNbaCommand(
   interaction: NbaCommandInteraction,
@@ -239,55 +152,9 @@ export async function handleNbaCommand(
   }
 
   if (subcommand === 'schedule') {
-    const rawTeam = interaction.options.getString('team', false);
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    let resolvedTeam: { externalTeamId: string; displayName: string } | null = null;
-    if (rawTeam) {
-      resolvedTeam = resolveNbaTeam(deps.subRepo, rawTeam);
-      if (!resolvedTeam) {
-        await interaction.editReply({
-          content: `Could not match NBA team "${rawTeam}". Use autocomplete or check team spelling.`,
-        });
-        return;
-      }
-    }
-
-    const scheduleFetcher =
-      deps.scheduleFetcher ??
-      ((daysAhead: number) => createEspnNbaProvider(fetcher, () => now).fetchSchedule(daysAhead));
-    const allGames = await scheduleFetcher(7);
-    const upcoming = allGames
-      .filter((m) => m.status === 'SCHEDULED' || m.status === 'IN_PROGRESS')
-      .filter((m) =>
-        resolvedTeam
-          ? m.homeTeamId === resolvedTeam.externalTeamId ||
-            m.awayTeamId === resolvedTeam.externalTeamId
-          : true
-      )
-      .sort((a, b) => Date.parse(a.scheduledStartUtc) - Date.parse(b.scheduledStartUtc))
-      .slice(0, 10);
-
-    const title = resolvedTeam
-      ? `${LEAGUE_BRANDING.nba.emoji} Upcoming NBA Schedule — ${resolvedTeam.displayName}`
-      : `${LEAGUE_BRANDING.nba.emoji} Upcoming NBA Schedule (Next 7 Days)`;
-    const lines = upcoming.map(
-      (m) => `• **${m.awayName} @ ${m.homeName}** — ${formatDiscordTimestamp(m.scheduledStartUtc)}`
+    return showSchedule('nba', interaction, deps.subRepo, now, () =>
+      deps.scheduleFetcher?.(7) ?? createEspnNbaProvider(fetcher, () => now).fetchSchedule(7)
     );
-
-    const embed = new EmbedBuilder()
-      .setColor(NBA_EMBED_COLOR)
-      .setAuthor({ name: LEAGUE_BRANDING.nba.authorText })
-      .setTitle(title)
-      .setDescription(
-        lines.length > 0
-          ? lines.join('\n')
-          : 'No upcoming scheduled NBA games found in the next 7 days.'
-      )
-      .setTimestamp(now);
-
-    await interaction.editReply({ embeds: [embed] });
-    return;
   }
 
   if (subcommand === 'last') {
@@ -295,7 +162,7 @@ export async function handleNbaCommand(
     const playerFilter = interaction.options.getString('player', false)?.trim() || undefined;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const resolvedTeam = rawTeam ? resolveNbaTeam(deps.subRepo, rawTeam) : null;
+    const resolvedTeam = rawTeam ? deps.subRepo.searchCatalog('nba', rawTeam, 1)[0] : null;
     if (!resolvedTeam) {
       await interaction.editReply({
         content: `Could not match NBA team "${rawTeam ?? ''}". Pick a team from the NBA autocomplete list.`,
@@ -323,7 +190,7 @@ export async function handleNbaCommand(
       deps.summaryFetcher ?? ((eventId: string) => fetchNbaGameSummary(eventId, fetcher))
     )(lastMatch.externalMatchId);
 
-    const payload = buildNbaRevealPayload(summary, playerFilter);
+    const payload = await buildNbaRevealPayload(summary, playerFilter);
     await interaction.editReply(payload);
     return;
   }

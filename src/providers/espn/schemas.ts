@@ -1,36 +1,43 @@
 import { z } from 'zod';
 
+// Reuse immutable field validators across scoreboards, rosters and game summaries.
+export const optionalText = z.string().optional();
+export const optionalFlag = z.boolean().optional();
+export const optionalNumber = z.number().optional();
+export const optionalValue = z.union([z.string(), z.number()]).optional();
+export const stringValue = z.union([z.string(), z.number()]).transform(String);
+
 const espnCompetitorSchema = z.object({
   homeAway: z.enum(['home', 'away']),
-  winner: z.boolean().optional(),
-  score: z.union([z.string(), z.number()]).optional(),
+  winner: optionalFlag,
+  score: optionalValue,
   team: z.object({
-    id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    id: stringValue,
     displayName: z.string(),
-    abbreviation: z.string().optional(),
+    abbreviation: optionalText,
   }),
 });
 
 const espnStatusTypeSchema = z.object({
   name: z.string(),
   state: z.enum(['pre', 'in', 'post']),
-  completed: z.boolean().optional(),
+  completed: optionalFlag,
 });
 
 const espnNoteSchema = z.object({
-  headline: z.string().optional(),
+  headline: optionalText,
 });
 
 const espnEventStatusSchema = z.object({
   period: z.number().int().nonnegative().optional(),
-  displayClock: z.string().optional(),
+  displayClock: optionalText,
   type: espnStatusTypeSchema,
 });
 
 const espnEventSchema = z.object({
-  id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+  id: stringValue,
   date: z.string(),
-  name: z.string().optional(),
+  name: optionalText,
   status: espnEventStatusSchema,
   competitions: z
     .array(
@@ -47,8 +54,8 @@ export const espnScoreboardSchema = z.object({
   leagues: z
     .array(
       z.object({
-        name: z.string().optional(),
-        abbreviation: z.string().optional(),
+        name: optionalText,
+        abbreviation: optionalText,
       })
     )
     .optional(),
@@ -56,12 +63,12 @@ export const espnScoreboardSchema = z.object({
 });
 
 const espnBoxscoreAthleteSchema = z.object({
-  starter: z.boolean().optional(),
+  starter: optionalFlag,
   athlete: z.object({
     displayName: z.string(),
     position: z
       .object({
-        abbreviation: z.string().optional(),
+        abbreviation: optionalText,
       })
       .optional(),
   }),
@@ -69,7 +76,7 @@ const espnBoxscoreAthleteSchema = z.object({
 
 const espnBoxscoreTeamPlayersSchema = z.object({
   team: z.object({
-    id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    id: stringValue,
     displayName: z.string(),
   }),
   statistics: z
@@ -82,13 +89,13 @@ const espnBoxscoreTeamPlayersSchema = z.object({
 });
 
 const espnSoccerRosterEntrySchema = z.object({
-  starter: z.boolean().optional(),
+  starter: optionalFlag,
   athlete: z.object({
     displayName: z.string(),
   }),
   position: z
     .object({
-      abbreviation: z.string().optional(),
+      abbreviation: optionalText,
     })
     .optional(),
 });
@@ -96,10 +103,10 @@ const espnSoccerRosterEntrySchema = z.object({
 const espnSoccerTeamRosterSchema = z.object({
   homeAway: z.enum(['home', 'away']).optional(),
   team: z.object({
-    id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    id: stringValue,
     displayName: z.string(),
   }),
-  formation: z.string().optional(),
+  formation: optionalText,
   roster: z.array(espnSoccerRosterEntrySchema).optional(),
 });
 

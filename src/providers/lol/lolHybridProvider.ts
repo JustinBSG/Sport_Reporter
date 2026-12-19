@@ -134,6 +134,8 @@ export function createLolHybridProvider(
   return {
     name: 'lol-hybrid',
     leagueCode: 'lol',
+    expectedRostersOnly:
+      options.riotProvider.expectedRostersOnly && options.leaguepediaProvider.expectedRostersOnly,
 
     isRiotDegraded(): boolean {
       return riotConsecutiveFailures >= failoverThreshold;
@@ -161,14 +163,14 @@ export function createLolHybridProvider(
         lpActiveCooldownMs > 0 &&
         nowMs - lastLpActivePollMs < lpActiveCooldownMs;
 
+      const riot = options.riotProvider.fetchActiveMatches(matches);
       if (shouldSkipLpCooldown) {
         try {
-          const riotMatches = await options.riotProvider.fetchActiveMatches(matches);
+          const riotMatches = await riot;
           recordRiotSuccess();
           return mergeLolMatches(cachedLpActiveMatches, riotMatches);
-        } catch (err) {
-          recordRiotFailure(err);
-          // Fall through to poll Leaguepedia if Riot failed
+        } catch {
+          // Reuse the failed attempt below so a tick only counts once toward failover.
         }
       }
 
@@ -179,11 +181,7 @@ export function createLolHybridProvider(
         return res;
       };
 
-      return fetchDualSourceMatches(
-        'fetchActiveMatches',
-        () => options.riotProvider.fetchActiveMatches(matches),
-        lpCall
-      );
+      return fetchDualSourceMatches('fetchActiveMatches', () => riot, lpCall);
     },
 
     async fetchPreGameRoster(match: TrackedMatchRecord): Promise<CanonicalRoster> {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fetchText, HttpFetchError, type TextFetcher } from '../http.js';
-import { extractAtomLinkHref, extractXmlTag } from '../xml.js';
+import { parseRssOrAtomEntries } from '../xml.js';
 
 export const REDDIT_429_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const REDDIT_USER_AGENT = 'SportReporterBot/2.1 (+https://github.com/JustinBSG/Sport_Reporter)';
@@ -69,49 +69,14 @@ export function parseLolRssFeed(
   source: 'google_news' | 'reddit',
   limit: number = 5
 ): LolNewsItem[] {
-  const items: LolNewsItem[] = [];
   const prefix = source === 'google_news' ? 'lol_gnews' : 'lol_reddit';
-
-  const rssItemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = rssItemRegex.exec(xml)) !== null && items.length < limit) {
-    const block = match[1] ?? '';
-    const title = extractXmlTag(block, 'title');
-    if (!title) continue;
-    const url = extractXmlTag(block, 'link');
-    const pubDate = extractXmlTag(block, 'pubDate');
-    const guid = extractXmlTag(block, 'guid') ?? url ?? title;
-    items.push({
-      itemKey: `${prefix}:${hashShort(guid)}`,
-      source,
-      headline: title,
-      url,
-      publishedAt: normalizeIsoTimestamp(pubDate),
-    });
-  }
-
-  if (items.length > 0) {
-    return items;
-  }
-
-  const atomEntryRegex = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
-  while ((match = atomEntryRegex.exec(xml)) !== null && items.length < limit) {
-    const block = match[1] ?? '';
-    const title = extractXmlTag(block, 'title');
-    if (!title) continue;
-    const url = extractAtomLinkHref(block) ?? extractXmlTag(block, 'link');
-    const updated = extractXmlTag(block, 'updated') ?? extractXmlTag(block, 'published');
-    const entryId = extractXmlTag(block, 'id') ?? url ?? title;
-    items.push({
-      itemKey: `${prefix}:${hashShort(entryId)}`,
-      source,
-      headline: title,
-      url,
-      publishedAt: normalizeIsoTimestamp(updated),
-    });
-  }
-
-  return items;
+  return parseRssOrAtomEntries(xml, limit).map((entry) => ({
+    itemKey: `${prefix}:${hashShort(entry.id)}`,
+    source,
+    headline: entry.title,
+    url: entry.url,
+    publishedAt: normalizeIsoTimestamp(entry.publishedRaw),
+  }));
 }
 
 export async function fetchLolGoogleNewsRss(

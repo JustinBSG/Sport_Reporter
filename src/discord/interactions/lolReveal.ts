@@ -1,16 +1,5 @@
-import {
-  ActionRowBuilder,
-  AttachmentBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  type EmbedBuilder,
-} from 'discord.js';
+import { AttachmentBuilder, MessageFlags, type EmbedBuilder } from 'discord.js';
 import type { AppLogger } from '../../core/logger.js';
-import {
-  renderLolGameDataChartPng,
-  renderLolSeriesMvpCardPng,
-} from '../../core/lolCharts.js';
 import { formatLolSeriesStatsEmbed } from '../../core/lolSeriesFormatter.js';
 import type { MatchRepository } from '../../db/matches.js';
 import {
@@ -23,42 +12,15 @@ import {
   type FetchLolSeriesOptions,
   type LolSeriesSummary,
 } from '../../providers/lol/lolSeriesSummary.js';
+import { loadReveal, revealButton, type RevealInteraction } from './reveal.js';
 
 export const LOL_REVEAL_BUTTON_PREFIX = 'lol_reveal:';
-const MAX_REVEAL_CACHE_ENTRIES = 10;
-const REVEAL_CACHE_TTL_MS = 60_000;
 
-interface CachedLolReveal {
-  expiresAt: number;
-  series: LolSeriesSummary;
-  gameCharts: Array<{ name: string; buffer: Buffer }>;
-  mvpBuffer: Buffer | null;
+export function buildLolRevealActionRow(matchId: string) {
+  return revealButton(`${LOL_REVEAL_BUTTON_PREFIX}${matchId}`);
 }
 
-const completedLolRevealCache = new Map<string, CachedLolReveal>();
-
-export function buildLolRevealActionRow(matchId: string): ActionRowBuilder<ButtonBuilder> {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`${LOL_REVEAL_BUTTON_PREFIX}${matchId}`)
-      .setLabel('Reveal Match Stats & Graphs')
-      .setStyle(ButtonStyle.Secondary)
-  );
-}
-
-export interface LolRevealButtonInteraction {
-  customId: string;
-  user: {
-    id: string;
-    username: string;
-  };
-  deferReply(options: { flags?: MessageFlags.Ephemeral }): Promise<unknown>;
-  editReply(options: {
-    content?: string;
-    embeds?: EmbedBuilder[];
-    files?: AttachmentBuilder[];
-  }): Promise<unknown>;
-}
+export type LolRevealButtonInteraction = RevealInteraction;
 
 export interface LolRevealDeps {
   logger: AppLogger;
@@ -71,10 +33,12 @@ export interface LolRevealDeps {
   ) => Promise<LolChartAssetBundle>;
 }
 
-export function buildLolRevealPayload(
+export async function buildLolRevealPayload(
   series: LolSeriesSummary,
   options: { gameNumber?: number; assets?: LolChartAssetBundle } = {}
-): { embeds: [EmbedBuilder]; files: AttachmentBuilder[] } {
+): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
+  const { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } =
+    await import('../../core/lolCharts.js');
   const assets = options.assets ?? createEmptyLolChartAssets();
   const embed = formatLolSeriesStatsEmbed(series, options.gameNumber);
 
@@ -120,79 +84,31 @@ export async function handleLolRevealButton(
   }
 
   try {
-    const canUseCache = !deps.summaryFetcher && !deps.assetsLoader;
-    if (canUseCache) {
-      const cached = completedLolRevealCache.get(matchId);
-      if (cached) {
-        if (cached.expiresAt > Date.now()) {
-          const files = cached.gameCharts.map(
-            (item) => new AttachmentBuilder(item.buffer, { name: item.name })
-          );
-          if (cached.mvpBuffer) {
-            files.push(new AttachmentBuilder(cached.mvpBuffer, { name: 'lol-series-mvp.png' }));
-          }
-          await interaction.editReply({
-            embeds: [formatLolSeriesStatsEmbed(cached.series)],
-            files,
-          });
-          return;
-        }
-        completedLolRevealCache.delete(matchId);
-      }
-    }
-
-    const trackedMeta = deps.matchRepo?.getByExternalMatchId?.('lol', matchId) ?? null;
-
-    const series = await (deps.summaryFetcher ?? fetchLolSeriesSummary)({
-      matchId,
-      teamAId: trackedMeta?.homeTeamId,
-      teamBId: trackedMeta?.awayTeamId,
-      scheduledStartUtc: trackedMeta?.scheduledStartUtc,
-      riotApiKey: deps.riotApiKey,
-    });
-
-    if (series.games.length === 0) {
-      await interaction.editReply({
-        embeds: [formatLolSeriesStatsEmbed(series)],
-        content: 'Detailed per-game stats have not been published yet for this series. Try again after Game 1 finishes.',
+    const key = deps.summaryFetcher || deps.assetsLoader ? undefined : `lol:${matchId}`;
+    const payload = await loadReveal(key, async () => {
+      const match = deps.matchRepo?.getByExternalMatchId('lol', matchId);
+      const series = await (deps.summaryFetcher ?? fetchLolSeriesSummary)({
+        matchId,
+        teamAId: match?.homeTeamId,
+        teamBId: match?.awayTeamId,
+        scheduledStartUtc: match?.scheduledStartUtc,
+        riotApiKey: deps.riotApiKey,
       });
-      return;
-    }
-
-    const assets = await (deps.assetsLoader ?? loadLolChartAssets)(series, {
-      includeMvp: series.completed,
-    });
-
-    const gameCharts = series.games.slice(0, 5).map((game) => ({
-      name: `lol-game-${game.gameNumber}.png`,
-      buffer: renderLolGameDataChartPng(series, game.gameNumber, assets),
-    }));
-    const mvpBuffer = series.completed ? renderLolSeriesMvpCardPng(series, assets) : null;
-
-    if (canUseCache && series.completed) {
-      if (completedLolRevealCache.size >= MAX_REVEAL_CACHE_ENTRIES) {
-        const oldestKey = completedLolRevealCache.keys().next().value;
-        if (oldestKey !== undefined) {
-          completedLolRevealCache.delete(oldestKey);
-        }
+      if (!series.games.length) {
+        return {
+          completed: false,
+          payload: {
+            embeds: [formatLolSeriesStatsEmbed(series)],
+            content: 'Detailed per-game stats have not been published yet for this series. Try again after Game 1 finishes.',
+          },
+        };
       }
-      completedLolRevealCache.set(matchId, {
-        expiresAt: Date.now() + REVEAL_CACHE_TTL_MS,
-        series,
-        gameCharts,
-        mvpBuffer,
+      const assets = await (deps.assetsLoader ?? loadLolChartAssets)(series, {
+        includeMvp: series.completed,
       });
-    }
-
-    const files = gameCharts.map((item) => new AttachmentBuilder(item.buffer, { name: item.name }));
-    if (mvpBuffer) {
-      files.push(new AttachmentBuilder(mvpBuffer, { name: 'lol-series-mvp.png' }));
-    }
-
-    await interaction.editReply({
-      embeds: [formatLolSeriesStatsEmbed(series)],
-      files,
+      return { completed: series.completed, payload: await buildLolRevealPayload(series, { assets }) };
     });
+    await interaction.editReply(payload);
   } catch (err) {
     deps.logger.error({ err, matchId, userId: interaction.user.id }, 'Failed building LoL reveal view');
     await interaction.editReply({
