@@ -347,7 +347,7 @@ describe('News & Transaction Deduplication', () => {
     db.close();
   });
 
-  it('deduplicates LoL items across Reddit and Google News and from hourly roster watch to scheduled digest', async () => {
+  it('deduplicates LoL items across outlets and from hourly roster watch to scheduled digest', async () => {
     expect(normalizeNewsUrl('https://www.espn.com/nba/story/_/id/50805584/?utm_source=x&oc=5#top')).toBe(
       'espn.com/nba/story/_/id/50805584'
     );
@@ -385,18 +385,16 @@ describe('News & Transaction Deduplication', () => {
       dispatcher,
       logger: createLogger('silent'),
       nowProvider: () => now,
-      fetchSubredditRss: async () => [
-        {
-          itemKey: 'lol_reddit:1',
-          source: 'reddit',
-          headline: '[Official] T1 re-signs Faker through 2029',
-          url: 'https://www.reddit.com/r/leagueoflegends/comments/xyz',
-          publishedAt: '2026-12-17T04:00:00Z',
-        },
-      ],
       fetchGoogleNews: async () => [
         {
           itemKey: 'lol_gnews:1',
+          source: 'google_news',
+          headline: '[Official] T1 re-signs Faker through 2029',
+          url: 'https://news.google.com/rss/articles/CBMiLoL0?oc=5',
+          publishedAt: '2026-12-17T04:00:00Z',
+        },
+        {
+          itemKey: 'lol_gnews:2',
           source: 'google_news',
           headline: 'Official: T1 re-signs Faker through 2029 - Sheep Esports',
           url: 'https://news.google.com/rss/articles/CBMiLoL?oc=5',
@@ -417,7 +415,6 @@ describe('News & Transaction Deduplication', () => {
       dispatcher,
       logger: createLogger('silent'),
       nowProvider: () => new Date('2026-12-17T13:00:00Z'),
-      fetchSubredditRss: async () => [],
       fetchGoogleNews: async () => [
         {
           itemKey: 'lol_gnews:99',
@@ -537,7 +534,6 @@ describe('News & Transaction Deduplication', () => {
       dispatcher,
       logger: createLogger('silent'),
       nowProvider: () => now,
-      fetchSubredditRss: async () => [],
       fetchGoogleNews: async () => [
         {
           itemKey: 'lol_gnews:old',

@@ -15,12 +15,7 @@ import {
   fetchEplConfirmedTransfers,
   fetchEplGoogleNewsRss,
   fetchEplTeamNews,
-  fetchSoccerSubredditNewRss,
-  filterEplNewsForTeam,
   isConfirmedEplTransferHeadline,
-  isHttp429Error,
-  isSoccerRedditOnCooldown,
-  markSoccerRedditRateLimited,
   type EplNewsItem,
 } from '../providers/epl/newsProvider.js';
 
@@ -59,7 +54,6 @@ export interface EplNewsDigestDeps {
   watchdog?: HealthWatchdog;
   fetchTeamNews?: (teamId: string) => Promise<EplNewsItem[]>;
   fetchConfirmedTransfers?: () => Promise<EplNewsItem[]>;
-  fetchSubredditRss?: () => Promise<EplNewsItem[]>;
   fetchGoogleNews?: (teamName: string) => Promise<EplNewsItem[]>;
   nowProvider?: () => Date;
 }
@@ -81,12 +75,7 @@ export function applyEplNewsSpoilerShield(headline: string, hasRecentMatch: bool
 
 function formatNewsLine(item: EplNewsItem, spoilerShield: boolean): string {
   const safeHeadline = applyEplNewsSpoilerShield(item.headline, spoilerShield);
-  const tag =
-    item.source === 'reddit'
-      ? '**[Reddit]** '
-      : item.source === 'google_news'
-        ? '**[News]** '
-        : '';
+  const tag = item.source === 'google_news' ? '**[News]** ' : '';
   return item.url ? `• ${tag}${safeHeadline} ([link](${item.url}))` : `• ${tag}${safeHeadline}`;
 }
 
@@ -115,7 +104,7 @@ export function buildEplNewsDigestEmbeds(payload: EplNewsDigestPayload): EmbedBu
     return new EmbedBuilder()
       .setColor(EPL_EMBED_COLOR)
       .setAuthor({ name: branding.newsAuthorText })
-      .setTitle(`${branding.emoji} [EPL] Scheduled Digest — Team News & Community RSS${pageSuffix}`)
+      .setTitle(`${branding.emoji} [EPL] Scheduled Digest — Team News & RSS${pageSuffix}`)
       .setDescription(
         `Scheduled update (${tsLabel}). Articles within 24h of kickoff are spoiler-shielded.`
       )
@@ -163,35 +152,6 @@ export function buildEplTransferWatchEmbeds(payload: EplTransferWatchPayload): E
   }, fields);
 }
 
-async function fetchSoccerSubredditSingleCallSafely(
-  deps: Pick<EplNewsDigestDeps, 'logger' | 'watchdog' | 'fetchSubredditRss'>,
-  now: Date
-): Promise<EplNewsItem[]> {
-  if (isSoccerRedditOnCooldown(now)) {
-    deps.logger.info('Skipping EPL Reddit RSS poll during HTTP 429 cooldown');
-    return [];
-  }
-
-  const fetchSubreddit = deps.fetchSubredditRss ?? (() => fetchSoccerSubredditNewRss(25));
-  try {
-    const items = await fetchSubreddit();
-    deps.watchdog?.recordSuccess('epl-reddit-rss');
-    return items;
-  } catch (err: unknown) {
-    if (isHttp429Error(err)) {
-      markSoccerRedditRateLimited(now);
-      deps.logger.warn(
-        { err },
-        'EPL Reddit r/soccer RSS hit HTTP 429; activating 2h cooldown and alerting health channel'
-      );
-      await deps.watchdog?.recordFailure('epl-reddit-rss', err, { immediateOn429: true });
-    } else {
-      deps.logger.warn({ err }, 'Failed fetching EPL Reddit r/soccer RSS');
-    }
-    return [];
-  }
-}
-
 export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNewsDigestRunResult> {
   const now = (deps.nowProvider ?? (() => new Date()))();
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'epl');
@@ -208,37 +168,58 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
   const fetchEspn = deps.fetchTeamNews ?? ((teamId: string) => fetchEplTeamNews(teamId, 8));
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchEplGoogleNewsRss(teamName, 5));
 
-  const [espnPerSub, sharedRedditItems] = await Promise.all([
-    fetchTeamBatch(subs, (sub) =>
-      fetchEspn(sub.externalTeamId).catch((err: unknown): EplNewsItem[] => {
-        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL team news');
-        return [];
-      })
-    ),
-    fetchSoccerSubredditSingleCallSafely(deps, now),
-  ]);
+  let espnSuccess = 0;
+  let espnErr: unknown;
+  const espnPerSub = await fetchTeamBatch(subs, async (sub) => {
+    try {
+      const items = await fetchEspn(sub.externalTeamId);
+      espnSuccess += 1;
+      return items;
+    } catch (err: unknown) {
+      espnErr = err;
+      deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL team news');
+      return [];
+    }
+  });
+
+  if (espnSuccess > 0) {
+    deps.watchdog?.recordSuccess('espn-epl-news');
+  } else if (espnErr !== undefined) {
+    await deps.watchdog?.recordFailure('espn-epl-news', espnErr);
+  }
 
   const sections: EplNewsDigestTeamSection[] = [];
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
   const unseenKeys = newsFilter('epl', deps.newsRepo, now);
 
+  let googleAttempted = false;
+  let googleSuccess = 0;
+  let googleErr: unknown;
   const articles = await fetchTeamBatch(subs, async (sub, i) => {
-    const catalog = deps.subRepo.getCatalogTeam('epl', sub.externalTeamId);
-    const aliases = catalog?.aliases ?? [];
     const espnItems = espnPerSub[i] ?? [];
-    const redditForTeam = filterEplNewsForTeam(sharedRedditItems, sub.canonicalName, aliases);
-
-    let combined: EplNewsItem[] = [...espnItems, ...redditForTeam];
-    if (combined.length < MAX_ITEMS_PER_TEAM || deps.fetchGoogleNews) {
-      const googleItems = await fetchGoogle(sub.canonicalName).catch((err: unknown): EplNewsItem[] => {
+    if (espnItems.length < MAX_ITEMS_PER_TEAM || deps.fetchGoogleNews) {
+      googleAttempted = true;
+      try {
+        const googleItems = await fetchGoogle(sub.canonicalName);
+        googleSuccess += 1;
+        return [...espnItems, ...googleItems];
+      } catch (err: unknown) {
+        googleErr = err;
         deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL Google News RSS');
-        return [];
-      });
-      combined = [...combined, ...googleItems];
+        return espnItems;
+      }
     }
 
-    return combined;
+    return espnItems;
   });
+
+  if (googleAttempted) {
+    if (googleSuccess > 0) {
+      deps.watchdog?.recordSuccess('epl-google-news-rss');
+    } else if (googleErr !== undefined) {
+      await deps.watchdog?.recordFailure('epl-google-news-rss', googleErr);
+    }
+  }
 
   for (const [i, sub] of subs.entries()) {
     const spoilerShieldActive = deps.matchRepo.hasRecentMatchWithinHours(
@@ -316,13 +297,37 @@ export async function runEplTransferWatch(
   const fetchTransfers = deps.fetchConfirmedTransfers ?? (() => fetchEplConfirmedTransfers(50));
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchEplGoogleNewsRss(teamName, 5));
 
-  const [espnTransfers, sharedRedditItems] = await Promise.all([
-    fetchTransfers().catch((err: unknown): EplNewsItem[] => {
-      deps.logger.warn({ err }, 'Failed fetching ESPN EPL confirmed transfers');
-      return [];
+  let googleSuccess = 0;
+  let googleErr: unknown;
+  const [espnTransfers, teamMoves] = await Promise.all([
+    fetchTransfers()
+      .then((items) => {
+        deps.watchdog?.recordSuccess('espn-epl-news');
+        return items;
+      })
+      .catch(async (err: unknown): Promise<EplNewsItem[]> => {
+        deps.logger.warn({ err }, 'Failed fetching ESPN EPL confirmed transfers');
+        await deps.watchdog?.recordFailure('espn-epl-news', err);
+        return [];
+      }),
+    fetchTeamBatch(subs, async (sub) => {
+      try {
+        const googleItems = await fetchGoogle(sub.canonicalName);
+        googleSuccess += 1;
+        return googleItems.filter((item) => isConfirmedEplTransferHeadline(item.headline));
+      } catch (err: unknown) {
+        googleErr = err;
+        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL Google News RSS');
+        return [];
+      }
     }),
-    fetchSoccerSubredditSingleCallSafely(deps, now),
   ]);
+
+  if (googleSuccess > 0) {
+    deps.watchdog?.recordSuccess('epl-google-news-rss');
+  } else if (googleErr !== undefined) {
+    await deps.watchdog?.recordFailure('epl-google-news-rss', googleErr);
+  }
 
   const unseenKeys = newsFilter('epl', deps.newsRepo, now);
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
@@ -336,27 +341,6 @@ export async function runEplTransferWatch(
   }
 
   const teamSections: EplNewsDigestTeamSection[] = [];
-  const teamMoves = await fetchTeamBatch(subs, async (sub) => {
-    const catalog = deps.subRepo.getCatalogTeam('epl', sub.externalTeamId);
-    const aliases = catalog?.aliases ?? [];
-    const redditConfirmed = filterEplNewsForTeam(sharedRedditItems, sub.canonicalName, aliases).filter(
-      (item) => isConfirmedEplTransferHeadline(item.headline)
-    );
-
-    let candidates = redditConfirmed;
-    if (candidates.length === 0 || deps.fetchGoogleNews) {
-      const googleItems = await fetchGoogle(sub.canonicalName).catch((err: unknown): EplNewsItem[] => {
-        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching EPL Google News RSS');
-        return [];
-      });
-      const googleConfirmed = googleItems.filter((item) =>
-        isConfirmedEplTransferHeadline(item.headline)
-      );
-      candidates = [...candidates, ...googleConfirmed];
-    }
-
-    return candidates;
-  });
 
   for (const [i, sub] of subs.entries()) {
     const unseen: EplNewsItem[] = [];

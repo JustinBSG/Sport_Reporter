@@ -61,17 +61,13 @@ import {
 import { fetchEplMatchSummary } from '../providers/espn/eplSummary.js';
 import {
   fetchEplConfirmedTransfers,
+  fetchEplGoogleNewsRss,
   fetchEplTeamNews,
-  filterEplNewsForTeam,
-  fetchSoccerSubredditNewRss,
 } from '../providers/epl/newsProvider.js';
 import { fetchNbaGameSummary } from '../providers/espn/nbaSummary.js';
 import { loadLolChartAssets } from '../providers/lol/lolAssets.js';
 import { fetchLolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
-import {
-  fetchLolGoogleNewsRss,
-  fetchLolRedditRss,
-} from '../providers/lol/newsProvider.js';
+import { fetchLolGoogleNewsRss } from '../providers/lol/newsProvider.js';
 import {
   fetchNbaRefereeRss,
   fetchNbaShamsBreakingNews,
@@ -410,17 +406,14 @@ export async function buildLolLivingPreview(options: BuildSampleEmbedsOptions = 
 export async function buildLolNewsPreview(options: BuildSampleEmbedsOptions = {}) {
   const now = (options.nowProvider ?? (() => new Date()))();
   const rssFetcher = options.rssFetcher ?? fetchText;
-  const [t1Gnews, t1Reddit] = await Promise.all([
-    fetchLolGoogleNewsRss('T1', 3, rssFetcher).catch(() => []),
-    fetchLolRedditRss('T1', ['SKT'], 3, rssFetcher).catch(() => []),
-  ]);
+  const t1Gnews = await fetchLolGoogleNewsRss('T1', 5, rssFetcher).catch(() => []);
 
   const sections: LolNewsDigestTeamSection[] = [
     {
       teamId: 't1',
       teamName: 'T1',
       spoilerShieldActive: true,
-      items: [...t1Gnews, ...t1Reddit].slice(0, 3),
+      items: t1Gnews.slice(0, 3),
     },
   ];
   const newsEmbed = buildLolNewsDigestEmbed({ generatedAt: now, sections });
@@ -647,17 +640,16 @@ export async function buildEplNewsPreview(options: BuildSampleEmbedsOptions = {}
   const now = (options.nowProvider ?? (() => new Date()))();
   const fetcher = options.espnFetcher ?? fetchJson;
   const rssFetcher = options.rssFetcher ?? fetchText;
-  const [arsenalNews, redditItems] = await Promise.all([
+  const [arsenalNews, arsenalGoogle] = await Promise.all([
     fetchEplTeamNews('359', 5, fetcher),
-    fetchSoccerSubredditNewRss(25, rssFetcher).catch(() => []),
+    fetchEplGoogleNewsRss('Arsenal', 3, rssFetcher).catch(() => []),
   ]);
-  const arsenalReddit = filterEplNewsForTeam(redditItems, 'Arsenal', ['ARS', 'Gunners']);
   const sections: EplNewsDigestTeamSection[] = [
     {
       teamId: '359',
       teamName: 'Arsenal',
       spoilerShieldActive: true,
-      items: [...arsenalNews.slice(0, 3), ...arsenalReddit.slice(0, 2)],
+      items: [...arsenalNews.slice(0, 3), ...arsenalGoogle.slice(0, 2)],
     },
   ];
   const embeds = buildEplNewsDigestEmbeds({ generatedAt: now, sections });

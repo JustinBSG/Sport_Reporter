@@ -122,4 +122,42 @@ describe('HealthWatchdog and HealthRepository', () => {
       db.close();
     }
   });
+
+  it('includes Not Found / Gone hint after 3 consecutive HTTP 404 failures', async () => {
+    const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
+    try {
+      const healthRepo = new HealthRepository(db);
+      const settingsRepo = new SettingsRepository(db);
+      settingsRepo.setHealthChannel('guild-1', 'chan-health', 'Justin');
+
+      const sendEmbed = vi.fn(async () => 'alert-404');
+      const dispatcher: AlertDispatcher = { sendEmbed, sendOwnerDm: vi.fn(async () => null) };
+
+      const watchdog = new HealthWatchdog({
+        guildId: 'guild-1',
+        healthRepo,
+        settingsRepo,
+        dispatcher,
+        logger: createLogger('silent'),
+        nowProvider: () => new Date('2026-12-21T00:00:00Z'),
+      });
+
+      const notFoundErr = new HttpFetchError(
+        'HTTP 404 fetching https://example.com/feed.rss',
+        404,
+        'https://example.com/feed.rss',
+        'Not Found'
+      );
+
+      await expect(watchdog.recordFailure('lol-google-news-rss', notFoundErr)).resolves.toBe(false);
+      await expect(watchdog.recordFailure('lol-google-news-rss', notFoundErr)).resolves.toBe(false);
+      await expect(watchdog.recordFailure('lol-google-news-rss', notFoundErr)).resolves.toBe(true);
+
+      const calls = sendEmbed.mock.calls as unknown[][];
+      const sentEmbed = calls[0]?.[1] as { toJSON: () => { fields?: Array<{ value: string }> } };
+      expect(sentEmbed.toJSON().fields?.some((f) => f.value.includes('Not Found / Gone'))).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
 });

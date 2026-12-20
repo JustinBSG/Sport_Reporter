@@ -46,12 +46,14 @@ describe('Scheduled LoL Esports News Digest & Spoiler Shield', () => {
         </entry>
       </feed>`;
 
-    const gItems = parseLolRssFeed(googleXml, 'google_news', 5);
-    const rItems = parseLolRssFeed(redditAtom, 'reddit', 5);
+    const gItems = parseLolRssFeed(googleXml, 5);
+    const rItems = parseLolRssFeed(redditAtom, 5);
     expect(gItems).toHaveLength(1);
     expect(gItems[0]?.itemKey).toMatch(/^lol_gnews:/);
+    expect(gItems[0]?.source).toBe('google_news');
     expect(rItems).toHaveLength(1);
-    expect(rItems[0]?.itemKey).toMatch(/^lol_reddit:/);
+    expect(rItems[0]?.itemKey).toMatch(/^lol_gnews:/);
+    expect(rItems[0]?.source).toBe('google_news');
     expect(rItems[0]?.url).toBe('https://reddit.com/r/leagueoflegends/comments/abc');
 
     expect(applyLolNewsSpoilerShield('BLG beats T1 3-1', false)).toBe('||BLG beats T1 3-1||');
@@ -125,13 +127,11 @@ describe('Scheduled LoL Esports News Digest & Spoiler Shield', () => {
           url: 'https://example.com/1',
           publishedAt: '2026-11-09T04:00:00Z',
         },
-      ],
-      fetchRedditNews: async () => [
         {
-          itemKey: 'lol_reddit:1',
-          source: 'reddit',
+          itemKey: 'lol_gnews:2',
+          source: 'google_news',
           headline: 'BLG defeats T1 3-1 post match thread',
-          url: 'https://reddit.com/1',
+          url: 'https://example.com/2',
           publishedAt: '2026-11-09T03:00:00Z',
         },
       ],
@@ -164,7 +164,6 @@ describe('Scheduled LoL Esports News Digest & Spoiler Shield', () => {
           publishedAt: '2026-11-09T04:00:00Z',
         },
       ],
-      fetchRedditNews: async () => [],
     });
     expect(secondRun.sent).toBe(false);
 
