@@ -8,6 +8,7 @@ import { lolCommandData } from '../src/discord/commands/lol.js';
 import { nbaCommandData } from '../src/discord/commands/nba.js';
 import { statusCommandData } from '../src/discord/commands/status.js';
 import { teamCommandData } from '../src/discord/commands/team.js';
+import { valorantCommandData } from '../src/discord/commands/valorant.js';
 
 describe('Sport Reporter framework and slash command smoke check', () => {
   it('loads Discord.js, SQLite, and builds /channel, /team, /bot-status, /config, and /help slash command metadata', () => {
@@ -52,6 +53,14 @@ describe('Sport Reporter framework and slash command smoke check', () => {
     const lolJson = lolCommandData.toJSON();
     expect(lolJson.name).toBe('lol');
     expect((lolJson.options ?? []).map((opt) => opt.name)).toEqual([
+      'standings',
+      'schedule',
+      'last',
+    ]);
+
+    const valorantJson = valorantCommandData.toJSON();
+    expect(valorantJson.name).toBe('valorant');
+    expect((valorantJson.options ?? []).map((opt) => opt.name)).toEqual([
       'standings',
       'schedule',
       'last',
