@@ -470,7 +470,7 @@ export function parseVlrMatchHtml(
     const aWinClass = /\bmod-win\b/i.test(scores[0]?.[1] ?? '');
     const bWinClass = /\bmod-win\b/i.test(scores[1]?.[1] ?? '');
 
-    const teamHeaderBlocks = mapHeader.split(/<div class="team\b/i).slice(1);
+    const teamHeaderBlocks = mapHeader.split(/<div class="team(?:\s+mod-right)?\s*"/i).slice(1);
     const parseHalf = (block: string | undefined, cls: 'mod-t' | 'mod-ct'): number | null => {
       if (!block) return null;
       const m = new RegExp(`<span class="${cls}"[^>]*>(\\d+)<\\/span>`, 'i').exec(block);
