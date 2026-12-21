@@ -171,7 +171,7 @@ export async function handleValorantCommand(
   }
 
   if (sub === 'last') {
-    const rawTeam = interaction.options.getString('team', true);
+    const rawTeam = interaction.options.getString('team', true) ?? '';
     const mapNumber = interaction.options.getInteger('map', false) ?? undefined;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 

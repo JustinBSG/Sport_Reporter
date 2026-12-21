@@ -62,15 +62,17 @@ export function buildWelcomeEmbed(): EmbedBuilder {
     .setTitle('Sport Reporter is ready')
     .setDescription(
       [
-        'This channel receives pre-game rosters, live quarter updates, and spoiler-hidden results across **🏀 NBA**, **⚽ English Premier League**, and **🎮 LoL Esports**.',
+        'This channel receives pre-game rosters, live quarter updates, and spoiler-hidden results across **🏀 NBA**, **⚽ English Premier League**, **🎮 LoL Esports**, and **🎯 Valorant Esports**.',
         'Each post shows its sport badge, league header, and league accent color so you can tell every sport apart at a glance.',
         '',
         '**Available commands right now:**',
-        '• `/team add` — follow a team (NBA, Premier League, or LoL: LCK/LPL/LEC/LCS)',
+        '• `/team add` — follow a team (NBA, Premier League, LoL, or Valorant VCT)',
         '• `/team list` — see all followed teams and update channels',
         '• `/team remove` — unfollow a team',
         '• `/nba` — NBA standings, schedules, and last-game graphs',
+        '• `/epl` — EPL standings, schedules, and match stats graphs',
         '• `/lol` — LoL standings, schedules, per-game data cards & Series MVP',
+        '• `/valorant` — Valorant VCT standings, schedules, per-map cards & Series MVP',
         '• `/channel show` — see where updates currently go',
         '• `/channel set` — change default or per-league channels',
         '• `/channel news` — move scheduled news digests (default: `#news`)',

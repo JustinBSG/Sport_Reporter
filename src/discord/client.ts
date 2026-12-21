@@ -67,6 +67,12 @@ import {
   type LolCommandInteraction,
 } from './commands/lol.js';
 import {
+  handleValorantAutocomplete,
+  handleValorantCommand,
+  valorantCommandData,
+  type ValorantCommandInteraction,
+} from './commands/valorant.js';
+import {
   handleNbaAutocomplete,
   handleNbaCommand,
   nbaCommandData,
@@ -128,6 +134,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     nbaCommandData.toJSON(),
     eplCommandData.toJSON(),
     lolCommandData.toJSON(),
+    valorantCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -198,6 +205,9 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
             break;
           case 'lol':
             await handleLolAutocomplete(interaction, subRepo);
+            break;
+          case 'valorant':
+            await handleValorantAutocomplete(interaction, subRepo);
             break;
         }
       } catch (err) {
@@ -335,6 +345,15 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           subRepo,
           logger,
           riotApiKey: config.lolEsportsApiKey,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'valorant') {
+        await handleValorantCommand(interaction as unknown as ValorantCommandInteraction, {
+          subRepo,
+          logger,
+          riotApiKey: config.valorantEsportsApiKey,
         });
         return;
       }
