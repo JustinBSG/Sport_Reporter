@@ -9,8 +9,8 @@ import {
 } from '../src/providers/valorant/teamMapper.js';
 
 describe('Multi-region VCT Valorant expansion (Americas, EMEA, Pacific, CN)', () => {
-  it('seeds all 48 partnered VCT teams (12 per region) and 136 catalog entries total', () => {
-    expect(DEFAULT_TEAM_CATALOG).toHaveLength(136);
+  it('seeds all 48 partnered VCT teams (12 per region) and at least 136 catalog entries total', () => {
+    expect(DEFAULT_TEAM_CATALOG.length).toBeGreaterThanOrEqual(136);
     const valCatalog = DEFAULT_TEAM_CATALOG.filter((t) => t.leagueCode === 'valorant');
     expect(valCatalog).toHaveLength(48);
 

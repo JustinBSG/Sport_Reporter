@@ -156,4 +156,18 @@ export const DEFAULT_TEAM_CATALOG: TeamCatalogEntry[] = [
   { leagueCode: 'valorant', externalTeamId: 'wol', displayName: 'WOLVES ESPORTS', aliases: ['WOL', 'Wolves', 'VCT CN'] },
   { leagueCode: 'valorant', externalTeamId: 'tyl', displayName: 'TYLOO GAMING', aliases: ['TYL', 'TYLOO', 'VCT CN'] },
   { leagueCode: 'valorant', externalTeamId: 'xlg', displayName: 'Xi Lai Gaming', aliases: ['XLG', 'Xi Lai', 'VCT CN'] },
+
+  // CS2 Esports — Initial Flagship Tier-1 Teams (12 teams)
+  { leagueCode: 'cs2', externalTeamId: 'mouz', displayName: 'MOUZ', aliases: ['MOUZ', 'mousesports', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'furia', displayName: 'FURIA', aliases: ['FURIA', 'FUR', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'vitality', displayName: 'Vitality', aliases: ['VIT', 'Team Vitality', 'Vitality', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'spirit', displayName: 'Spirit', aliases: ['TS', 'Team Spirit', 'Spirit', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'navi', displayName: 'Natus Vincere', aliases: ['NAVI', 'NaVi', 'Natus Vincere', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'falcons', displayName: 'Falcons', aliases: ['FLC', 'Team Falcons', 'Falcons', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'mongolz', displayName: 'The MongolZ', aliases: ['MongolZ', 'MGLZ', 'The MongolZ', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'g2', displayName: 'G2', aliases: ['G2', 'G2 Esports', 'Samurai', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'faze', displayName: 'FaZe', aliases: ['FaZe', 'FaZe Clan', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'liquid', displayName: 'Liquid', aliases: ['TL', 'Team Liquid', 'Liquid', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'astralis', displayName: 'Astralis', aliases: ['AST', 'Astralis', 'CS2'] },
+  { leagueCode: 'cs2', externalTeamId: 'heroic', displayName: 'HEROIC', aliases: ['HEROIC', 'Heroic', 'CS2'] },
 ];

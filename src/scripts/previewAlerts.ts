@@ -31,6 +31,13 @@ import {
 import { formatValorantSeriesStatsEmbed } from '../core/valorantSeriesFormatter.js';
 import { loadValorantChartAssets } from '../providers/valorant/valorantAssets.js';
 import { fetchValorantSeriesSummary } from '../providers/valorant/valorantSeriesSummary.js';
+import {
+  renderCs2MapDataChartPng,
+  renderCs2SeriesMvpCardPng,
+} from '../core/cs2Charts.js';
+import { formatCs2SeriesStatsEmbed } from '../core/cs2SeriesFormatter.js';
+import { loadCs2ChartAssets } from '../providers/cs2/cs2Assets.js';
+import { fetchCs2SeriesSummary } from '../providers/cs2/cs2SeriesSummary.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -120,7 +127,9 @@ export type PreviewTarget =
   | 'valorant-graphs'
   | 'valorant-living'
   | 'valorant-news'
-  | 'valorant-roster';
+  | 'valorant-roster'
+  | 'cs2'
+  | 'cs2-graphs';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -157,7 +166,9 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'valorant-graphs' ||
     value === 'valorant-living' ||
     value === 'valorant-news' ||
-    value === 'valorant-roster'
+    value === 'valorant-roster' ||
+    value === 'cs2' ||
+    value === 'cs2-graphs'
   );
 }
 
@@ -172,7 +183,9 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'valorant' ||
+    target === 'cs2' || target === 'cs2-graphs'
+      ? 'cs2'
+      : target === 'valorant' ||
     target === 'valorant-graphs' ||
     target === 'valorant-living' ||
     target === 'valorant-news' ||
@@ -952,6 +965,97 @@ async function run(): Promise<void> {
           target,
           league,
           eventId: valId,
+          statsEmbed: statsEmbed.toJSON(),
+          charts: files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'cs2') {
+    const cs2Id = eventId ?? '2400796';
+    const series = await fetchCs2SeriesSummary({
+      matchId: `dust2:${cs2Id}`,
+      dust2MatchId: cs2Id,
+      fetcher: opts.rssFetcher,
+    });
+    preGameEmbed = formatPreGameEmbed(
+      {
+        leagueCode: 'cs2',
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      {
+        quality: 'expected',
+        home: {
+          teamId: series.teamA.id,
+          teamName: series.teamA.name,
+          players: (series.maps[0]?.teamAPlayers ?? []).map((p) => ({ name: p.ign })),
+        },
+        away: {
+          teamId: series.teamB.id,
+          teamName: series.teamB.name,
+          players: (series.maps[0]?.teamBPlayers ?? []).map((p) => ({ name: p.ign })),
+        },
+      }
+    );
+    finalEmbed = formatFinalResultEmbed(
+      {
+        leagueCode: 'cs2',
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      {
+        homeScore: series.teamA.mapWins,
+        awayScore: series.teamB.mapWins,
+        winnerTeamId: series.teamA.winner ? series.teamA.id : series.teamB.winner ? series.teamB.id : null,
+        winnerName: series.teamA.winner ? series.teamA.name : series.teamB.winner ? series.teamB.name : null,
+        isDraw: !series.teamA.winner && !series.teamB.winner,
+      }
+    );
+    assertNoSpoilerLeak(preGameEmbed);
+    assertNoSpoilerLeak(finalEmbed);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          preGamePreview: preGameEmbed.toJSON(),
+          finalResultPreview: finalEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'cs2-graphs') {
+    const cs2Id = eventId ?? '2400796';
+    const series = await fetchCs2SeriesSummary({
+      matchId: `dust2:${cs2Id}`,
+      dust2MatchId: cs2Id,
+      fetcher: opts.rssFetcher,
+    });
+    const assets = await loadCs2ChartAssets(series, { includeMvp: series.completed });
+    const statsEmbed = formatCs2SeriesStatsEmbed(series);
+    const files: PreviewFileAttachment[] = series.maps.slice(0, 5).map((m) => ({
+      name: `cs2-map-${m.mapNumber}.png`,
+      data: renderCs2MapDataChartPng(series, m.mapNumber, assets),
+      contentType: 'image/png',
+    }));
+    if (series.completed) {
+      const mvpPng = renderCs2SeriesMvpCardPng(series, assets);
+      if (mvpPng) files.push({ name: 'cs2-series-mvp.png', data: mvpPng, contentType: 'image/png' });
+    }
+    graphsBundle = { boxScoreEmbed: statsEmbed, files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: cs2Id,
           statsEmbed: statsEmbed.toJSON(),
           charts: files.map((f) => ({ name: f.name, bytes: f.data.length })),
         },
