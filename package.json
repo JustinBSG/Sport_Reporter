@@ -38,7 +38,10 @@
     "preview:valorant-sample": "tsx src/scripts/previewAlerts.ts valorant-graphs 803557",
     "preview:valorant-living": "tsx src/scripts/previewAlerts.ts valorant-living 803557",
     "preview:valorant-news": "tsx src/scripts/previewAlerts.ts valorant-news",
-    "preview:valorant-roster": "tsx src/scripts/previewAlerts.ts valorant-roster"
+    "preview:valorant-roster": "tsx src/scripts/previewAlerts.ts valorant-roster",
+    "preview:cs2": "tsx src/scripts/previewAlerts.ts cs2 2400796",
+    "preview:cs2-graphs": "tsx src/scripts/previewAlerts.ts cs2-graphs",
+    "preview:cs2-sample": "tsx src/scripts/previewAlerts.ts cs2-graphs 2400796"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

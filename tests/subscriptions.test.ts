@@ -17,17 +17,18 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
     }
   });
 
-  it('seeds all 136 NBA, EPL, LoL, and multi-region Valorant VCT teams idempotently and matches aliases', async () => {
+  it('seeds all 148 NBA, EPL, LoL, Valorant, and CS2 teams idempotently and matches aliases', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SubscriptionRepository(db);
 
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(136);
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(136);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(148);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(148);
 
     expect(repo.listCatalogByLeague('nba')).toHaveLength(30);
     expect(repo.listCatalogByLeague('epl')).toHaveLength(20);
     expect(repo.listCatalogByLeague('lol')).toHaveLength(38);
     expect(repo.listCatalogByLeague('valorant')).toHaveLength(48);
+    expect(repo.listCatalogByLeague('cs2')).toHaveLength(12);
 
     // Search capping at Discord's 25-option autocomplete limit
     expect(repo.searchCatalog('nba', '', 100)).toHaveLength(25);
