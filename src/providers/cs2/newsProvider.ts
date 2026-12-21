@@ -122,11 +122,10 @@ export async function fetchCs2GoogleNewsRss(
   return parseCs2RssFeed(xml, 'google_news', limit);
 }
 
-export function filterCs2NewsForTeam(
-  items: readonly Cs2NewsItem[],
-  teamName: string,
-  extraAliases: readonly string[] = []
-): Cs2NewsItem[] {
+const MAX_TEAM_PATTERN_CACHE = 120;
+const teamPatternCache = new Map<string, RegExp[]>();
+
+function buildTeamPatterns(teamName: string, extraAliases: readonly string[]): RegExp[] {
   const known = resolveCs2Team(teamName);
   const candidates = new Set<string>([
     teamName,
@@ -150,6 +149,33 @@ export function filterCs2NewsForTeam(
     const needsExactCase = canonicalAmbiguous !== undefined || needle.length <= 3;
     const flags = needsExactCase ? '' : 'i';
     patterns.push(new RegExp(`(?<![A-Za-z0-9])${escapeRegex(needle)}(?![A-Za-z0-9])`, flags));
+  }
+  return patterns;
+}
+
+export function filterCs2NewsForTeam(
+  items: readonly Cs2NewsItem[],
+  teamName: string,
+  extraAliases: readonly string[] = []
+): Cs2NewsItem[] {
+  let patterns: RegExp[];
+  if (extraAliases.length === 0) {
+    const cacheKey = teamName.trim().toLowerCase();
+    const cached = teamPatternCache.get(cacheKey);
+    if (cached) {
+      teamPatternCache.delete(cacheKey);
+      teamPatternCache.set(cacheKey, cached);
+      patterns = cached;
+    } else {
+      patterns = buildTeamPatterns(teamName, extraAliases);
+      if (teamPatternCache.size >= MAX_TEAM_PATTERN_CACHE) {
+        const oldest = teamPatternCache.keys().next().value;
+        if (oldest !== undefined) teamPatternCache.delete(oldest);
+      }
+      teamPatternCache.set(cacheKey, patterns);
+    }
+  } else {
+    patterns = buildTeamPatterns(teamName, extraAliases);
   }
 
   if (patterns.length === 0) return [];

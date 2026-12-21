@@ -1,24 +1,20 @@
 import { svgToPngBuffer } from '../../core/svgRenderer.js';
-import { limitConcurrency, type TextFetcher } from '../http.js';
+import type { TextFetcher } from '../http.js';
+import { fetchCachedImageDataUri } from '../imageCache.js';
 import {
   computeValorantMapMvp,
   fetchVlrPlayerPortraitUrl,
+  type ValorantPlayerMapStat,
   type ValorantSeriesSummary,
 } from './valorantSeriesSummary.js';
 
 const VALORANT_API_AGENTS_URL = 'https://valorant-api.com/v1/agents?isPlayableCharacter=true';
 const VALORANT_API_MAPS_URL = 'https://valorant-api.com/v1/maps';
+const VALORANT_ASSET_USER_AGENT =
+  'SportReporterBot/2.3 (+https://github.com/JustinBSG/Sport_Reporter)';
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_MAP_SPLASH_DOWNLOAD_BYTES = 10 * 1024 * 1024;
-const MAX_IMAGE_CACHE_ENTRIES = 160;
-const MAX_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
 const ASSET_FETCH_TIMEOUT_MS = 6000;
-const imageSlot = limitConcurrency(8);
-
-interface CachedImageEntry {
-  dataUri: string | null;
-  bytes: number;
-}
 
 interface ValorantApiMeta {
   agentIcons: Map<string, string>;
@@ -26,9 +22,6 @@ interface ValorantApiMeta {
   mapSplashes: Map<string, string>;
 }
 
-const imageDataUriCache = new Map<string, CachedImageEntry>();
-const inFlightImageFetches = new Map<string, Promise<string | null>>();
-let imageCacheBytes = 0;
 let cachedMeta: ValorantApiMeta | null = null;
 let inFlightMeta: Promise<ValorantApiMeta | null> | null = null;
 
@@ -56,131 +49,45 @@ function normalizeLookup(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function normalizeAssetUrl(rawUrl: string | null | undefined): string | null {
-  if (!rawUrl) {
-    return null;
-  }
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.startsWith('//')) {
-    return `https:${trimmed}`;
-  }
-  if (trimmed.startsWith('http://')) {
-    return `https://${trimmed.slice('http://'.length)}`;
-  }
-  if (trimmed.startsWith('https://')) {
-    return trimmed;
-  }
-  return null;
-}
-
-function sniffImageMime(buf: Buffer, fallbackHeader: string | null): string | null {
-  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return 'image/png';
-  }
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  const cleanHeader = fallbackHeader?.split(';')[0]?.trim().toLowerCase() ?? '';
-  if (cleanHeader === 'image/png' || cleanHeader === 'image/jpeg' || cleanHeader === 'image/webp') {
-    return cleanHeader;
-  }
-  return null;
-}
-
-function setBoundedCache(url: string, dataUri: string | null): void {
-  const existing = imageDataUriCache.get(url);
-  if (existing) {
-    imageCacheBytes -= existing.bytes;
-    imageDataUriCache.delete(url);
-  }
-  const entryBytes = dataUri ? Buffer.byteLength(dataUri, 'utf8') : 0;
-  while (
-    imageDataUriCache.size >= MAX_IMAGE_CACHE_ENTRIES ||
-    (imageDataUriCache.size > 0 && imageCacheBytes + entryBytes > MAX_IMAGE_CACHE_BYTES)
-  ) {
-    const oldestKey = imageDataUriCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    const oldest = imageDataUriCache.get(oldestKey);
-    if (oldest) imageCacheBytes -= oldest.bytes;
-    imageDataUriCache.delete(oldestKey);
-  }
-  imageDataUriCache.set(url, { dataUri, bytes: entryBytes });
-  imageCacheBytes += entryBytes;
-}
-
 function downscaleMapSplashPng(rawDataUri: string): Buffer {
   return svgToPngBuffer(
     `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="650"><image href="${rawDataUri}" x="0" y="0" width="256" height="650" preserveAspectRatio="xMidYMid slice"/></svg>`
   );
 }
 
-async function fetchImageDataUri(
+function fetchImageDataUri(
   rawUrl: string | null | undefined,
   options?: { maxDownloadBytes?: number; verticalMapCrop?: boolean }
 ): Promise<string | null> {
-  const url = normalizeAssetUrl(rawUrl);
-  if (!url) return null;
-
-  const cached = imageDataUriCache.get(url);
-  if (cached !== undefined) {
-    imageDataUriCache.delete(url);
-    imageDataUriCache.set(url, cached);
-    return cached.dataUri;
-  }
-
-  const inFlight = inFlightImageFetches.get(url);
-  if (inFlight) return inFlight;
-
-  const limit = options?.maxDownloadBytes ?? MAX_IMAGE_BYTES;
-
-  const task = imageSlot(async (): Promise<string | null> => {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'SportReporterBot/2.3 (+https://github.com/JustinBSG/Sport_Reporter)',
-        },
-        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok || Number(res.headers.get('content-length')) > limit) {
-        await res.body?.cancel();
-        if (res.ok || res.status === 404) setBoundedCache(url, null);
-        return null;
-      }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length === 0 || buf.length > limit) {
-        setBoundedCache(url, null);
-        return null;
-      }
-      const mime = sniffImageMime(buf, res.headers.get('content-type'));
-      if (!mime) {
-        setBoundedCache(url, null);
-        return null;
-      }
-      const rawDataUri = `data:${mime};base64,${buf.toString('base64')}`;
-      const dataUri = options?.verticalMapCrop
-        ? `data:image/png;base64,${downscaleMapSplashPng(rawDataUri).toString('base64')}`
-        : rawDataUri;
-      setBoundedCache(url, dataUri);
-      return dataUri;
-    } catch {
-      return null;
-    }
-  }).finally(() => {
-    inFlightImageFetches.delete(url);
+  return fetchCachedImageDataUri(rawUrl, {
+    userAgent: VALORANT_ASSET_USER_AGENT,
+    maxBytes: options?.maxDownloadBytes ?? MAX_IMAGE_BYTES,
+    timeoutMs: ASSET_FETCH_TIMEOUT_MS,
+    allowWebp: true,
+    cacheKeySuffix: options?.verticalMapCrop ? ':vmap' : undefined,
+    transform: options?.verticalMapCrop
+      ? (rawDataUri) => `data:image/png;base64,${downscaleMapSplashPng(rawDataUri).toString('base64')}`
+      : undefined,
   });
+}
 
-  inFlightImageFetches.set(url, task);
-  return task;
+function findTopValorantPlayer(
+  players: readonly ValorantPlayerMapStat[]
+): ValorantPlayerMapStat | undefined {
+  let best: ValorantPlayerMapStat | undefined;
+  for (const player of players) {
+    if (
+      !best ||
+      player.acs > best.acs ||
+      (player.acs === best.acs && (player.rating ?? 0) > (best.rating ?? 0)) ||
+      (player.acs === best.acs &&
+        (player.rating ?? 0) === (best.rating ?? 0) &&
+        player.kills > best.kills)
+    ) {
+      best = player;
+    }
+  }
+  return best;
 }
 
 async function loadValorantApiMeta(): Promise<ValorantApiMeta | null> {
@@ -321,17 +228,13 @@ export async function loadValorantChartAssets(
       }
     }
 
-    const topA = [...map.teamAPlayers].sort(
-      (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
-    )[0];
-    const topB = [...map.teamBPlayers].sort(
-      (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
-    )[0];
+    const topA = findTopValorantPlayer(map.teamAPlayers);
+    const topB = findTopValorantPlayer(map.teamBPlayers);
     if (topA) queueAgentPortrait(topA.agent);
     if (topB) queueAgentPortrait(topB.agent);
 
-    for (const player of [...map.teamAPlayers, ...map.teamBPlayers]) {
-      const agentKey = normalizeLookup(player.agent);
+    const queueAgentIcon = (agentName: string): void => {
+      const agentKey = normalizeLookup(agentName);
       if (agentKey && !seenAgents.has(agentKey)) {
         seenAgents.add(agentKey);
         const agentUrl = meta?.agentIcons.get(agentKey);
@@ -343,7 +246,9 @@ export async function loadValorantChartAssets(
           );
         }
       }
-    }
+    };
+    for (const player of map.teamAPlayers) queueAgentIcon(player.agent);
+    for (const player of map.teamBPlayers) queueAgentIcon(player.agent);
   }
 
   if (options.includeMvp && series.completed && series.mvp) {

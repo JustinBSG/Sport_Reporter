@@ -189,8 +189,60 @@ const riotEventDetailsSchema = z.object({
   }),
 });
 
+const HTML_TAG_RE = /<[^>]+>/g;
+const WHITESPACE_RE = /\s+/g;
+const NON_INT_RE = /[^0-9-]/g;
+const NON_FLOAT_RE = /[^0-9.-]/g;
+const SIDE_BOTH_RE = /<span class="side mod-both[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
+const MOD_T_HALF_RE = /<span class="mod-t"[^>]*>(\d+)<\/span>/i;
+const MOD_CT_HALF_RE = /<span class="mod-ct"[^>]*>(\d+)<\/span>/i;
+const OVW_ROW_SPLIT_RE = /<div class="ovw-row">/i;
+const OVW_NAME_RE = /<div class="ovw-player-name[^"]*"[^>]*>([\s\S]*?)<\/div>/i;
+const OVW_TAG_RE = /<div class="ovw-player-tag[^"]*"[^>]*>([\s\S]*?)<\/div>/i;
+const AGENT_IMG_RE = /<img[^>]+src="[^"]*\/agents\/([^."/]+)\.[^"]*"[^>]*>/i;
+const AGENT_ALT_RE = /<span class="stats-sq mod-agent[^"]*"[^>]*>[\s\S]*?(?:title|alt)="([^"]+)"/i;
+const PLAYER_PROFILE_RE = /href="(\/player\/\d+\/[^"?#]+)"/i;
+const RND_NUM_SPLIT_RE = /<div class="rnd-num">/i;
+const RND_END_RE = /<\/div>\s*<\/div>\s*(?:<div class="vlr-rounds-row-col|<\/div>)/i;
+const RND_NUM_RE = /^\s*(\d+)\s*<\/div>/i;
+const RND_SQ_RE = /<div class="rnd-sq\s*([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi;
+const MOD_WIN_RE = /\bmod-win\b/i;
+const MOD_CT_CLASS_RE = /\bmod-ct\b/i;
+const IMG_SRC_RE = /<img[^>]+src="([^"]+)"/i;
+const GAME_DIV_RE = /<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi;
+const ECC_SQ_RE =
+  /<div class="ecc-c mod-(t1|t2)"[^>]*title="([0-9.]+)k"[^>]*>\s*<div class="ecc-sq([^"]*)"/gi;
+const MOD_BP_RE = /\bmod-bp\b/i;
+const ADV_TABLE_RE = /<table[^>]*class="[^"]*mod-adv-stats[^"]*"[^>]*>([\s\S]*?)<\/table>/i;
+const TR_RE = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+const TH_RE = /<th[^>]*>([\s\S]*?)<\/th>/gi;
+const TD_RE = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+const CLUTCH_HDR_RE = /^1v[1-5]$/i;
+const PL_HDR_RE = /^PL$/i;
+const DE_HDR_RE = /^DE$/i;
+const TEAM_TAG_DIV_RE = /<div class="team-tag[^"]*"[^>]*>[\s\S]*?<\/div>/gi;
+const STATS_SQ_INT_RE = /<div class="stats-sq[^"]*"[^>]*>\s*(\d+)/i;
+const LEAD_INT_RE = /^(\d+)/;
+
+const DATA_COL_REGEX_CACHE = new Map<string, RegExp>();
+for (const col of ['rating2', 'acs', 'kd-diff', 'kast', 'adr', 'hsp', 'fb', 'fd']) {
+  DATA_COL_REGEX_CACHE.set(
+    col,
+    new RegExp(`<div class="ovw-cell[^"]*"[^>]*data-col="${col}"[^>]*>([\\s\\S]*?)<\\/div>`, 'i')
+  );
+}
+
+const KDA_STAT_REGEX_CACHE = new Map<string, RegExp>();
+for (const col of ['kills', 'deaths', 'assists']) {
+  KDA_STAT_REGEX_CACHE.set(
+    col,
+    new RegExp(`<span class="ovw-kda-stat"[^>]*data-col="${col}"[^>]*>([\\s\\S]*?)<\\/span>`, 'i')
+  );
+}
+
 function stripTags(html: string): string {
-  return decodeXmlEntities(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  const withoutTags = html.includes('<') ? html.replace(HTML_TAG_RE, ' ') : html;
+  return decodeXmlEntities(withoutTags.replace(WHITESPACE_RE, ' ').trim());
 }
 
 function normalizeUrl(raw: string | undefined): string | null {
@@ -204,14 +256,14 @@ function normalizeUrl(raw: string | undefined): string | null {
 
 function parseIntSafe(raw: string | undefined, fallback = 0): number {
   if (!raw) return fallback;
-  const cleaned = raw.replace(/[^0-9-]/g, '');
+  const cleaned = raw.replace(NON_INT_RE, '');
   const parsed = Number.parseInt(cleaned, 10);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function parseFloatSafe(raw: string | undefined): number | null {
   if (!raw) return null;
-  const cleaned = raw.replace(/[^0-9.-]/g, '');
+  const cleaned = raw.replace(NON_FLOAT_RE, '');
   const parsed = Number.parseFloat(cleaned);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -227,47 +279,55 @@ function parseMethod(src: string | undefined): ValorantRoundOutcome['method'] {
 }
 
 function extractSideBoth(cellHtml: string): string | undefined {
-  const match = /<span class="side mod-both[^"]*"[^>]*>([\s\S]*?)<\/span>/i.exec(cellHtml);
+  const match = SIDE_BOTH_RE.exec(cellHtml);
   return match?.[1] ? stripTags(match[1]) : undefined;
 }
 
 function parseDataColValue(rowHtml: string, colName: string): string | undefined {
-  const re = new RegExp(
-    `<div class="ovw-cell[^"]*"[^>]*data-col="${colName}"[^>]*>([\\s\\S]*?)<\\/div>`,
-    'i'
-  );
+  let re = DATA_COL_REGEX_CACHE.get(colName);
+  if (!re) {
+    re = new RegExp(
+      `<div class="ovw-cell[^"]*"[^>]*data-col="${colName}"[^>]*>([\\s\\S]*?)<\\/div>`,
+      'i'
+    );
+    DATA_COL_REGEX_CACHE.set(colName, re);
+  }
   const cell = re.exec(rowHtml);
   if (!cell?.[1]) return undefined;
   return extractSideBoth(cell[1]) ?? stripTags(cell[1]);
 }
 
 function parseOvwKdaStat(rowHtml: string, colName: string): number {
-  const re = new RegExp(
-    `<span class="ovw-kda-stat"[^>]*data-col="${colName}"[^>]*>([\\s\\S]*?)<\\/span>`,
-    'i'
-  );
+  let re = KDA_STAT_REGEX_CACHE.get(colName);
+  if (!re) {
+    re = new RegExp(
+      `<span class="ovw-kda-stat"[^>]*data-col="${colName}"[^>]*>([\\s\\S]*?)<\\/span>`,
+      'i'
+    );
+    KDA_STAT_REGEX_CACHE.set(colName, re);
+  }
   const match = re.exec(rowHtml);
   if (!match?.[1]) return 0;
   return parseIntSafe(extractSideBoth(match[1]) ?? stripTags(match[1]), 0);
 }
 
 function parsePlayerRowsFromTable(tableHtml: string, teamSide: 'a' | 'b'): ValorantPlayerMapStat[] {
-  const parts = tableHtml.split(/<div class="ovw-row">/i).slice(1);
+  const parts = tableHtml.split(OVW_ROW_SPLIT_RE).slice(1);
   const players: ValorantPlayerMapStat[] = [];
 
   for (const rowHtml of parts) {
-    const ignMatch = /<div class="ovw-player-name[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(rowHtml);
+    const ignMatch = OVW_NAME_RE.exec(rowHtml);
     const ign = ignMatch?.[1] ? stripTags(ignMatch[1]) : '';
     if (!ign) continue;
 
-    const tagMatch = /<div class="ovw-player-tag[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(rowHtml);
+    const tagMatch = OVW_TAG_RE.exec(rowHtml);
     const teamTag = tagMatch?.[1] ? stripTags(tagMatch[1]) : '';
 
-    const agentImgMatch = /<img[^>]+src="[^"]*\/agents\/([^."/]+)\.[^"]*"[^>]*>/i.exec(rowHtml);
-    const agentAltMatch = /<span class="stats-sq mod-agent[^"]*"[^>]*>[\s\S]*?(?:title|alt)="([^"]+)"/i.exec(rowHtml);
+    const agentImgMatch = AGENT_IMG_RE.exec(rowHtml);
+    const agentAltMatch = AGENT_ALT_RE.exec(rowHtml);
     const rawAgent = agentAltMatch?.[1] ?? agentImgMatch?.[1] ?? 'Unknown';
     const agent = rawAgent.charAt(0).toUpperCase() + rawAgent.slice(1);
-    const profileMatch = /href="(\/player\/\d+\/[^"?#]+)"/i.exec(rowHtml);
+    const profileMatch = PLAYER_PROFILE_RE.exec(rowHtml);
     const vlrProfilePath = profileMatch?.[1] ?? null;
 
     const kills = parseOvwKdaStat(rowHtml, 'kills');
@@ -299,31 +359,37 @@ function parsePlayerRowsFromTable(tableHtml: string, teamSide: 'a' | 'b'): Valor
 
 function parseRoundsFromChunk(chunk: string): ValorantRoundOutcome[] {
   const rounds: ValorantRoundOutcome[] = [];
-  const numSplits = chunk.split(/<div class="rnd-num">/i).slice(1);
+  const numSplits = chunk.split(RND_NUM_SPLIT_RE).slice(1);
   if (numSplits.length === 0) {
     return rounds;
   }
 
   for (const part of numSplits) {
-    const endIdx = part.search(/<\/div>\s*<\/div>\s*(?:<div class="vlr-rounds-row-col|<\/div>)/i);
+    const endIdx = part.search(RND_END_RE);
     const segment = endIdx >= 0 ? part.slice(0, endIdx + 12) : part.slice(0, 500);
-    const numMatch = /^\s*(\d+)\s*<\/div>/i.exec(part);
+    const numMatch = RND_NUM_RE.exec(part);
     const roundNumber = numMatch?.[1] ? Number.parseInt(numMatch[1], 10) : 0;
     if (roundNumber <= 0) continue;
 
-    const sqMatches = [...segment.matchAll(/<div class="rnd-sq\s*([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi)];
-    if (sqMatches.length < 2) continue;
-    const sqA = sqMatches[0];
-    const sqB = sqMatches[1];
-    const aWon = /\bmod-win\b/i.test(sqA?.[1] ?? '');
-    const bWon = /\bmod-win\b/i.test(sqB?.[1] ?? '');
+    let sqA: RegExpExecArray | undefined;
+    let sqB: RegExpExecArray | undefined;
+    for (const m of segment.matchAll(RND_SQ_RE)) {
+      if (!sqA) sqA = m;
+      else {
+        sqB = m;
+        break;
+      }
+    }
+    if (!sqA || !sqB) continue;
+    const aWon = MOD_WIN_RE.test(sqA[1] ?? '');
+    const bWon = MOD_WIN_RE.test(sqB[1] ?? '');
     if (!aWon && !bWon) continue;
 
     const winnerSide: 'a' | 'b' = aWon ? 'a' : 'b';
-    const winClasses = (aWon ? sqA?.[1] : sqB?.[1]) ?? '';
-    const winInner = (aWon ? sqA?.[2] : sqB?.[2]) ?? '';
-    const teamSide: 'attack' | 'defense' = /\bmod-ct\b/i.test(winClasses) ? 'defense' : 'attack';
-    const imgSrc = /<img[^>]+src="([^"]+)"/i.exec(winInner)?.[1];
+    const winClasses = (aWon ? sqA[1] : sqB[1]) ?? '';
+    const winInner = (aWon ? sqA[2] : sqB[2]) ?? '';
+    const teamSide: 'attack' | 'defense' = MOD_CT_CLASS_RE.test(winClasses) ? 'defense' : 'attack';
+    const imgSrc = IMG_SRC_RE.exec(winInner)?.[1];
 
     rounds.push({
       roundNumber,
@@ -502,9 +568,17 @@ export function computeValorantMapMvp(
       : map.winnerSide === 'b'
         ? map.teamBPlayers
         : [...map.teamAPlayers, ...map.teamBPlayers];
-  const top = [...pool].sort(
-    (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
-  )[0];
+  let top: ValorantPlayerMapStat | undefined;
+  for (const p of pool) {
+    if (
+      !top ||
+      p.acs > top.acs ||
+      (p.acs === top.acs && (p.rating ?? 0) > (top.rating ?? 0)) ||
+      (p.acs === top.acs && (p.rating ?? 0) === (top.rating ?? 0) && p.kills > top.kills)
+    ) {
+      top = p;
+    }
+  }
   if (!top) {
     return null;
   }
@@ -534,7 +608,7 @@ export function parseVlrEconomyHtml(
   html: string
 ): Map<string, { teamAThrifties: number; teamBThrifties: number }> {
   const result = new Map<string, { teamAThrifties: number; teamBThrifties: number }>();
-  const gameMatches = [...html.matchAll(/<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi)];
+  const gameMatches = [...html.matchAll(GAME_DIV_RE)];
 
   for (let i = 0; i < gameMatches.length; i += 1) {
     const current = gameMatches[i];
@@ -549,25 +623,29 @@ export function parseVlrEconomyHtml(
     let validRounds = 0;
 
     for (const col of cols) {
-      const sqs = [
-        ...col.matchAll(
-          /<div class="ecc-c mod-(t1|t2)"[^>]*title="([0-9.]+)k"[^>]*>\s*<div class="ecc-sq([^"]*)"/gi
-        ),
-      ];
-      if (sqs.length < 2) continue;
+      let sqA: RegExpExecArray | undefined;
+      let sqB: RegExpExecArray | undefined;
+      for (const m of col.matchAll(ECC_SQ_RE)) {
+        if (!sqA) sqA = m;
+        else {
+          sqB = m;
+          break;
+        }
+      }
+      if (!sqA || !sqB) continue;
       validRounds += 1;
 
-      const aVal = Number.parseFloat(sqs[0]?.[2] ?? 'NaN');
-      const aCls = sqs[0]?.[3] ?? '';
-      const bVal = Number.parseFloat(sqs[1]?.[2] ?? 'NaN');
-      const bCls = sqs[1]?.[3] ?? '';
+      const aVal = Number.parseFloat(sqA[2] ?? 'NaN');
+      const aCls = sqA[3] ?? '';
+      const bVal = Number.parseFloat(sqB[2] ?? 'NaN');
+      const bCls = sqB[3] ?? '';
       if (!Number.isFinite(aVal) || !Number.isFinite(bVal)) continue;
 
-      if (/\bmod-bp\b/i.test(aCls) || /\bmod-bp\b/i.test(bCls)) continue;
+      if (MOD_BP_RE.test(aCls) || MOD_BP_RE.test(bCls)) continue;
 
-      if (/\bmod-win\b/i.test(aCls) && bVal - aVal >= 12.5) {
+      if (MOD_WIN_RE.test(aCls) && bVal - aVal >= 12.5) {
         teamAThrifties += 1;
-      } else if (/\bmod-win\b/i.test(bCls) && aVal - bVal >= 12.5) {
+      } else if (MOD_WIN_RE.test(bCls) && aVal - bVal >= 12.5) {
         teamBThrifties += 1;
       }
     }
@@ -584,16 +662,16 @@ export function parseVlrPerformanceHtml(
   html: string
 ): Map<string, Map<string, { clutches: number; plants: number; defuses: number }>> {
   const result = new Map<string, Map<string, { clutches: number; plants: number; defuses: number }>>();
-  const gameMatches = [...html.matchAll(/<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi)];
+  const gameMatches = [...html.matchAll(GAME_DIV_RE)];
 
   const parseAdvCellInt = (cellHtml: string | undefined): number => {
     if (!cellHtml) return 0;
-    const sqMatch = /<div class="stats-sq[^"]*"[^>]*>\s*(\d+)/i.exec(cellHtml);
+    const sqMatch = STATS_SQ_INT_RE.exec(cellHtml);
     if (sqMatch?.[1]) {
       return Number.parseInt(sqMatch[1], 10);
     }
     const plain = stripTags(cellHtml);
-    const numMatch = /^(\d+)/.exec(plain);
+    const numMatch = LEAD_INT_RE.exec(plain);
     return numMatch?.[1] ? Number.parseInt(numMatch[1], 10) : 0;
   };
 
@@ -604,29 +682,29 @@ export function parseVlrPerformanceHtml(
     const nextStart = gameMatches[i + 1]?.index;
     const chunk = html.slice(current.index, nextStart !== undefined ? nextStart : html.length);
 
-    const tableMatch = /<table[^>]*class="[^"]*mod-adv-stats[^"]*"[^>]*>([\s\S]*?)<\/table>/i.exec(chunk);
+    const tableMatch = ADV_TABLE_RE.exec(chunk);
     if (!tableMatch?.[1]) continue;
 
-    const rows = [...tableMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+    const rows = [...tableMatch[1].matchAll(TR_RE)];
     if (rows.length < 2) continue;
 
-    const headers = [...(rows[0]?.[1] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
+    const headers = [...(rows[0]?.[1] ?? '').matchAll(TH_RE)].map((m) =>
       stripTags(m[1] ?? '')
     );
     const clutchIndices: number[] = [];
     let plIdx = -1;
     let deIdx = -1;
     headers.forEach((h, idx) => {
-      if (/^1v[1-5]$/i.test(h)) clutchIndices.push(idx);
-      else if (/^PL$/i.test(h)) plIdx = idx;
-      else if (/^DE$/i.test(h)) deIdx = idx;
+      if (CLUTCH_HDR_RE.test(h)) clutchIndices.push(idx);
+      else if (PL_HDR_RE.test(h)) plIdx = idx;
+      else if (DE_HDR_RE.test(h)) deIdx = idx;
     });
 
     const playersMap = new Map<string, { clutches: number; plants: number; defuses: number }>();
     for (const row of rows.slice(1)) {
-      const tds = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1] ?? '');
+      const tds = [...(row[1] ?? '').matchAll(TD_RE)].map((m) => m[1] ?? '');
       if (tds.length === 0) continue;
-      const nameHtml = (tds[0] ?? '').replace(/<div class="team-tag[^"]*"[^>]*>[\s\S]*?<\/div>/gi, '');
+      const nameHtml = (tds[0] ?? '').replace(TEAM_TAG_DIV_RE, '');
       const ign = stripTags(nameHtml).toLowerCase();
       if (!ign) continue;
 
@@ -806,7 +884,7 @@ export function parseVlrMatchHtml(
   }
 
   // Per-map containers: strictly match <div class="vm-stats-game ..." data-game-id="DIGITS">
-  const gameDivMatches = [...html.matchAll(/<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi)];
+  const gameDivMatches = [...html.matchAll(GAME_DIV_RE)];
   const maps: ValorantMapSummary[] = [];
 
   for (let i = 0; i < gameDivMatches.length; i += 1) {
@@ -823,13 +901,13 @@ export function parseVlrMatchHtml(
     const scores = [...mapHeader.matchAll(/<div class="score\b([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi)];
     const teamAScore = parseIntSafe(scores[0]?.[2] ? stripTags(scores[0][2]) : undefined, 0);
     const teamBScore = parseIntSafe(scores[1]?.[2] ? stripTags(scores[1][2]) : undefined, 0);
-    const aWinClass = /\bmod-win\b/i.test(scores[0]?.[1] ?? '');
-    const bWinClass = /\bmod-win\b/i.test(scores[1]?.[1] ?? '');
+    const aWinClass = MOD_WIN_RE.test(scores[0]?.[1] ?? '');
+    const bWinClass = MOD_WIN_RE.test(scores[1]?.[1] ?? '');
 
     const teamHeaderBlocks = mapHeader.split(/<div class="team(?:\s+mod-right)?\s*"/i).slice(1);
-    const parseHalf = (block: string | undefined, cls: 'mod-t' | 'mod-ct'): number | null => {
+    const parseHalf = (block: string | undefined, re: RegExp): number | null => {
       if (!block) return null;
-      const m = new RegExp(`<span class="${cls}"[^>]*>(\\d+)<\\/span>`, 'i').exec(block);
+      const m = re.exec(block);
       return m?.[1] ? Number.parseInt(m[1], 10) : null;
     };
 
@@ -871,10 +949,10 @@ export function parseVlrMatchHtml(
       duration,
       teamAScore,
       teamBScore,
-      teamAAttack: parseHalf(teamHeaderBlocks[0], 'mod-t'),
-      teamADefense: parseHalf(teamHeaderBlocks[0], 'mod-ct'),
-      teamBAttack: parseHalf(teamHeaderBlocks[1], 'mod-t'),
-      teamBDefense: parseHalf(teamHeaderBlocks[1], 'mod-ct'),
+      teamAAttack: parseHalf(teamHeaderBlocks[0], MOD_T_HALF_RE),
+      teamADefense: parseHalf(teamHeaderBlocks[0], MOD_CT_HALF_RE),
+      teamBAttack: parseHalf(teamHeaderBlocks[1], MOD_T_HALF_RE),
+      teamBDefense: parseHalf(teamHeaderBlocks[1], MOD_CT_HALF_RE),
       winnerSide,
       rounds,
       teamAPlayers,
