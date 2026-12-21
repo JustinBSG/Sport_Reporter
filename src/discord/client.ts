@@ -55,6 +55,12 @@ import {
   type ConfigCommandInteraction,
 } from './commands/config.js';
 import {
+  cs2CommandData,
+  handleCs2Autocomplete,
+  handleCs2Command,
+  type Cs2CommandInteraction,
+} from './commands/cs2.js';
+import {
   eplCommandData,
   handleEplAutocomplete,
   handleEplCommand,
@@ -140,6 +146,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     eplCommandData.toJSON(),
     lolCommandData.toJSON(),
     valorantCommandData.toJSON(),
+    cs2CommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -213,6 +220,9 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
             break;
           case 'valorant':
             await handleValorantAutocomplete(interaction, subRepo);
+            break;
+          case 'cs2':
+            await handleCs2Autocomplete(interaction, subRepo);
             break;
         }
       } catch (err) {
@@ -367,6 +377,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           subRepo,
           logger,
           riotApiKey: config.valorantEsportsApiKey,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'cs2') {
+        await handleCs2Command(interaction as unknown as Cs2CommandInteraction, {
+          subRepo,
+          logger,
         });
         return;
       }

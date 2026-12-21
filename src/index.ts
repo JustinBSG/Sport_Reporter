@@ -34,6 +34,7 @@ import { createVlrProvider } from './providers/valorant/vlrProvider.js';
 import { createCs2HybridProvider } from './providers/cs2/cs2HybridProvider.js';
 import { fetchCs2SeriesSummary } from './providers/cs2/cs2SeriesSummary.js';
 import { createDust2Provider } from './providers/cs2/dust2Provider.js';
+import { fetchValveVrsRosterForTeam } from './providers/cs2/cs2Standings.js';
 import { createLiquipediaCs2Provider } from './providers/cs2/liquipediaProvider.js';
 
 export async function main(): Promise<void> {
@@ -93,7 +94,9 @@ export async function main(): Promise<void> {
   });
 
   const cs2Provider = createCs2HybridProvider({
-    dust2Provider: createDust2Provider(),
+    dust2Provider: createDust2Provider({
+      rosterFallback: (teamNameOrId) => fetchValveVrsRosterForTeam(teamNameOrId),
+    }),
     liquipediaProvider: createLiquipediaCs2Provider(),
     logger,
   });
