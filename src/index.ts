@@ -6,6 +6,7 @@ import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
 import { runEplNewsDigest, runEplTransferWatch } from './core/eplNewsDigest.js';
 import { runLolNewsDigest, runLolTradeWatch } from './core/lolNewsDigest.js';
+import { runValorantNewsDigest, runValorantRosterWatch } from './core/valorantNewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
@@ -151,14 +152,24 @@ export async function main(): Promise<void> {
     onNewsDigest: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [runNbaNewsDigest(deps), runLolNewsDigest(deps), runEplNewsDigest(deps)],
+        [
+          runNbaNewsDigest(deps),
+          runLolNewsDigest(deps),
+          runEplNewsDigest(deps),
+          runValorantNewsDigest(deps),
+        ],
         'News digest task failed'
       );
     },
     onHourlyTradeWatch: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [runNbaTradeWatch(deps), runLolTradeWatch(deps), runEplTransferWatch(deps)],
+        [
+          runNbaTradeWatch(deps),
+          runLolTradeWatch(deps),
+          runEplTransferWatch(deps),
+          runValorantRosterWatch(deps),
+        ],
         'Hourly confirmed trade watch task failed'
       );
     },
