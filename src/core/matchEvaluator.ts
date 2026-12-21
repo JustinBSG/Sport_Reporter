@@ -207,6 +207,10 @@ export class MatchEvaluator {
     return this.hasFastPollMatch(guildId, now, 'valorant');
   }
 
+  hasLiveCs2Match(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'cs2');
+  }
+
   hasClosingEplMatch(guildId: string, now?: Date): boolean {
     return this.hasFastPollMatch(guildId, now, 'epl');
   }
@@ -218,7 +222,8 @@ export class MatchEvaluator {
       if (
         match.status === 'FINAL_PENDING' ||
         match.leagueCode === 'lol' ||
-        match.leagueCode === 'valorant'
+        match.leagueCode === 'valorant' ||
+        match.leagueCode === 'cs2'
       ) {
         return true;
       }
