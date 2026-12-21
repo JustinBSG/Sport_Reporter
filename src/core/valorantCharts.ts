@@ -176,11 +176,20 @@ function renderRoundTimelineSvg(
   return nodes.join('\n');
 }
 
+export const VALORANT_ACS_SCALE_MAX = 500;
+
+export function computeValorantAcsBarWidth(acs: number, maxBarWidth = 54): number {
+  const clamped = Math.max(0, Math.min(VALORANT_ACS_SCALE_MAX, acs));
+  if (clamped === 0) {
+    return 0;
+  }
+  return Math.max(2, Math.round((clamped / VALORANT_ACS_SCALE_MAX) * maxBarWidth));
+}
+
 function renderPlayerTableSvg(
   title: string,
   accent: string,
   players: readonly ValorantPlayerMapStat[],
-  maxAcs: number,
   assets: ValorantChartAssetBundle,
   x: number,
   y: number,
@@ -225,7 +234,7 @@ function renderPlayerTableSvg(
     }
 
     const acsBarMaxW = 54;
-    const acsW = Math.max(4, Math.round((p.acs / Math.max(1, maxAcs)) * acsBarMaxW));
+    const acsW = computeValorantAcsBarWidth(p.acs, acsBarMaxW);
     const ratingText = p.rating !== null ? p.rating.toFixed(2) : '—';
     const kastText = p.kastPct !== null ? `${Math.round(p.kastPct)}%` : '—';
     const hsText = p.hsPct !== null ? `${Math.round(p.hsPct)}%` : '—';
@@ -235,7 +244,7 @@ function renderPlayerTableSvg(
       `<text x="${x + 60}" y="${ry + 40}" font-family="${FONT}" font-size="10" fill="${MUTED}">${escapeXml(p.agent)}</text>`,
       `<text x="${x + 166}" y="${ry + 31}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${escapeXml(ratingText)}</text>`,
       `<rect x="${x + 212}" y="${ry + 34}" width="${acsBarMaxW}" height="6" rx="3" fill="#0f1923"/>`,
-      `<rect x="${x + 212}" y="${ry + 34}" width="${acsW}" height="6" rx="3" fill="${accent}"/>`,
+      ...(acsW > 0 ? [`<rect x="${x + 212}" y="${ry + 34}" width="${acsW}" height="6" rx="3" fill="${accent}"/>`] : []),
       `<text x="${x + 212}" y="${ry + 26}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${p.acs}</text>`,
       `<text x="${x + 294}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" font-weight="600" fill="${TEXT}">${p.kills}/${p.deaths}/${p.assists}</text>`,
       `<text x="${x + 368}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(kastText)}</text>`,
@@ -266,8 +275,6 @@ export function renderValorantMapDataChartPng(
     throw new Error(`Valorant map ${mapNumber} not found in series ${series.matchId}`);
   }
 
-  const allPlayers = [...map.teamAPlayers, ...map.teamBPlayers];
-  const maxAcs = allPlayers.reduce((acc, p) => Math.max(acc, p.acs), 250);
   const logoA = assets.teamLogos[series.teamA.id] ?? assets.teamLogos[series.teamA.code];
   const logoB = assets.teamLogos[series.teamB.id] ?? assets.teamLogos[series.teamB.code];
   const mapSplash = assets.mapSplashes[normalizeLookup(map.mapName)];
@@ -318,8 +325,8 @@ export function renderValorantMapDataChartPng(
     `<text x="644" y="92" text-anchor="middle" font-family="${FONT}" font-size="34" font-weight="700" fill="${map.winnerSide === 'b' ? TEAM_B_ACCENT : TEXT}">${map.teamBScore}</text>`,
     `<text x="600" y="128" text-anchor="middle" font-family="${FONT}" font-size="11" fill="${MUTED}">Series Score: ${series.teamA.code} ${series.teamA.mapWins} - ${series.teamB.mapWins} ${series.teamB.code} (BO${series.bestOf})</text>`,
     renderRoundTimelineSvg(map, series.teamA.code, series.teamB.code, 20, 152, 1160),
-    renderPlayerTableSvg(series.teamA.name, TEAM_A_ACCENT, map.teamAPlayers, maxAcs, assets, 20, 272, 570),
-    renderPlayerTableSvg(series.teamB.name, TEAM_B_ACCENT, map.teamBPlayers, maxAcs, assets, 610, 272, 570),
+    renderPlayerTableSvg(series.teamA.name, TEAM_A_ACCENT, map.teamAPlayers, assets, 20, 272, 570),
+    renderPlayerTableSvg(series.teamB.name, TEAM_B_ACCENT, map.teamBPlayers, assets, 610, 272, 570),
     `<text x="600" y="660" text-anchor="middle" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Sport Reporter • Valorant Esports • Data: Riot Esports &amp; VLR.gg</text>`,
     `</svg>`
   );

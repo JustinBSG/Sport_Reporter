@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  computeValorantAcsBarWidth,
   renderValorantMapDataChartPng,
   renderValorantSeriesMvpCardPng,
+  VALORANT_ACS_SCALE_MAX,
 } from '../src/core/valorantCharts.js';
 import { formatValorantSeriesStatsEmbed } from '../src/core/valorantSeriesFormatter.js';
 import {
@@ -98,5 +100,15 @@ describe('Valorant VLR/Riot series summary, PNG charts, and embed formatter', ()
     expect(series.teamB.mapWins).toBe(3);
     expect(series.maps).toHaveLength(0);
     expect(series.mvp).toBeNull();
+  });
+
+  it('scales ACS bar width proportionally on a fixed 0-500 scale', () => {
+    expect(VALORANT_ACS_SCALE_MAX).toBe(500);
+    expect(computeValorantAcsBarWidth(0, 54)).toBe(0);
+    expect(computeValorantAcsBarWidth(-20, 54)).toBe(0);
+    expect(computeValorantAcsBarWidth(100, 54)).toBe(11);
+    expect(computeValorantAcsBarWidth(250, 54)).toBe(27);
+    expect(computeValorantAcsBarWidth(500, 54)).toBe(54);
+    expect(computeValorantAcsBarWidth(650, 54)).toBe(54);
   });
 });
