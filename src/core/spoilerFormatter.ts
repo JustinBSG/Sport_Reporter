@@ -3,6 +3,7 @@ import { getLeagueBranding, LEAGUE_BRANDING } from './leagueBranding.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
+import type { ValorantSeriesSummary } from '../providers/valorant/valorantSeriesSummary.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
@@ -236,6 +237,83 @@ export function formatLolLivingCardEmbed(
     )
     .setFooter({
       text: 'Tap spoiler bars to reveal scores, or click below for game graphs & post-series MVP.',
+    });
+}
+
+export function formatValorantLivingCardEmbed(
+  match: Pick<CanonicalMatch | TrackedMatchRecord, 'tournamentName' | 'homeName' | 'awayName' | 'scheduledStartUtc'>,
+  series: ValorantSeriesSummary,
+  stageLabel: string
+): EmbedBuilder {
+  const branding = LEAGUE_BRANDING.valorant;
+  const startText = formatDiscordTimestamp(match.scheduledStartUtc, false);
+
+  const titleSuffix = series.completed ? 'Final Result' : 'Live Series';
+  const winnerTeam = series.teamA.winner
+    ? series.teamA
+    : series.teamB.winner
+      ? series.teamB
+      : null;
+
+  const seriesScoreText =
+    series.completed && winnerTeam
+      ? `${winnerTeam.name} wins — ${series.teamA.code} ${series.teamA.mapWins} - ${series.teamB.mapWins} ${series.teamB.code}`
+      : `${stageLabel}: ${series.teamA.code} ${series.teamA.mapWins} - ${series.teamB.mapWins} ${series.teamB.code}`;
+
+  const totalSlots = Math.max(1, Math.min(5, series.bestOf || series.maps.length || 3));
+  const mapLines: string[] = [];
+  for (let slot = 1; slot <= totalSlots; slot += 1) {
+    const map = series.maps.find((m) => m.mapNumber === slot);
+    if (map) {
+      const winnerCode =
+        map.winnerSide === 'a'
+          ? series.teamA.code
+          : map.winnerSide === 'b'
+            ? series.teamB.code
+            : 'TBD';
+      const halves =
+        map.teamAAttack !== null && map.teamADefense !== null
+          ? ` | ${map.teamAAttack}/${map.teamADefense}`
+          : '';
+      const summary = `${map.mapName}: ${winnerCode} win (${series.teamA.code} ${map.teamAScore}-${map.teamBScore} ${series.teamB.code}${halves})`;
+      mapLines.push(`Map ${slot}: ||${padSpoilerContent(summary, 52)}||`);
+    } else if (series.completed) {
+      mapLines.push(`Map ${slot}: ||${padSpoilerContent('Not played (series concluded)', 52)}||`);
+    } else {
+      mapLines.push(`Map ${slot}: ||${padSpoilerContent('Pending / Not yet completed', 52)}||`);
+    }
+  }
+
+  const latestMap = series.maps[series.maps.length - 1];
+  const latestSummary = latestMap
+    ? [
+        `Map ${latestMap.mapNumber} (${latestMap.mapName}): ${series.teamA.code} ${latestMap.teamAScore}-${latestMap.teamBScore} ${series.teamB.code}`,
+        latestMap.duration ? `Duration: ${latestMap.duration}` : 'Completed',
+      ].join(' | ')
+    : 'Awaiting first completed map stats.';
+
+  const mvpLine =
+    series.completed && series.mvp
+      ? `\n**MVP:** ||${series.mvp.ign} (${series.mvp.teamCode}, ${series.mvp.avgAcs} ACS, ${series.mvp.totalKills}/${series.mvp.totalDeaths}/${series.mvp.totalAssists})||`
+      : '';
+
+  return new EmbedBuilder()
+    .setColor(branding.color)
+    .setAuthor({ name: branding.authorText })
+    .setTitle(`${branding.emoji} [${match.tournamentName}] ${match.homeName} vs ${match.awayName} — ${titleSuffix}`)
+    .setDescription(
+      [
+        `**Match Time:** ${startText}`,
+        `**Progress:** ${stageLabel}`,
+        `**Series Score:** ||${padSpoilerContent(seriesScoreText, 44)}||${mvpLine}`,
+      ].join('\n')
+    )
+    .addFields(
+      { name: 'Series Maps', value: mapLines.join('\n').slice(0, 1024) },
+      { name: 'Latest Map Summary', value: `||${padSpoilerContent(latestSummary, 52)}||` }
+    )
+    .setFooter({
+      text: 'Tap spoiler bars to reveal scores, or click below for map graphs & post-series MVP.',
     });
 }
 

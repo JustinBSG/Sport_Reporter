@@ -25,6 +25,10 @@ import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvide
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
 import { fetchLolSeriesSummary } from './providers/lol/lolSeriesSummary.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
+import { createValorantRiotProvider } from './providers/valorant/riotProvider.js';
+import { createValorantHybridProvider } from './providers/valorant/valorantHybridProvider.js';
+import { fetchValorantSeriesSummary } from './providers/valorant/valorantSeriesSummary.js';
+import { createVlrProvider } from './providers/valorant/vlrProvider.js';
 
 export async function main(): Promise<void> {
   const config = loadEnv();
@@ -76,6 +80,12 @@ export async function main(): Promise<void> {
     logger,
   });
 
+  const valorantProvider = createValorantHybridProvider({
+    riotProvider: createValorantRiotProvider({ apiKey: config.valorantEsportsApiKey }),
+    vlrProvider: createVlrProvider(),
+    logger,
+  });
+
   const watchdog = new HealthWatchdog({
     guildId: config.discordGuildId,
     ownerDiscordId: config.ownerDiscordId,
@@ -98,6 +108,17 @@ export async function main(): Promise<void> {
         scheduledStartUtc: match.scheduledStartUtc,
         riotApiKey: config.lolEsportsApiKey,
       }, isNewGame),
+    valorantSeriesSummaryFetcher: (match) =>
+      fetchValorantSeriesSummary({
+        matchId: match.externalMatchId,
+        teamAId: match.homeTeamId,
+        teamBId: match.awayTeamId,
+        teamAName: match.homeName,
+        teamBName: match.awayName,
+        tournamentName: match.tournamentName,
+        scheduledStartUtc: match.scheduledStartUtc,
+        riotApiKey: config.valorantEsportsApiKey,
+      }),
   });
   function newsDeps(now: Date) {
     return {
@@ -121,7 +142,7 @@ export async function main(): Promise<void> {
 
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
-    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
+    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider, valorantProvider],
     evaluator,
     watchdog,
     onDailyBackup: async () => {
