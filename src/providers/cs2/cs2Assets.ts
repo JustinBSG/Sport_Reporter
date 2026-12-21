@@ -7,6 +7,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_CACHE_ENTRIES = 160;
 const MAX_IMAGE_CACHE_BYTES = 8 * 1024 * 1024;
 const MAX_PORTRAIT_URL_CACHE = 120;
+const MAX_TEAM_LOGO_URL_CACHE = 120;
 const ASSET_FETCH_TIMEOUT_MS = 6000;
 const imageSlot = limitConcurrency(8);
 
@@ -38,6 +39,9 @@ let inFlightMapImageUrls: Promise<Map<string, string>> | null = null;
 const portraitUrlCache = new Map<string, string | null>();
 const inFlightPortraitLookups = new Map<string, Promise<string | null>>();
 
+const teamLogoUrlCache = new Map<string, string | null>();
+const inFlightTeamLogoLookups = new Map<string, Promise<string | null>>();
+
 export interface Cs2ChartAssetBundle {
   teamLogos: Record<string, string>;
   mapImages: Record<string, string>;
@@ -62,7 +66,17 @@ export function normalizeCs2MapKey(mapName: string): string {
 }
 
 export function parseLiquipediaInfoboxImage(wikitext: string): string | null {
-  const match = /\|\s*image\s*=[ \t]*([^\n|{}<]+)/i.exec(wikitext);
+  return extractWikitextImageField(wikitext, 'image');
+}
+
+export function parseLiquipediaTeamLogo(wikitext: string): string | null {
+  // Prefer imagedark for dark/crimson broadcast logo tiles, falling back to default image.
+  return extractWikitextImageField(wikitext, 'imagedark') ?? extractWikitextImageField(wikitext, 'image');
+}
+
+function extractWikitextImageField(wikitext: string, fieldName: string): string | null {
+  const re = new RegExp(`\\|\\s*${fieldName}\\s*=[ \\t]*([^\\n|{}<]+)`, 'i');
+  const match = re.exec(wikitext);
   if (!match?.[1]) return null;
   const cleaned = match[1]
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -204,16 +218,21 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
   return task;
 }
 
-function setBoundedPortraitUrlCache(key: string, value: string | null): void {
-  if (portraitUrlCache.has(key)) {
-    portraitUrlCache.delete(key);
+function setBoundedStringCache(
+  cache: Map<string, string | null>,
+  maxEntries: number,
+  key: string,
+  value: string | null
+): void {
+  if (cache.has(key)) {
+    cache.delete(key);
   }
-  while (portraitUrlCache.size >= MAX_PORTRAIT_URL_CACHE) {
-    const oldest = portraitUrlCache.keys().next().value;
+  while (cache.size >= maxEntries) {
+    const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
-    portraitUrlCache.delete(oldest);
+    cache.delete(oldest);
   }
-  portraitUrlCache.set(key, value);
+  cache.set(key, value);
 }
 
 interface LiquipediaImageInfoPage {
@@ -276,7 +295,8 @@ async function loadMapImageUrls(): Promise<Map<string, string>> {
     const resolved = new Map<string, string>();
     const pages = Object.values(json?.query?.pages ?? {});
     for (const page of pages) {
-      if (!page.title || page.missing !== undefined) continue;
+      if (!page.title) continue;
+      // Note: Liquipedia Commons shared files return missing: "" alongside valid imageinfo.
       const mapKey = fileToMapKey.get(page.title.replace(/[\s_]+/g, '').toLowerCase());
       const info = page.imageinfo?.[0];
       const imgUrl = info?.thumburl ?? info?.url;
@@ -295,19 +315,26 @@ async function loadMapImageUrls(): Promise<Map<string, string>> {
   return inFlightMapImageUrls;
 }
 
-export async function fetchLiquipediaCs2PlayerPortraitUrl(ign: string): Promise<string | null> {
-  const trimmed = ign.trim();
+async function fetchLiquipediaInfoboxImageUrl(
+  pageTitle: string,
+  cache: Map<string, string | null>,
+  inFlightMap: Map<string, Promise<string | null>>,
+  maxEntries: number,
+  extractor: (wikitext: string) => string | null,
+  thumbWidth: number
+): Promise<string | null> {
+  const trimmed = pageTitle.trim();
   if (!trimmed) return null;
   const cacheKey = trimmed.toLowerCase();
 
-  const cached = portraitUrlCache.get(cacheKey);
+  const cached = cache.get(cacheKey);
   if (cached !== undefined) {
-    portraitUrlCache.delete(cacheKey);
-    portraitUrlCache.set(cacheKey, cached);
+    cache.delete(cacheKey);
+    cache.set(cacheKey, cached);
     return cached;
   }
 
-  const inFlight = inFlightPortraitLookups.get(cacheKey);
+  const inFlight = inFlightMap.get(cacheKey);
   if (inFlight) return inFlight;
 
   const task = (async (): Promise<string | null> => {
@@ -317,13 +344,13 @@ export async function fetchLiquipediaCs2PlayerPortraitUrl(ign: string): Promise<
 
     const page = Object.values(revJson.query?.pages ?? {})[0];
     const wikitext = page?.revisions?.[0]?.['*'] ?? '';
-    const filename = parseLiquipediaInfoboxImage(wikitext);
+    const filename = extractor(wikitext);
     if (!filename) {
-      setBoundedPortraitUrlCache(cacheKey, null);
+      setBoundedStringCache(cache, maxEntries, cacheKey, null);
       return null;
     }
 
-    const fileUrl = `${LIQUIPEDIA_API_URL}?action=query&titles=${encodeURIComponent(`File:${filename}`)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=480&format=json`;
+    const fileUrl = `${LIQUIPEDIA_API_URL}?action=query&titles=${encodeURIComponent(`File:${filename}`)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=${thumbWidth}&format=json`;
     const fileJson = await fetchLiquipediaJson(fileUrl);
     if (!fileJson) return null;
 
@@ -331,17 +358,39 @@ export async function fetchLiquipediaCs2PlayerPortraitUrl(ign: string): Promise<
     const info = filePage?.imageinfo?.[0];
     const imgUrl = info?.thumburl ?? info?.url ?? null;
     if (!imgUrl || !isSupportedResvgMime(info?.mime)) {
-      setBoundedPortraitUrlCache(cacheKey, null);
+      setBoundedStringCache(cache, maxEntries, cacheKey, null);
       return null;
     }
-    setBoundedPortraitUrlCache(cacheKey, imgUrl);
+    setBoundedStringCache(cache, maxEntries, cacheKey, imgUrl);
     return imgUrl;
   })().finally(() => {
-    inFlightPortraitLookups.delete(cacheKey);
+    inFlightMap.delete(cacheKey);
   });
 
-  inFlightPortraitLookups.set(cacheKey, task);
+  inFlightMap.set(cacheKey, task);
   return task;
+}
+
+export async function fetchLiquipediaCs2PlayerPortraitUrl(ign: string): Promise<string | null> {
+  return fetchLiquipediaInfoboxImageUrl(
+    ign,
+    portraitUrlCache,
+    inFlightPortraitLookups,
+    MAX_PORTRAIT_URL_CACHE,
+    parseLiquipediaInfoboxImage,
+    480
+  );
+}
+
+export async function fetchLiquipediaCs2TeamLogoUrl(teamName: string): Promise<string | null> {
+  return fetchLiquipediaInfoboxImageUrl(
+    teamName,
+    teamLogoUrlCache,
+    inFlightTeamLogoLookups,
+    MAX_TEAM_LOGO_URL_CACHE,
+    parseLiquipediaTeamLogo,
+    240
+  );
 }
 
 export async function loadCs2ChartAssets(
@@ -352,16 +401,22 @@ export async function loadCs2ChartAssets(
   const jobs: Array<Promise<void>> = [];
 
   for (const team of [series.teamA, series.teamB]) {
-    if (team.logoUrl) {
-      jobs.push(
-        fetchImageDataUri(team.logoUrl).then((uri) => {
-          if (uri) {
-            bundle.teamLogos[team.id] = uri;
-            bundle.teamLogos[team.code] = uri;
+    jobs.push(
+      (async () => {
+        let uri = team.logoUrl ? await fetchImageDataUri(team.logoUrl) : null;
+        if (!uri) {
+          // Fallback to Liquipedia team logos when HLTV CDN returns 403/unavailable.
+          const lpUrl = await fetchLiquipediaCs2TeamLogoUrl(team.name);
+          if (lpUrl) {
+            uri = await fetchImageDataUri(lpUrl);
           }
-        })
-      );
-    }
+        }
+        if (uri) {
+          bundle.teamLogos[team.id] = uri;
+          bundle.teamLogos[team.code] = uri;
+        }
+      })().catch(() => undefined)
+    );
   }
 
   const mapNames = (series.seriesMaps ?? series.maps).map((m) => m.mapName);

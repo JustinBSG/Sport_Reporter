@@ -230,9 +230,9 @@ function renderTeamLogoInCrimsonTile(
   code: string,
   logoUri?: string
 ): string {
-  const pad = Math.max(4, Math.round(size * 0.1));
+  const pad = size <= 24 ? 3 : Math.max(4, Math.round(size * 0.1));
   const innerSize = size - pad * 2;
-  const backingPad = Math.max(3, Math.round(size * 0.06));
+  const backingPad = size <= 24 ? 2 : Math.max(3, Math.round(size * 0.06));
   const backingSize = size - backingPad * 2;
   const nodes: string[] = [
     `<rect x="${x}" y="${y}" width="${size}" height="${size}" fill="${CRIMSON}"/>`,
@@ -536,12 +536,12 @@ function renderCompactMapTimelineSvg(
   const nodes: string[] = [
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#0d0708" stroke="${CRIMSON_LINE}" stroke-width="1"/>`,
     `<text x="${x + 14}" y="${y + 15}" font-family="${FONT}" font-size="9" font-weight="700" fill="${TEXT_SOFT}" letter-spacing="1">ROUND TIMELINE</text>`,
-    // Compact legend on right
-    `<rect x="${x + w - 268}" y="${y + 7}" width="8" height="8" rx="1.5" fill="${CT_BLUE}"/>`,
-    `<text x="${x + w - 256}" y="${y + 14.5}" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">CT</text>`,
-    `<rect x="${x + w - 232}" y="${y + 7}" width="8" height="8" rx="1.5" fill="${T_GOLD}"/>`,
-    `<text x="${x + w - 220}" y="${y + 14.5}" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">T</text>`,
-    `<text x="${x + w - 14}" y="${y + 14.5}" text-anchor="end" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">HT = Halftime  •  Skull/Pliers/Bomb/Clock</text>`,
+    // Compact legend on right (tightly grouped)
+    `<rect x="${x + w - 294}" y="${y + 7}" width="8" height="8" rx="1.5" fill="${CT_BLUE}"/>`,
+    `<text x="${x + w - 282}" y="${y + 14.5}" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">CT</text>`,
+    `<rect x="${x + w - 262}" y="${y + 7}" width="8" height="8" rx="1.5" fill="${T_GOLD}"/>`,
+    `<text x="${x + w - 250}" y="${y + 14.5}" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">T</text>`,
+    `<text x="${x + w - 14}" y="${y + 14.5}" text-anchor="end" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${TEXT_MUTED}">•  HT = Halftime  •  Skull / Pliers / Bomb / Clock</text>`,
     `<text x="${x + 14}" y="${y + 34}" font-family="${FONT}" font-size="10.5" font-weight="700" fill="${WHITE}">${escapeXml(codeA.slice(0, 5).toUpperCase())}</text>`,
     `<text x="${x + 14}" y="${y + 53}" font-family="${FONT}" font-size="10.5" font-weight="700" fill="${WHITE}">${escapeXml(codeB.slice(0, 5).toUpperCase())}</text>`,
   ];
@@ -559,10 +559,11 @@ function renderCompactMapTimelineSvg(
   const count = Math.min(rounds.length, 36);
   const gap = count > 26 ? 2 : 3;
   const dividerW = (count > 12 ? 14 : 0) + (count > 24 ? 14 : 0);
-  const cellW = Math.max(16, Math.min(34, Math.floor((availW - (count - 1) * gap - dividerW) / count)));
+  const cellW = Math.max(16, Math.min(48, Math.floor((availW - (count - 1) * gap - dividerW) / count)));
   const cellH = 16;
+  const totalW = count * cellW + (count - 1) * gap + dividerW;
 
-  let cursorX = startX;
+  let cursorX = startX + Math.max(0, Math.floor((availW - totalW) / 2));
   for (let i = 0; i < count; i += 1) {
     const r = rounds[i]!;
     if (r.roundNumber === 13 || r.roundNumber === 25) {

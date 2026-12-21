@@ -10,6 +10,7 @@ import {
   createEmptyCs2ChartAssets,
   normalizeCs2MapKey,
   parseLiquipediaInfoboxImage,
+  parseLiquipediaTeamLogo,
 } from '../src/providers/cs2/cs2Assets.js';
 import {
   parseDust2MatchHtml,
@@ -101,6 +102,15 @@ describe('CS2 match summary parser, embed formatter, and broadcast PNG charts', 
     expect(parseLiquipediaInfoboxImage('|image=Map.webp')).toBeNull();
     expect(normalizeCs2MapKey('Dust II')).toBe('dust2');
     expect(normalizeCs2MapKey('de_mirage')).toBe('mirage');
+    expect(
+      parseLiquipediaTeamLogo('|name=FURIA\n|image=FURIA lightmode.png\n|imagedark=FURIA darkmode.png')
+    ).toBe('FURIA darkmode.png');
+    expect(parseLiquipediaTeamLogo('|name=MOUZ\n|image=MOUZ full allmode.png')).toBe(
+      'MOUZ full allmode.png'
+    );
+    expect(parseLiquipediaTeamLogo('|name=Test\n|imagedark=Logo.svg\n|image=Test.png')).toBe(
+      'Test.png'
+    );
   });
 
   it('renders PGL broadcast per-map PNGs and post-series MVP cards across BO5, BO1, overtime, and fallback states', () => {
