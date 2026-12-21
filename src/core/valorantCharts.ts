@@ -32,7 +32,9 @@ function normalizeLookup(raw: string): string {
 }
 
 function sortPlayersForBoard(players: readonly ValorantPlayerMapStat[]): ValorantPlayerMapStat[] {
-  return [...players].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs);
+  return [...players].sort(
+    (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
+  );
 }
 
 function formatNumberOrDash(val: number | null, suffix = ''): string {

@@ -502,7 +502,9 @@ export function computeValorantMapMvp(
       : map.winnerSide === 'b'
         ? map.teamBPlayers
         : [...map.teamAPlayers, ...map.teamBPlayers];
-  const top = [...pool].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs)[0];
+  const top = [...pool].sort(
+    (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
+  )[0];
   if (!top) {
     return null;
   }

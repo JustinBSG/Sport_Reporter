@@ -304,10 +304,10 @@ export async function loadValorantChartAssets(
     }
 
     const topA = [...map.teamAPlayers].sort(
-      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs
+      (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
     )[0];
     const topB = [...map.teamBPlayers].sort(
-      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs
+      (a, b) => b.acs - a.acs || (b.rating ?? 0) - (a.rating ?? 0) || b.kills - a.kills
     )[0];
     if (topA) queueAgentPortrait(topA.agent);
     if (topB) queueAgentPortrait(topB.agent);
