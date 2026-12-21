@@ -5,9 +5,9 @@ import { resolveCs2Team } from './teamMapper.js';
 
 const HLTV_RSS_URL = 'https://www.hltv.org/rss/news';
 const CS2_RUMOR_PATTERN =
-  /\?|(\b(rumors?|rumours?|reportedly|sources\s+say|in\s+talks|exploring|considering|could|might|tryout|leak|leaked|predicted|report:)\b)/i;
+  /\?|(\b(rumors?|rumours?|reportedly|sources\s+say|in\s+talks|exploring|considering|could|might|tryout|leak|leaked|predicted|report:|uncertain|future\s+of|eyeing|linked\s+with|expected\s+to|speculat\w*)\b)/i;
 const CS2_CONFIRMED_MOVE_PATTERN =
-  /\b(official|officially|welcome|thank\s+you|signs?|signed|re-signs?|re-signed|joins?|joined|parts?\s+ways|departs?|leaves?|left|benched|bench|promoted|extends?|extended|transfer|acquired|released|stand-in|unveils?|adds?|roster|lineup)\b/i;
+  /\b(official|officially|welcome|thank\s+you|signs?|signed|re-signs?|re-signed|joins?|joined|parts?\s+ways|departs?|leaves?|left|benched|bench|promoted|extends?|extended|transfer|acquired|released|stand-in|unveils?|adds?|drops?)\b/i;
 
 const GENERIC_ALIASES = new Set([
   'cs2',
