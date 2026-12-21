@@ -13,6 +13,15 @@ import {
   type EplNewsDigestTeamSection,
 } from '../core/eplNewsDigest.js';
 import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
+import {
+  buildValorantNewsDigestEmbeds,
+  buildValorantRosterWatchEmbeds,
+  type ValorantNewsDigestTeamSection,
+} from '../core/valorantNewsDigest.js';
+import {
+  fetchValorantGoogleNewsRss,
+  isConfirmedValorantRosterMove,
+} from '../providers/valorant/newsProvider.js';
 import { formatValorantLivingCardEmbed } from '../core/spoilerFormatter.js';
 import { buildValorantRevealActionRow } from '../discord/interactions/valorantReveal.js';
 import {
@@ -109,7 +118,9 @@ export type PreviewTarget =
   | 'ewc'
   | 'valorant'
   | 'valorant-graphs'
-  | 'valorant-living';
+  | 'valorant-living'
+  | 'valorant-news'
+  | 'valorant-roster';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -144,7 +155,9 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'ewc' ||
     value === 'valorant' ||
     value === 'valorant-graphs' ||
-    value === 'valorant-living'
+    value === 'valorant-living' ||
+    value === 'valorant-news' ||
+    value === 'valorant-roster'
   );
 }
 
@@ -159,7 +172,11 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'valorant' || target === 'valorant-graphs' || target === 'valorant-living'
+    target === 'valorant' ||
+    target === 'valorant-graphs' ||
+    target === 'valorant-living' ||
+    target === 'valorant-news' ||
+    target === 'valorant-roster'
       ? 'valorant'
       : target === 'worlds' ||
           target === 'ewc' ||
@@ -769,6 +786,50 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'valorant-news') {
+    const now = (opts.nowProvider ?? (() => new Date()))();
+    const rssFetcher = opts.rssFetcher ?? fetchText;
+    const prxItems = await fetchValorantGoogleNewsRss('Paper Rex', 5, rssFetcher).catch(() => []);
+    const sections: ValorantNewsDigestTeamSection[] = [
+      {
+        teamId: 'prx',
+        teamName: 'Paper Rex',
+        spoilerShieldActive: true,
+        items: prxItems.slice(0, 3),
+      },
+    ];
+    newsEmbed = buildValorantNewsDigestEmbeds({ generatedAt: now, sections })[0]!;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'valorant-roster') {
+    const now = (opts.nowProvider ?? (() => new Date()))();
+    const rssFetcher = opts.rssFetcher ?? fetchText;
+    const raw = await fetchValorantGoogleNewsRss('Sentinels', 8, rssFetcher).catch(() => []);
+    const confirmed = raw.filter((item) => isConfirmedValorantRosterMove(item.headline));
+    const sections: ValorantNewsDigestTeamSection[] = confirmed.length
+      ? [{ teamId: 'sen', teamName: 'Sentinels', spoilerShieldActive: false, items: confirmed.slice(0, 5) }]
+      : [];
+    newsEmbed = buildValorantRosterWatchEmbeds({ generatedAt: now, sections })[0]!;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          rosterWatchEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'valorant-living') {
     const valId = eventId ?? '803557';
     const series = await fetchValorantSeriesSummary({
@@ -1063,7 +1124,13 @@ async function run(): Promise<void> {
   try {
     const repo = new SettingsRepository(db);
     const channelId =
-      target === 'nba-news' || target === 'lol-news' || target === 'nba-trades'
+      target === 'nba-news' ||
+      target === 'lol-news' ||
+      target === 'epl-news' ||
+      target === 'epl-transfers' ||
+      target === 'nba-trades' ||
+      target === 'valorant-news' ||
+      target === 'valorant-roster'
         ? repo.resolveNewsChannel(config.discordGuildId, league)
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
