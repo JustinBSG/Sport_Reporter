@@ -52,9 +52,11 @@ function buildHealthAlertEmbed(
   const hint =
     httpStatus === 401 || httpStatus === 403
       ? 'Upstream API key or access header may have rotated. Check `.env` / Railway Variables or recent parser logs.'
-      : httpStatus === 429
-        ? 'Upstream rate limit hit. Check polling pace or optional Leaguepedia bot credentials.'
-        : 'Upstream website format or connectivity may have changed. Check `/bot-status` and logs.';
+      : httpStatus === 404 || httpStatus === 410
+        ? 'Upstream endpoint returned Not Found / Gone — the feed URL may have moved or been discontinued. Check `/bot-status` and logs.'
+        : httpStatus === 429
+          ? 'Upstream rate limit hit. Check polling pace or optional Leaguepedia bot credentials.'
+          : 'Upstream website format or connectivity may have changed. Check `/bot-status` and logs.';
 
   return new EmbedBuilder()
     .setColor(HEALTH_ALERT_COLOR)

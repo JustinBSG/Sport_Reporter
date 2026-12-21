@@ -1,6 +1,6 @@
 {
   "name": "sport-reporter",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Private Discord bot reporting pre-game rosters and spoiler-safe results for NBA, LCK/LoL Esports, and English Premier League.",
   "type": "module",
@@ -32,7 +32,19 @@
     "preview:lol-living": "tsx src/scripts/previewAlerts.ts lol-living 115660540726095121",
     "preview:lol-news": "tsx src/scripts/previewAlerts.ts lol-news",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
-    "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc"
+    "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc",
+    "preview:valorant": "tsx src/scripts/previewAlerts.ts valorant 803557",
+    "preview:valorant-graphs": "tsx src/scripts/previewAlerts.ts valorant-graphs",
+    "preview:valorant-sample": "tsx src/scripts/previewAlerts.ts valorant-graphs 803557",
+    "preview:valorant-living": "tsx src/scripts/previewAlerts.ts valorant-living 803557",
+    "preview:valorant-news": "tsx src/scripts/previewAlerts.ts valorant-news",
+    "preview:valorant-roster": "tsx src/scripts/previewAlerts.ts valorant-roster",
+    "preview:cs2": "tsx src/scripts/previewAlerts.ts cs2 2400796",
+    "preview:cs2-graphs": "tsx src/scripts/previewAlerts.ts cs2-graphs",
+    "preview:cs2-sample": "tsx src/scripts/previewAlerts.ts cs2-graphs 2400796",
+    "preview:cs2-living": "tsx src/scripts/previewAlerts.ts cs2-living 2400796",
+    "preview:cs2-news": "tsx src/scripts/previewAlerts.ts cs2-news",
+    "preview:cs2-roster": "tsx src/scripts/previewAlerts.ts cs2-roster"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

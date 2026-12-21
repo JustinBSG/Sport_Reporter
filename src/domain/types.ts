@@ -1,4 +1,4 @@
-export const LEAGUE_CODES = ['nba', 'epl', 'lol'] as const;
+export const LEAGUE_CODES = ['nba', 'epl', 'lol', 'valorant', 'cs2'] as const;
 
 export type LeagueCode = (typeof LEAGUE_CODES)[number];
 
@@ -6,6 +6,8 @@ export const LEAGUE_LABELS: Record<LeagueCode, string> = {
   nba: 'NBA',
   epl: 'English Premier League',
   lol: 'LoL Esports',
+  valorant: 'Valorant Esports',
+  cs2: 'CS2 Esports',
 };
 
 export interface ServerSettings {

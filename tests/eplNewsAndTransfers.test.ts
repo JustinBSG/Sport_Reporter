@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { EmbedBuilder } from 'discord.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildEplNewsDigestEmbeds,
   runEplNewsDigest,
@@ -17,19 +17,13 @@ import { SettingsRepository } from '../src/db/repositories.js';
 import { SubscriptionRepository } from '../src/db/subscriptions.js';
 import {
   isConfirmedEplTransferHeadline,
-  isSoccerRedditOnCooldown,
   parseEplConfirmedTransfers,
-  resetSoccerRedditCooldownForTests,
 } from '../src/providers/epl/newsProvider.js';
 import { HttpFetchError } from '../src/providers/http.js';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
 describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
-  afterEach(() => {
-    resetSoccerRedditCooldownForTests();
-  });
-
   it('filters confirmed transfers/signings strictly (zero rumors) and stays silent when 0 unseen items exist', async () => {
     const parsed = parseEplConfirmedTransfers({
       articles: [
@@ -37,14 +31,14 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
           id: 901,
           type: 'HeadlineNews',
           headline: 'Declan Rice signs new five-year Arsenal contract extension',
-          published: '2026-12-17T10:00:00Z',
+          published: '2026-12-17T22:30:00Z',
           links: { web: { href: 'https://www.espn.com/soccer/story/_/id/901' } },
         },
         {
           id: 902,
           type: 'Story',
           headline: 'Transfer talk: Could Arsenal sign a new striker in January?',
-          published: '2026-12-17T11:00:00Z',
+          published: '2026-12-17T23:00:00Z',
         },
       ],
     });
@@ -78,7 +72,6 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
       logger: createLogger('silent'),
       nowProvider: () => new Date('2026-12-18T00:00:00Z'),
       fetchConfirmedTransfers: async () => [],
-      fetchSubredditRss: async () => [],
       fetchGoogleNews: async () => [],
     });
     expect(emptyRes.sent).toBe(false);
@@ -93,7 +86,6 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
       logger: createLogger('silent'),
       nowProvider: () => new Date('2026-12-18T00:00:00Z'),
       fetchConfirmedTransfers: async () => parsed,
-      fetchSubredditRss: async () => [],
       fetchGoogleNews: async () => [],
     });
     expect(firstRes.sent).toBe(true);
@@ -116,10 +108,9 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
           source: 'espn',
           headline: 'Declan Rice signs new five-year Arsenal contract extension',
           url: 'https://www.espn.com/soccer/story/_/id/901',
-          publishedAt: '2026-12-17T10:00:00Z',
+          publishedAt: '2026-12-17T22:30:00Z',
         },
       ],
-      fetchSubredditRss: async () => [],
       fetchGoogleNews: async () => [],
     });
     expect(digestRes.sent).toBe(false);
@@ -128,11 +119,10 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
     db.close();
   });
 
-  it('alerts #health silently on r/soccer HTTP 429, enters 2h cooldown, falls back to Google News, and chunks multi-team digests', async () => {
+  it('dispatches Google News confirmed moves when ESPN is empty, alerts #health after 3 consecutive HTTP 404s, and chunks multi-team digests', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const settingsRepo = new SettingsRepository(db);
     const subRepo = new SubscriptionRepository(db);
-    const matchRepo = new MatchRepository(db);
     const healthRepo = new HealthRepository(db);
     const newsRepo = new NewsRepository(db);
     subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
@@ -166,16 +156,13 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
       logger: createLogger('silent'),
     });
 
-    const fetch429 = vi.fn(async () => {
-      throw new HttpFetchError('Reddit rate limited', 429, 'Too Many Requests');
-    });
-    const fetchGoogle = vi.fn(async () => [
+    const fetchGoogleOk = vi.fn(async () => [
       {
         itemKey: 'epl_gnews:ars1',
         source: 'google_news' as const,
         headline: 'Official: Arsenal complete signing of defender on five-year contract',
         url: 'https://example.com/ars1',
-        publishedAt: '2026-12-17T20:00:00Z',
+        publishedAt: '2026-12-17T23:00:00Z',
       },
     ]);
 
@@ -190,33 +177,51 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
       watchdog,
       nowProvider: () => t1,
       fetchConfirmedTransfers: async () => [],
-      fetchSubredditRss: fetch429,
-      fetchGoogleNews: fetchGoogle,
+      fetchGoogleNews: fetchGoogleOk,
     });
 
-    expect(healthAlerts).toHaveLength(1);
-    expect(healthAlerts[0]?.toJSON().title).toContain('epl-reddit-rss');
-    expect(isSoccerRedditOnCooldown(new Date('2026-12-18T01:00:00Z'))).toBe(true);
     expect(res.sent).toBe(true);
     expect(newsEmbeds).toHaveLength(1);
+    expect(healthAlerts).toHaveLength(0);
 
-    // Cooldown skips Reddit on next digest run
-    const skippedReddit = vi.fn(async () => []);
-    await runEplNewsDigest({
-      guildId: 'guild-1',
-      subRepo,
-      matchRepo,
-      settingsRepo,
-      newsRepo,
-      dispatcher,
-      logger: createLogger('silent'),
-      watchdog,
-      nowProvider: () => new Date('2026-12-18T01:00:00Z'),
-      fetchTeamNews: async () => [],
-      fetchSubredditRss: skippedReddit,
-      fetchGoogleNews: async () => [],
+    // Three consecutive HTTP 404 failures on Google News RSS alert #health while ESPN transfers remain healthy
+    const fetch404 = vi.fn(async () => {
+      throw new HttpFetchError(
+        'HTTP 404 fetching https://news.google.com/rss/search?q=arsenal',
+        404,
+        'https://news.google.com/rss/search?q=arsenal',
+        'Not Found'
+      );
     });
-    expect(skippedReddit).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i += 1) {
+      await runEplTransferWatch({
+        guildId: 'guild-1',
+        subRepo,
+        settingsRepo,
+        newsRepo,
+        dispatcher,
+        logger: createLogger('silent'),
+        watchdog,
+        nowProvider: () => new Date(`2026-12-18T0${i + 1}:00:00Z`),
+        fetchConfirmedTransfers: async () => [
+          {
+            itemKey: `epl_transfer:ok-${i}`,
+            source: 'espn_transfer' as const,
+            headline: `Arsenal complete signing #${i + 1} on permanent deal`,
+            url: `https://www.espn.com/soccer/story/_/id/80${i}`,
+            publishedAt: `2026-12-18T0${i}:30:00Z`,
+          },
+        ],
+        fetchGoogleNews: fetch404,
+      });
+    }
+
+    expect(healthAlerts).toHaveLength(1);
+    const alertJson = healthAlerts[0]!.toJSON();
+    expect(alertJson.title).toContain('epl-google-news-rss');
+    expect(alertJson.fields?.some((f) => f.value.includes('Not Found / Gone'))).toBe(true);
+    expect(healthRepo.getProviderHealth('espn-epl-news')?.consecutiveFailures).toBe(0);
+    expect(newsEmbeds).toHaveLength(4);
 
     // Multi-team chunked digest auto-splits long fields & paginates embeds
     const longSections = Array.from({ length: 7 }, (_, tIdx) => ({

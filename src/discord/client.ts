@@ -20,6 +20,11 @@ import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
+  CS2_REVEAL_BUTTON_PREFIX,
+  handleCs2RevealButton,
+  type Cs2RevealButtonInteraction,
+} from './interactions/cs2Reveal.js';
+import {
   EPL_REVEAL_BUTTON_PREFIX,
   handleEplRevealButton,
   type EplRevealButtonInteraction,
@@ -35,6 +40,11 @@ import {
   type NbaRevealButtonInteraction,
 } from './interactions/nbaReveal.js';
 import {
+  handleValorantRevealButton,
+  VALORANT_REVEAL_BUTTON_PREFIX,
+  type ValorantRevealButtonInteraction,
+} from './interactions/valorantReveal.js';
+import {
   channelCommandData,
   handleChannelCommand,
   type ChannelCommandInteraction,
@@ -44,6 +54,12 @@ import {
   handleConfigCommand,
   type ConfigCommandInteraction,
 } from './commands/config.js';
+import {
+  cs2CommandData,
+  handleCs2Autocomplete,
+  handleCs2Command,
+  type Cs2CommandInteraction,
+} from './commands/cs2.js';
 import {
   eplCommandData,
   handleEplAutocomplete,
@@ -61,6 +77,12 @@ import {
   lolCommandData,
   type LolCommandInteraction,
 } from './commands/lol.js';
+import {
+  handleValorantAutocomplete,
+  handleValorantCommand,
+  valorantCommandData,
+  type ValorantCommandInteraction,
+} from './commands/valorant.js';
 import {
   handleNbaAutocomplete,
   handleNbaCommand,
@@ -123,6 +145,8 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     nbaCommandData.toJSON(),
     eplCommandData.toJSON(),
     lolCommandData.toJSON(),
+    valorantCommandData.toJSON(),
+    cs2CommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -194,6 +218,12 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           case 'lol':
             await handleLolAutocomplete(interaction, subRepo);
             break;
+          case 'valorant':
+            await handleValorantAutocomplete(interaction, subRepo);
+            break;
+          case 'cs2':
+            await handleCs2Autocomplete(interaction, subRepo);
+            break;
         }
       } catch (err) {
         logger.error({ err, commandName: interaction.commandName }, 'Autocomplete handler failed');
@@ -249,6 +279,22 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleLolRevealButton(
           interaction as unknown as LolRevealButtonInteraction,
           { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(VALORANT_REVEAL_BUTTON_PREFIX)) {
+        await handleValorantRevealButton(
+          interaction as unknown as ValorantRevealButtonInteraction,
+          { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(CS2_REVEAL_BUTTON_PREFIX)) {
+        await handleCs2RevealButton(
+          interaction as unknown as Cs2RevealButtonInteraction,
+          { logger, matchRepo }
         );
       }
       return;
@@ -322,6 +368,23 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           subRepo,
           logger,
           riotApiKey: config.lolEsportsApiKey,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'valorant') {
+        await handleValorantCommand(interaction as unknown as ValorantCommandInteraction, {
+          subRepo,
+          logger,
+          riotApiKey: config.valorantEsportsApiKey,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'cs2') {
+        await handleCs2Command(interaction as unknown as Cs2CommandInteraction, {
+          subRepo,
+          logger,
         });
         return;
       }

@@ -39,6 +39,24 @@ export const LEAGUE_BRANDING: Record<LeagueCode, LeagueBranding> = {
     authorText: '🎮 LoL Esports • Esports',
     newsAuthorText: '🎮 LOL ESPORTS NEWS • Esports',
   },
+  valorant: {
+    leagueCode: 'valorant',
+    emoji: '🎯',
+    sportLabel: 'Esports',
+    leagueLabel: 'Valorant Esports',
+    color: 0xff4655,
+    authorText: '🎯 Valorant Esports • Esports',
+    newsAuthorText: '🎯 VALORANT ESPORTS NEWS • Esports',
+  },
+  cs2: {
+    leagueCode: 'cs2',
+    emoji: '💥',
+    sportLabel: 'Esports',
+    leagueLabel: 'CS2 Esports',
+    color: 0xde9b35,
+    authorText: '💥 CS2 Esports • Esports',
+    newsAuthorText: '💥 CS2 ESPORTS NEWS • Esports',
+  },
 };
 
 const FALLBACK_BRANDING: LeagueBranding = {
@@ -71,6 +89,16 @@ export function inferLeagueCode(
     /\bepl\b/.test(lower)
   ) {
     return 'epl';
+  }
+  if (
+    /\b(cs2|csgo|counter-strike|pgl major|pgl|iem|intel extreme masters|esl pro league|blast|starladder|fissure|thunderpick|yalla compass)\b/.test(
+      lower
+    )
+  ) {
+    return 'cs2';
+  }
+  if (/\b(vct|valorant|masters|champions|lock\/\/in|sen city)\b/.test(lower)) {
+    return 'valorant';
   }
   if (/\b(lck|worlds|msi|first stand|ewc|esports world cup|kespa|lol)\b/.test(lower)) {
     return 'lol';

@@ -5,8 +5,8 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, newsFilter } from './newsBatch.js';
-import { SEEN_NEWS_RETENTION_DAYS } from './newsDedup.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
@@ -14,12 +14,7 @@ import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   fetchLolGoogleNewsRss,
-  fetchLolSubredditNewRss,
-  filterLolNewsForTeam,
   isConfirmedLolRosterMove,
-  isHttp429Error,
-  isRedditOnCooldown,
-  markRedditRateLimited,
   type LolNewsItem,
 } from '../providers/lol/newsProvider.js';
 
@@ -37,6 +32,7 @@ export interface LolNewsDigestTeamSection {
 
 export interface LolNewsDigestPayload {
   generatedAt: Date;
+  windowStart?: Date;
   sections: LolNewsDigestTeamSection[];
 }
 
@@ -50,8 +46,6 @@ export interface LolNewsDigestDeps {
   logger: AppLogger;
   watchdog?: HealthWatchdog;
   fetchGoogleNews?: (teamName: string) => Promise<LolNewsItem[]>;
-  fetchSubredditRss?: () => Promise<LolNewsItem[]>;
-  fetchRedditNews?: (teamName: string, aliases: readonly string[]) => Promise<LolNewsItem[]>;
   nowProvider?: () => Date;
 }
 
@@ -79,10 +73,9 @@ function buildSectionFields(
   for (const section of sections) {
     const lines = section.items.map((item) => {
       const safeHeadline = applyLolNewsSpoilerShield(item.headline, section.spoilerShieldActive);
-      const sourceTag = item.source === 'reddit' ? '[Reddit]' : '[News]';
       return item.url
-        ? `• **${sourceTag}** ${safeHeadline} ([link](${item.url}))`
-        : `• **${sourceTag}** ${safeHeadline}`;
+        ? `• **[News]** ${safeHeadline} ([link](${item.url}))`
+        : `• **[News]** ${safeHeadline}`;
     });
 
     if (lines.length === 0) {
@@ -107,15 +100,18 @@ export function buildLolNewsDigestEmbeds(payload: LolNewsDigestPayload): EmbedBu
   const branding = LEAGUE_BRANDING.lol;
   const fields = buildSectionFields(payload.sections);
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
 
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
     return new EmbedBuilder()
       .setColor(LOL_EMBED_COLOR)
       .setAuthor({ name: branding.newsAuthorText })
-      .setTitle(`${branding.emoji} [LoL] Scheduled Digest — Team News & Community RSS${pageSuffix}`)
+      .setTitle(`${branding.emoji} [LoL] Scheduled Digest — Team News & RSS${pageSuffix}`)
       .setDescription(
-        `Scheduled update (${tsLabel}). Headlines within 24h of a match are spoiler-shielded.`
+        `Scheduled update (${windowLabel}). Headlines within 24h of a match are spoiler-shielded.`
       )
       .setFooter({ text: 'LoL Esports • Digest • 09:00 & 21:00 HKT' })
       .setTimestamp(payload.generatedAt);
@@ -130,6 +126,9 @@ export function buildLolTradeWatchEmbeds(payload: LolNewsDigestPayload): EmbedBu
   const branding = LEAGUE_BRANDING.lol;
   const fields = buildSectionFields(payload.sections);
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
 
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
@@ -137,96 +136,50 @@ export function buildLolTradeWatchEmbeds(payload: LolNewsDigestPayload): EmbedBu
       .setColor(LOL_EMBED_COLOR)
       .setAuthor({ name: branding.newsAuthorText })
       .setTitle(`${branding.emoji} [LoL] Confirmed Roster Moves & Signings${pageSuffix}`)
-      .setDescription(`Hourly confirmed-facts update (${tsLabel}).`)
+      .setDescription(`Hourly confirmed-facts update (${windowLabel}).`)
       .setFooter({ text: 'LoL Esports • Hourly Roster Watch' })
       .setTimestamp(payload.generatedAt);
   }, fields);
 }
 
-async function fetchSubredditSingleCallSafely(
-  deps: Pick<LolNewsDigestDeps, 'logger' | 'watchdog' | 'fetchSubredditRss'>,
-  now: Date
-): Promise<LolNewsItem[]> {
-  if (isRedditOnCooldown(now)) {
-    deps.logger.info('Skipping LoL Reddit RSS poll during HTTP 429 cooldown');
-    return [];
-  }
-
-  const fetchSubreddit = deps.fetchSubredditRss ?? (() => fetchLolSubredditNewRss(25));
-  try {
-    const items = await fetchSubreddit();
-    deps.watchdog?.recordSuccess('lol-reddit-rss');
-    return items;
-  } catch (err: unknown) {
-    if (isHttp429Error(err)) {
-      markRedditRateLimited(now);
-      deps.logger.warn(
-        { err },
-        'LoL Reddit RSS hit HTTP 429; activating 2h cooldown and alerting health channel'
-      );
-      await deps.watchdog?.recordFailure('lol-reddit-rss', err, { immediateOn429: true });
-    } else {
-      deps.logger.warn({ err }, 'Failed fetching LoL Reddit RSS');
-    }
-    return [];
-  }
-}
-
 async function collectLolTeamSections(
   deps: LolNewsDigestDeps,
-  now: Date,
   subs: TeamSubscription[],
-  factsOnly: boolean
+  factsOnly: boolean,
+  window: NewsReportWindow
 ): Promise<{
   sections: LolNewsDigestTeamSection[];
   itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
+  fetchSucceeded: boolean;
 }> {
-  const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchLolGoogleNewsRss(teamName, 5));
-
-  // Primary direct short-URL feed: 1 single Reddit request across all subscribed teams (when not in 429 cooldown)
-  const sharedRedditItems = deps.fetchRedditNews
-    ? []
-    : await fetchSubredditSingleCallSafely(deps, now);
+  const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchLolGoogleNewsRss(teamName, 20));
+  let successCount = 0;
+  let lastErr: unknown;
 
   const perSubCandidates = await fetchTeamBatch(subs, async (sub) => {
-    const catalog = deps.subRepo.getCatalogTeam('lol', sub.externalTeamId);
-    const aliases = catalog?.aliases ?? [];
-
-    const redditForTeam = deps.fetchRedditNews
-      ? await deps.fetchRedditNews(sub.canonicalName, aliases).catch((err: unknown): LolNewsItem[] => {
-          if (isHttp429Error(err)) {
-            markRedditRateLimited(now);
-            void deps.watchdog?.recordFailure('lol-reddit-rss', err, { immediateOn429: true });
-          } else {
-            deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching LoL Reddit RSS');
-          }
-          return [];
-        })
-      : filterLolNewsForTeam(sharedRedditItems, sub.canonicalName, aliases);
-
-    const directFiltered = factsOnly
-      ? redditForTeam.filter((item) => isConfirmedLolRosterMove(item.headline))
-      : redditForTeam;
-
-    // Only fall back to Google News RSS if direct Reddit feed returned fewer than MAX_ITEMS_PER_TEAM
-    let googleItems: LolNewsItem[] = [];
-    if (directFiltered.length < MAX_ITEMS_PER_TEAM || deps.fetchGoogleNews) {
-      const rawGoogle = await fetchGoogle(sub.canonicalName).catch((err: unknown): LolNewsItem[] => {
-        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching LoL Google News RSS');
-        return [];
-      });
-      googleItems = factsOnly
+    try {
+      const rawGoogle = await fetchGoogle(sub.canonicalName);
+      successCount += 1;
+      return factsOnly
         ? rawGoogle.filter((item) => isConfirmedLolRosterMove(item.headline))
         : rawGoogle;
+    } catch (err: unknown) {
+      lastErr = err;
+      deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching LoL Google News RSS');
+      return [];
     }
-
-    // Direct short URLs first, Google News fallback second
-    return [...directFiltered, ...googleItems];
   });
+
+  if (successCount > 0) {
+    deps.watchdog?.recordSuccess('lol-google-news-rss');
+  } else if (lastErr !== undefined) {
+    await deps.watchdog?.recordFailure('lol-google-news-rss', lastErr);
+  }
 
   const sections: LolNewsDigestTeamSection[] = [];
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
-  const unseenKeys = newsFilter('lol', deps.newsRepo, now);
+  const unseenKeys = newsFilter('lol', deps.newsRepo, window);
+  const now = new Date(window.endMs);
 
   for (let i = 0; i < subs.length; i += 1) {
     const sub = subs[i]!;
@@ -234,7 +187,9 @@ async function collectLolTeamSections(
       ? false
       : deps.matchRepo.hasRecentMatchWithinHours('lol', sub.externalTeamId, 24, now);
 
-    const combined = perSubCandidates[i] ?? [];
+    const combined = [...(perSubCandidates[i] ?? [])].sort(
+      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+    );
     const unseen: LolNewsItem[] = [];
     for (const item of combined) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
@@ -254,7 +209,7 @@ async function collectLolTeamSections(
     }
   }
 
-  return { sections, itemsToMark };
+  return { sections, itemsToMark, fetchSucceeded: successCount > 0 };
 }
 
 export function runLolNewsDigest(deps: LolNewsDigestDeps) {
@@ -278,15 +233,30 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
-  const { sections, itemsToMark } = await collectLolTeamSections(deps, now, subs, factsOnly);
+  const streamKey = factsOnly ? 'lol:trade_watch' : 'lol:digest';
+  const mode = factsOnly ? 'hourly_watch' : 'digest';
+  const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
+  const { sections, itemsToMark, fetchSucceeded } = await collectLolTeamSections(
+    deps,
+    subs,
+    factsOnly,
+    window
+  );
 
   if (itemsToMark.length === 0) {
+    if (fetchSucceeded) {
+      deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
+    }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
+    deps.logger.debug(
+      { guildId: deps.guildId, streamKey, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
+      'Skipping LoL news report: no new items in report window'
+    );
     return { sent: false, channelId, itemCount: 0 };
   }
 
   const buildEmbeds = factsOnly ? buildLolTradeWatchEmbeds : buildLolNewsDigestEmbeds;
-  const embeds = buildEmbeds({ generatedAt: now, sections });
+  const embeds = buildEmbeds({ generatedAt: now, windowStart: new Date(window.startMs), sections });
   for (const embed of embeds) {
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
@@ -299,6 +269,7 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
     })),
     now
   );
+  deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(

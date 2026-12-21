@@ -6,6 +6,8 @@ import { HealthWatchdog } from './core/healthWatchdog.js';
 import { createLogger } from './core/logger.js';
 import { runEplNewsDigest, runEplTransferWatch } from './core/eplNewsDigest.js';
 import { runLolNewsDigest, runLolTradeWatch } from './core/lolNewsDigest.js';
+import { runValorantNewsDigest, runValorantRosterWatch } from './core/valorantNewsDigest.js';
+import { runCs2NewsDigest, runCs2RosterWatch } from './core/cs2NewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
@@ -25,6 +27,15 @@ import { createLolLeaguepediaProvider } from './providers/lol/leaguepediaProvide
 import { createLolHybridProvider } from './providers/lol/lolHybridProvider.js';
 import { fetchLolSeriesSummary } from './providers/lol/lolSeriesSummary.js';
 import { createLolRiotProvider } from './providers/lol/riotProvider.js';
+import { createValorantRiotProvider } from './providers/valorant/riotProvider.js';
+import { createValorantHybridProvider } from './providers/valorant/valorantHybridProvider.js';
+import { fetchValorantSeriesSummary } from './providers/valorant/valorantSeriesSummary.js';
+import { createVlrProvider } from './providers/valorant/vlrProvider.js';
+import { createCs2HybridProvider } from './providers/cs2/cs2HybridProvider.js';
+import { fetchCs2SeriesSummary } from './providers/cs2/cs2SeriesSummary.js';
+import { createDust2Provider } from './providers/cs2/dust2Provider.js';
+import { fetchValveVrsRosterForTeam } from './providers/cs2/cs2Standings.js';
+import { createLiquipediaCs2Provider } from './providers/cs2/liquipediaProvider.js';
 
 export async function main(): Promise<void> {
   const config = loadEnv();
@@ -76,6 +87,20 @@ export async function main(): Promise<void> {
     logger,
   });
 
+  const valorantProvider = createValorantHybridProvider({
+    riotProvider: createValorantRiotProvider({ apiKey: config.valorantEsportsApiKey }),
+    vlrProvider: createVlrProvider(),
+    logger,
+  });
+
+  const cs2Provider = createCs2HybridProvider({
+    dust2Provider: createDust2Provider({
+      rosterFallback: (teamNameOrId) => fetchValveVrsRosterForTeam(teamNameOrId),
+    }),
+    liquipediaProvider: createLiquipediaCs2Provider(),
+    logger,
+  });
+
   const watchdog = new HealthWatchdog({
     guildId: config.discordGuildId,
     ownerDiscordId: config.ownerDiscordId,
@@ -98,6 +123,28 @@ export async function main(): Promise<void> {
         scheduledStartUtc: match.scheduledStartUtc,
         riotApiKey: config.lolEsportsApiKey,
       }, isNewGame),
+    valorantSeriesSummaryFetcher: (match) =>
+      fetchValorantSeriesSummary({
+        matchId: match.externalMatchId,
+        forLivingCard: true,
+        teamAId: match.homeTeamId,
+        teamBId: match.awayTeamId,
+        teamAName: match.homeName,
+        teamBName: match.awayName,
+        tournamentName: match.tournamentName,
+        scheduledStartUtc: match.scheduledStartUtc,
+        riotApiKey: config.valorantEsportsApiKey,
+      }),
+    cs2SeriesSummaryFetcher: (match) =>
+      fetchCs2SeriesSummary({
+        matchId: match.externalMatchId,
+        teamAId: match.homeTeamId,
+        teamBId: match.awayTeamId,
+        teamAName: match.homeName,
+        teamBName: match.awayName,
+        tournamentName: match.tournamentName,
+        scheduledStartUtc: match.scheduledStartUtc,
+      }).catch(() => null),
   });
   function newsDeps(now: Date) {
     return {
@@ -121,7 +168,7 @@ export async function main(): Promise<void> {
 
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
-    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider],
+    providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider, valorantProvider, cs2Provider],
     evaluator,
     watchdog,
     onDailyBackup: async () => {
@@ -130,14 +177,26 @@ export async function main(): Promise<void> {
     onNewsDigest: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [runNbaNewsDigest(deps), runLolNewsDigest(deps), runEplNewsDigest(deps)],
+        [
+          runNbaNewsDigest(deps),
+          runLolNewsDigest(deps),
+          runEplNewsDigest(deps),
+          runValorantNewsDigest(deps),
+          runCs2NewsDigest(deps),
+        ],
         'News digest task failed'
       );
     },
     onHourlyTradeWatch: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [runNbaTradeWatch(deps), runLolTradeWatch(deps), runEplTransferWatch(deps)],
+        [
+          runNbaTradeWatch(deps),
+          runLolTradeWatch(deps),
+          runEplTransferWatch(deps),
+          runValorantRosterWatch(deps),
+          runCs2RosterWatch(deps),
+        ],
         'Hourly confirmed trade watch task failed'
       );
     },

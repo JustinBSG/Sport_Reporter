@@ -20,6 +20,7 @@ const envSchema = z.object({
   OWNER_DISCORD_ID: optionalNonEmpty,
   DATA_DIR: optionalNonEmpty,
   LOL_ESPORTS_API_KEY: optionalNonEmpty,
+  VALORANT_ESPORTS_API_KEY: optionalNonEmpty,
   LEAGUEPEDIA_BOT_USER: optionalNonEmpty,
   LEAGUEPEDIA_BOT_PASS: optionalNonEmpty,
   LOG_LEVEL: z
@@ -37,6 +38,7 @@ export interface AppConfig {
   dbPath: string;
   backupsDir: string;
   lolEsportsApiKey: string;
+  valorantEsportsApiKey: string;
   leaguepediaBotUser: string | undefined;
   leaguepediaBotPass: string | undefined;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
@@ -67,6 +69,10 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     dbPath: path.join(dataDir, 'sport_reporter.db'),
     backupsDir: path.join(dataDir, 'backups'),
     lolEsportsApiKey: parsed.data.LOL_ESPORTS_API_KEY ?? DEFAULT_LOL_ESPORTS_API_KEY,
+    valorantEsportsApiKey:
+      parsed.data.VALORANT_ESPORTS_API_KEY ??
+      parsed.data.LOL_ESPORTS_API_KEY ??
+      DEFAULT_LOL_ESPORTS_API_KEY,
     leaguepediaBotUser: parsed.data.LEAGUEPEDIA_BOT_USER,
     leaguepediaBotPass: parsed.data.LEAGUEPEDIA_BOT_PASS,
     logLevel: parsed.data.LOG_LEVEL,

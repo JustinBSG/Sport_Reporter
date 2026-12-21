@@ -7,12 +7,16 @@ import {
   formatLolLivingCardEmbed,
   formatNbaLivingCardEmbed,
   formatPreGameEmbed,
+  formatValorantLivingCardEmbed,
+  formatCs2LivingCardEmbed,
 } from './spoilerFormatter.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
+import { buildCs2RevealActionRow } from '../discord/interactions/cs2Reveal.js';
 import { buildEplRevealActionRow } from '../discord/interactions/eplReveal.js';
 import { buildLolRevealActionRow } from '../discord/interactions/lolReveal.js';
 import { buildNbaRevealActionRow } from '../discord/interactions/nbaReveal.js';
+import { buildValorantRevealActionRow } from '../discord/interactions/valorantReveal.js';
 import type {
   CanonicalMatch,
   CanonicalResult,
@@ -24,6 +28,8 @@ import type { EplMatchSummary } from '../providers/espn/eplSummary.js';
 import { inferEplCompetitionSlug } from '../providers/espn/espnProvider.js';
 import type { NbaGameSummary } from '../providers/espn/nbaSummary.js';
 import type { LolSeriesSummary } from '../providers/lol/lolSeriesSummary.js';
+import type { ValorantSeriesSummary } from '../providers/valorant/valorantSeriesSummary.js';
+import type { Cs2SeriesSummary } from '../providers/cs2/cs2SeriesSummary.js';
 
 export interface EmbedSender {
   sendEmbed(
@@ -51,6 +57,12 @@ export interface MatchEvaluatorOptions {
     match: CanonicalMatch | TrackedMatchRecord,
     isNewGame?: (number: number) => boolean
   ) => Promise<LolSeriesSummary | null>;
+  valorantSeriesSummaryFetcher?: (
+    match: CanonicalMatch | TrackedMatchRecord
+  ) => Promise<ValorantSeriesSummary | null>;
+  cs2SeriesSummaryFetcher?: (
+    match: CanonicalMatch | TrackedMatchRecord
+  ) => Promise<Cs2SeriesSummary | null>;
 }
 
 const PRE_GAME_WINDOW_MS = 75 * 60 * 1000;
@@ -63,6 +75,8 @@ const EXPECTED_DURATION_MS: Record<LeagueCode, number> = {
   nba: 4 * 60 * 60 * 1000,
   epl: 3 * 60 * 60 * 1000,
   lol: 5 * 60 * 60 * 1000,
+  valorant: 4 * 60 * 60 * 1000,
+  cs2: 4 * 60 * 60 * 1000,
 };
 
 function computeScoreSignature(result: CanonicalResult): string {
@@ -189,6 +203,14 @@ export class MatchEvaluator {
     return this.hasFastPollMatch(guildId, now, 'lol');
   }
 
+  hasLiveValorantMatch(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'valorant');
+  }
+
+  hasLiveCs2Match(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'cs2');
+  }
+
   hasClosingEplMatch(guildId: string, now?: Date): boolean {
     return this.hasFastPollMatch(guildId, now, 'epl');
   }
@@ -197,7 +219,14 @@ export class MatchEvaluator {
   hasFastPollMatch(guildId: string, _now?: Date, league?: LeagueCode): boolean {
     return this.matchRepo.listLiveMatches(guildId).some((match) => {
       if (league && match.leagueCode !== league) return false;
-      if (match.status === 'FINAL_PENDING' || match.leagueCode === 'lol') return true;
+      if (
+        match.status === 'FINAL_PENDING' ||
+        match.leagueCode === 'lol' ||
+        match.leagueCode === 'valorant' ||
+        match.leagueCode === 'cs2'
+      ) {
+        return true;
+      }
       const { period = 0, displayClock } = readPayload(match.lastPayloadJson);
       if (match.leagueCode === 'nba') return period >= 4;
       return period >= 3 || (period >= 2 && (parseEplMatchMinute(displayClock) ?? 0) >= 75);
@@ -386,11 +415,47 @@ export class MatchEvaluator {
     tracked: TrackedMatchRecord,
     snapshot: CanonicalMatch
   ) {
-    const { nbaSummaryFetcher, eplSummaryFetcher, lolSeriesSummaryFetcher } = this.evaluatorOptions;
+    const {
+      nbaSummaryFetcher,
+      eplSummaryFetcher,
+      lolSeriesSummaryFetcher,
+      valorantSeriesSummaryFetcher,
+      cs2SeriesSummaryFetcher,
+    } = this.evaluatorOptions;
     const { leagueCode, externalMatchId } = snapshot;
     const final = snapshot.status === 'FINAL';
     const unseen = (event: string) =>
       !this.matchRepo.hasDispatchedEvent(guildId, channelId, tracked.dedupKey, event);
+
+    if (leagueCode === 'cs2') {
+      if (!cs2SeriesSummaryFetcher) return null;
+      const series = await cs2SeriesSummaryFetcher(snapshot);
+      if (!series) return null;
+      const maps = final ? [] : series.maps.filter((m) => unseen(`cs2_map_${m.mapNumber}`));
+      const latest = maps.at(-1);
+      if (!final && !latest) return null;
+      const label = latest ? `Map ${latest.mapNumber} Complete` : 'Final';
+      return {
+        embed: formatCs2LivingCardEmbed(snapshot, series, label),
+        button: buildCs2RevealActionRow(externalMatchId),
+        events: maps.map((m) => `cs2_map_${m.mapNumber}`),
+      };
+    }
+
+    if (leagueCode === 'valorant') {
+      if (!valorantSeriesSummaryFetcher) return null;
+      const series = await valorantSeriesSummaryFetcher(snapshot);
+      if (!series) return null;
+      const maps = final ? [] : series.maps.filter((m) => unseen(`valorant_map_${m.mapNumber}`));
+      const latest = maps.at(-1);
+      if (!final && !latest) return null;
+      const label = latest ? `Map ${latest.mapNumber} Complete` : 'Final';
+      return {
+        embed: formatValorantLivingCardEmbed(snapshot, series, label),
+        button: buildValorantRevealActionRow(externalMatchId),
+        events: maps.map((m) => `valorant_map_${m.mapNumber}`),
+      };
+    }
 
     if (leagueCode === 'lol') {
       if (!lolSeriesSummaryFetcher) return null;

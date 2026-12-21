@@ -17,16 +17,18 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
     }
   });
 
-  it('seeds all 88 NBA, EPL, and multi-region LoL teams idempotently and matches aliases', async () => {
+  it('seeds all 176 NBA, EPL, LoL, Valorant, and CS2 teams idempotently and matches aliases', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SubscriptionRepository(db);
 
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(88);
-    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(88);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(176);
+    expect(repo.seedTeamCatalog(DEFAULT_TEAM_CATALOG)).toBe(176);
 
     expect(repo.listCatalogByLeague('nba')).toHaveLength(30);
     expect(repo.listCatalogByLeague('epl')).toHaveLength(20);
     expect(repo.listCatalogByLeague('lol')).toHaveLength(38);
+    expect(repo.listCatalogByLeague('valorant')).toHaveLength(48);
+    expect(repo.listCatalogByLeague('cs2')).toHaveLength(40);
 
     // Search capping at Discord's 25-option autocomplete limit
     expect(repo.searchCatalog('nba', '', 100)).toHaveLength(25);
@@ -51,6 +53,11 @@ describe('DEFAULT_TEAM_CATALOG and SubscriptionRepository', () => {
     expect(repo.findCatalogTeamByQuery('lol', 'TL')?.displayName).toBe('Team Liquid');
     expect(repo.findCatalogTeamByQuery('lol', 'FNC')?.displayName).toBe('Fnatic');
     expect(repo.findCatalogTeamByQuery('lol', 'TES')?.displayName).toBe('Top Esports');
+    expect(repo.findCatalogTeamByQuery('cs2', 'NAVI')?.displayName).toBe('Natus Vincere');
+    expect(repo.findCatalogTeamByQuery('cs2', 'VIT')?.displayName).toBe('Vitality');
+    expect(repo.findCatalogTeamByQuery('cs2', 'MOUZ')?.displayName).toBe('MOUZ');
+    expect(repo.findCatalogTeamByQuery('cs2', 'FURIA')?.displayName).toBe('FURIA');
+    expect(repo.findCatalogTeamByQuery('cs2', 'MongolZ')?.displayName).toBe('The MongolZ');
 
     db.close();
   });

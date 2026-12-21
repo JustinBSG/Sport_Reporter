@@ -3,7 +3,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { AppLogger } from '../core/logger.js';
-import type { LeagueCode } from '../domain/types.js';
+import { LEAGUE_CODES, type LeagueCode } from '../domain/types.js';
 import type { SettingsRepository } from './repositories.js';
 import type { SubscriptionRepository } from './subscriptions.js';
 
@@ -44,13 +44,13 @@ export const configSnapshotSchema = z.object({
   }),
   leagueRoutes: z.array(
     z.object({
-      leagueCode: z.enum(['nba', 'epl', 'lol']),
+      leagueCode: z.enum(LEAGUE_CODES),
       channelId: z.string().min(1),
     })
   ),
   subscriptions: z.array(
     z.object({
-      leagueCode: z.enum(['nba', 'epl', 'lol']),
+      leagueCode: z.enum(LEAGUE_CODES),
       externalTeamId: z.string().min(1),
       canonicalName: z.string().min(1),
       addedById: z.string().optional(),

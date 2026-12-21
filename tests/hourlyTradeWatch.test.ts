@@ -17,8 +17,6 @@ import { SubscriptionRepository } from '../src/db/subscriptions.js';
 import { HttpFetchError } from '../src/providers/http.js';
 import {
   isConfirmedLolRosterMove,
-  isRedditOnCooldown,
-  resetRedditCooldownForTests,
 } from '../src/providers/lol/newsProvider.js';
 import {
   isConfirmedNbaTradeOrSigningHeadline,
@@ -27,9 +25,8 @@ import {
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
-describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked Digests', () => {
+describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Watchdog 404 & Chunked Digests', () => {
   afterEach(() => {
-    resetRedditCooldownForTests();
     vi.useRealTimers();
   });
 
@@ -165,7 +162,7 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
     db.close();
   });
 
-  it('uses single-call Reddit RSS for LoL, alerts #health on HTTP 429, activates 2h cooldown, and falls back cleanly', async () => {
+  it('fetches Google News RSS per LoL team, filters rumors, alerts #health after 3 consecutive HTTP 404s, and resets on recovery', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const settingsRepo = new SettingsRepository(db);
     const subRepo = new SubscriptionRepository(db);
@@ -211,25 +208,30 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       logger: createLogger('silent'),
     });
 
-    // 1. Single-call Reddit across 2 subscribed LoL teams filters rumors and keeps confirmed moves
-    const fetchSubredditRss = vi.fn(async () => [
-      {
-        itemKey: 'lol_reddit:ok1',
-        source: 'reddit' as const,
-        headline: '[Official] T1 re-signs Faker to multi-year contract extension',
-        url: 'https://www.reddit.com/r/leagueoflegends/comments/ok1',
-        publishedAt: '2026-12-17T03:00:00Z',
-      },
-      {
-        itemKey: 'lol_reddit:rumor1',
-        source: 'reddit' as const,
-        headline: 'Rumor: Gen.G reportedly in talks with LCK support?',
-        url: 'https://www.reddit.com/r/leagueoflegends/comments/rumor1',
-        publishedAt: '2026-12-17T03:10:00Z',
-      },
-    ]);
+    // 1. Per-team Google News RSS across 2 subscribed LoL teams filters rumors and keeps confirmed moves
+    const fetchGoogleOk = vi.fn(async (teamName: string) => {
+      if (teamName === 'T1') {
+        return [
+          {
+            itemKey: 'lol_gnews:ok1',
+            source: 'google_news' as const,
+            headline: '[Official] T1 re-signs Faker to multi-year contract extension',
+            url: 'https://example.com/t1-faker',
+            publishedAt: '2026-12-17T03:00:00Z',
+          },
+        ];
+      }
+      return [
+        {
+          itemKey: 'lol_gnews:rumor1',
+          source: 'google_news' as const,
+          headline: 'Rumor: Gen.G reportedly in talks with LCK support?',
+          url: 'https://example.com/geng-rumor',
+          publishedAt: '2026-12-17T03:10:00Z',
+        },
+      ];
+    });
 
-    const t1 = new Date('2026-12-17T04:00:00Z');
     const watchRes = await runLolTradeWatch({
       guildId: 'guild-1',
       subRepo,
@@ -239,51 +241,47 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       dispatcher,
       logger: createLogger('silent'),
       watchdog,
-      nowProvider: () => t1,
-      fetchSubredditRss,
-      fetchGoogleNews: async () => [],
+      nowProvider: () => new Date('2026-12-17T04:00:00Z'),
+      fetchGoogleNews: fetchGoogleOk,
     });
 
-    expect(fetchSubredditRss).toHaveBeenCalledTimes(1); // 1 call total for both teams!
+    expect(fetchGoogleOk).toHaveBeenCalledTimes(2);
     expect(watchRes.sent).toBe(true);
     expect(watchRes.itemCount).toBe(1);
 
-    // 2. Reddit HTTP 429 alerts #health immediately + activates 2h cooldown while Google News keeps working
-    const fetch429 = vi.fn(async () => {
-      throw new HttpFetchError('Reddit rate limited', 429, 'Too Many Requests');
+    // 2. Three consecutive HTTP 404 failures trigger a silent #health alert with Not Found / Gone hint
+    const fetch404 = vi.fn(async () => {
+      throw new HttpFetchError(
+        'HTTP 404 fetching https://news.google.com/rss/search?q=lol',
+        404,
+        'https://news.google.com/rss/search?q=lol',
+        'Not Found'
+      );
     });
-    const fetchGoogle = vi.fn(async () => [
-      {
-        itemKey: 'lol_gnews:fallback1',
-        source: 'google_news' as const,
-        headline: 'Official: Gen.G welcomes new top laner',
-        url: 'https://example.com/geng',
-        publishedAt: '2026-12-17T05:00:00Z',
-      },
-    ]);
 
-    const t2 = new Date('2026-12-17T05:00:00Z');
-    const fallbackRes = await runLolTradeWatch({
-      guildId: 'guild-1',
-      subRepo,
-      matchRepo,
-      settingsRepo,
-      newsRepo,
-      dispatcher,
-      logger: createLogger('silent'),
-      watchdog,
-      nowProvider: () => t2,
-      fetchSubredditRss: fetch429,
-      fetchGoogleNews: fetchGoogle,
-    });
+    for (let i = 0; i < 3; i += 1) {
+      await runLolTradeWatch({
+        guildId: 'guild-1',
+        subRepo,
+        matchRepo,
+        settingsRepo,
+        newsRepo,
+        dispatcher,
+        logger: createLogger('silent'),
+        watchdog,
+        nowProvider: () => new Date(`2026-12-17T0${5 + i}:00:00Z`),
+        fetchGoogleNews: fetch404,
+      });
+    }
 
     expect(healthAlerts).toHaveLength(1);
-    expect(healthAlerts[0]?.toJSON().title).toContain('lol-reddit-rss');
-    expect(isRedditOnCooldown(new Date('2026-12-17T06:00:00Z'))).toBe(true);
-    expect(fallbackRes.sent).toBe(true);
+    const alertJson = healthAlerts[0]!.toJSON();
+    expect(alertJson.title).toContain('lol-google-news-rss');
+    expect(alertJson.fields?.some((f) => f.value.includes('HTTP 404'))).toBe(true);
+    expect(alertJson.fields?.some((f) => f.value.includes('Not Found / Gone'))).toBe(true);
+    expect(healthRepo.getProviderHealth('lol-google-news-rss')?.consecutiveFailures).toBe(3);
 
-    // During cooldown, Reddit fetcher is not even called
-    const skippedFetch = vi.fn(async () => []);
+    // 3. Recovery resets consecutiveFailures to 0
     await runLolNewsDigest({
       guildId: 'guild-1',
       subRepo,
@@ -293,11 +291,10 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Reddit 429 & Chunked 
       dispatcher,
       logger: createLogger('silent'),
       watchdog,
-      nowProvider: () => new Date('2026-12-17T06:00:00Z'),
-      fetchSubredditRss: skippedFetch,
+      nowProvider: () => new Date('2026-12-17T08:00:00Z'),
       fetchGoogleNews: async () => [],
     });
-    expect(skippedFetch).not.toHaveBeenCalled();
+    expect(healthRepo.getProviderHealth('lol-google-news-rss')?.consecutiveFailures).toBe(0);
 
     db.close();
   });

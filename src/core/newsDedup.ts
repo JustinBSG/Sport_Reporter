@@ -1,9 +1,51 @@
 import { createHash } from 'node:crypto';
+import type { LeagueCode } from '../domain/types.js';
 
 export const MAX_NEWS_AGE_DAYS = 7;
 export const SEEN_NEWS_RETENTION_DAYS = 30;
+export const DIGEST_WINDOW_HOURS = 12;
+export const DIGEST_JITTER_TOLERANCE_MINUTES = 15;
+export const HOURLY_WATCH_WINDOW_HOURS = 2;
+export const HOURLY_WATCH_JITTER_TOLERANCE_MINUTES = 5;
+export const NBA_TRANSACTION_WINDOW_HOURS = 24;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export interface NewsReportWindow {
+  startMs: number;
+  endMs: number;
+  usedLastReport: boolean;
+}
+
+export function resolveNewsReportWindow(
+  now: Date,
+  lastReportedAt: string | null | undefined,
+  options: { defaultWindowMs: number; maxLookbackMs?: number }
+): NewsReportWindow {
+  const endMs = now.getTime();
+  const defaultStartMs = endMs - options.defaultWindowMs;
+  const minAllowedStartMs = endMs - (options.maxLookbackMs ?? options.defaultWindowMs);
+
+  if (lastReportedAt) {
+    const lastMs = Date.parse(lastReportedAt);
+    if (!Number.isNaN(lastMs) && lastMs > 0 && lastMs <= endMs && lastMs >= minAllowedStartMs) {
+      return { startMs: lastMs, endMs, usedLastReport: true };
+    }
+  }
+
+  return { startMs: defaultStartMs, endMs, usedLastReport: false };
+}
+
+export function isWithinReportWindow(
+  publishedAt: string,
+  window: Pick<NewsReportWindow, 'startMs' | 'endMs'>
+): boolean {
+  const publishedMs = Date.parse(publishedAt);
+  if (Number.isNaN(publishedMs) || publishedMs <= 0) {
+    return false;
+  }
+  return publishedMs > window.startMs && publishedMs <= window.endMs;
+}
 
 const TRACKING_QUERY_PARAMS = new Set([
   'oc',
@@ -33,8 +75,9 @@ export function isWithinFreshnessWindow(
   if (Number.isNaN(publishedMs) || publishedMs <= 0) {
     return false;
   }
+  const nowMs = now.getTime();
   const maxAgeMs = maxAgeDays * MS_PER_DAY;
-  return now.getTime() - publishedMs <= maxAgeMs;
+  return publishedMs <= nowMs && nowMs - publishedMs <= maxAgeMs;
 }
 
 export function normalizeNewsUrl(rawUrl: string | null | undefined): string | null {
@@ -120,7 +163,7 @@ export function extractEspnArticleId(itemKey: string, url?: string | null): stri
 }
 
 export function buildNewsFingerprintKeys(params: {
-  league: 'nba' | 'lol' | 'epl';
+  league: LeagueCode;
   itemKey: string;
   url?: string | null;
   headline: string;

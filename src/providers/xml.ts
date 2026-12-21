@@ -48,11 +48,23 @@ export function extractAtomLinkHref(block: string): string | null {
   return match?.[1] ? decodeXmlEntities(match[1]) : null;
 }
 
+function sortEntriesNewestFirst(entries: ParsedFeedEntry[]): ParsedFeedEntry[] {
+  return entries
+    .map((entry) => {
+      const parsedMs = entry.publishedRaw ? Date.parse(entry.publishedRaw) : Number.NaN;
+      return {
+        entry,
+        tsMs: Number.isNaN(parsedMs) ? Number.NEGATIVE_INFINITY : parsedMs,
+      };
+    })
+    .sort((a, b) => b.tsMs - a.tsMs)
+    .map((item) => item.entry);
+}
+
 export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEntry[] {
   const entries: ParsedFeedEntry[] = [];
 
   for (const match of xml.matchAll(RSS_ITEM_REGEX)) {
-    if (entries.length >= limit) break;
     const block = match[1] ?? '';
     const title = extractXmlTag(block, 'title');
     if (!title) continue;
@@ -63,11 +75,10 @@ export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEnt
   }
 
   if (entries.length > 0) {
-    return entries;
+    return sortEntriesNewestFirst(entries).slice(0, limit);
   }
 
   for (const match of xml.matchAll(ATOM_ENTRY_REGEX)) {
-    if (entries.length >= limit) break;
     const block = match[1] ?? '';
     const title = extractXmlTag(block, 'title');
     if (!title) continue;
@@ -77,5 +88,5 @@ export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEnt
     entries.push({ title, url, publishedRaw, id });
   }
 
-  return entries;
+  return sortEntriesNewestFirst(entries).slice(0, limit);
 }
