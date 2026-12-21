@@ -7,12 +7,12 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
-import { fetchTeamBatch, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
 import {
   buildTransactionClauseKeys,
   deduplicateNbaTransactions,
-  isWithinFreshnessWindow,
-  MAX_NEWS_AGE_DAYS,
+  isWithinReportWindow,
+  NBA_TRANSACTION_WINDOW_HOURS,
   SEEN_NEWS_RETENTION_DAYS,
 } from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -45,6 +45,7 @@ export interface NbaNewsDigestTeamSection {
 
 export interface NbaNewsDigestPayload {
   generatedAt: Date;
+  windowStart?: Date;
   sections: NbaNewsDigestTeamSection[];
   refereeReports: Array<{ item: NbaRefereeRssItem; spoilerShieldActive: boolean }>;
 }
@@ -71,6 +72,7 @@ export interface NbaNewsDigestRunResult {
 
 export interface NbaTradeWatchPayload {
   generatedAt: Date;
+  windowStart?: Date;
   shamsDeals: NbaShamsBreakingItem[];
   teamTransactions: Array<{ teamName: string; transactions: NbaTransactionItem[] }>;
 }
@@ -151,6 +153,9 @@ export function buildNbaNewsDigestEmbeds(payload: NbaNewsDigestPayload): EmbedBu
   }
 
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
     return new EmbedBuilder()
@@ -158,7 +163,7 @@ export function buildNbaNewsDigestEmbeds(payload: NbaNewsDigestPayload): EmbedBu
       .setAuthor({ name: branding.newsAuthorText })
       .setTitle(`${branding.emoji} [NBA] Scheduled Digest — Team News & L2M Reports${pageSuffix}`)
       .setDescription(
-        `Scheduled update (${tsLabel}). Articles within 24h of tipoff are spoiler-shielded.`
+        `Scheduled update (${windowLabel}). Articles within 24h of tipoff are spoiler-shielded.`
       )
       .setFooter({ text: 'NBA • Basketball Digest • 09:00 & 21:00 HKT' })
       .setTimestamp(payload.generatedAt);
@@ -200,13 +205,16 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
   }
 
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
     return new EmbedBuilder()
       .setColor(NBA_EMBED_COLOR)
       .setAuthor({ name: branding.newsAuthorText })
       .setTitle(`${branding.emoji} [NBA] Confirmed Trades & Signings${pageSuffix}`)
-      .setDescription(`Hourly confirmed-facts update (${tsLabel}).`)
+      .setDescription(`Hourly confirmed-facts update (${windowLabel}).`)
       .setFooter({ text: 'NBA • Hourly Trade & Signing Watch (ESPN)' })
       .setTimestamp(payload.generatedAt);
   }, fields);
@@ -237,20 +245,32 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
+  const window = getStreamReportWindow(deps.newsRepo, deps.guildId, 'nba:digest', 'digest', now);
   const fetchNews = deps.fetchTeamNews ?? ((teamId: string) => fetchNbaTeamNews(teamId, 10));
   const fetchRss = deps.fetchRefereeRss ?? (() => fetchNbaRefereeRss());
+  let fetchSucceeded = false;
 
   const [teamNewsPerSub, rssItems] = await Promise.all([
     fetchTeamBatch(subs, (sub) =>
-      fetchNews(sub.externalTeamId).catch((err: unknown): NbaTeamNewsItem[] => {
-        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
-        return [];
-      })
+      fetchNews(sub.externalTeamId)
+        .then((items) => {
+          fetchSucceeded = true;
+          return items;
+        })
+        .catch((err: unknown): NbaTeamNewsItem[] => {
+          deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching NBA team news');
+          return [];
+        })
     ),
-    fetchRss().catch((err: unknown): NbaRefereeRssItem[] => {
-      deps.logger.warn({ err }, 'Failed fetching NBA L2M Google News RSS');
-      return [];
-    }),
+    fetchRss()
+      .then((items) => {
+        fetchSucceeded = true;
+        return items;
+      })
+      .catch((err: unknown): NbaRefereeRssItem[] => {
+        deps.logger.warn({ err }, 'Failed fetching NBA L2M Google News RSS');
+        return [];
+      }),
   ]);
 
   const recentMatchByTeamId = new Map<string, boolean>(
@@ -261,7 +281,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   );
 
   const sections: NbaNewsDigestTeamSection[] = [];
-  const unseenKeys = newsFilter('nba', deps.newsRepo, now);
+  const unseenKeys = newsFilter('nba', deps.newsRepo, window);
   const itemsToMark: Array<{
     itemKeys: string[];
     category: 'team_news' | 'referee_l2m';
@@ -271,7 +291,9 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   for (let i = 0; i < subs.length; i += 1) {
     const sub = subs[i]!;
     const recentMatch = recentMatchByTeamId.get(sub.externalTeamId) ?? false;
-    const teamNews = teamNewsPerSub[i] ?? [];
+    const teamNews = [...(teamNewsPerSub[i] ?? [])].sort(
+      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+    );
     const unseenNews: NbaTeamNewsItem[] = [];
 
     for (const article of teamNews) {
@@ -317,12 +339,20 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   }
 
   if (itemsToMark.length === 0) {
+    if (fetchSucceeded) {
+      deps.newsRepo.recordReportRun(deps.guildId, 'nba:digest', now, false);
+    }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
+    deps.logger.debug(
+      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
+      'Skipping NBA news digest: no new items in report window'
+    );
     return { sent: false, channelId, itemCount: 0 };
   }
 
   const embeds = buildNbaNewsDigestEmbeds({
     generatedAt: now,
+    windowStart: new Date(window.startMs),
     sections,
     refereeReports,
   });
@@ -332,6 +362,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   }
 
   deps.newsRepo.markSeenMany(itemsToMark, now);
+  deps.newsRepo.recordReportRun(deps.guildId, 'nba:digest', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
@@ -355,30 +386,51 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
+  const window = getStreamReportWindow(
+    deps.newsRepo,
+    deps.guildId,
+    'nba:trade_watch',
+    'hourly_watch',
+    now
+  );
   const fetchShams = deps.fetchShamsBreaking ?? (() => fetchNbaShamsBreakingNews(50));
   const fetchTx = deps.fetchTransactions ?? (() => fetchNbaTransactions(30));
+  let fetchSucceeded = false;
 
   const [shamsItems, rawTransactions] = await Promise.all([
-    fetchShams().catch((err: unknown): NbaShamsBreakingItem[] => {
-      deps.logger.warn({ err }, 'Failed fetching ESPN Shams breaking trade news');
-      return [];
-    }),
-    fetchTx().catch((err: unknown): NbaTransactionItem[] => {
-      deps.logger.warn({ err }, 'Failed fetching ESPN NBA transactions');
-      return [];
-    }),
+    fetchShams()
+      .then((items) => {
+        fetchSucceeded = true;
+        return items;
+      })
+      .catch((err: unknown): NbaShamsBreakingItem[] => {
+        deps.logger.warn({ err }, 'Failed fetching ESPN Shams breaking trade news');
+        return [];
+      }),
+    fetchTx()
+      .then((items) => {
+        fetchSucceeded = true;
+        return items;
+      })
+      .catch((err: unknown): NbaTransactionItem[] => {
+        deps.logger.warn({ err }, 'Failed fetching ESPN NBA transactions');
+        return [];
+      }),
   ]);
 
   const seenInRun = new Set<string>();
-  const unseenKeys = newsFilter('nba', deps.newsRepo, now, seenInRun);
+  const unseenKeys = newsFilter('nba', deps.newsRepo, window, seenInRun);
   const itemsToMark: Array<{
     itemKeys: string[];
     category: 'shams_trade' | 'transaction';
     publishedAt: string;
   }> = [];
 
+  const sortedShams = [...shamsItems].sort(
+    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+  );
   const unseenShams: NbaShamsBreakingItem[] = [];
-  for (const deal of shamsItems) {
+  for (const deal of sortedShams) {
     const keys = unseenKeys(deal);
     if (!keys) continue;
     unseenShams.push(deal);
@@ -389,13 +441,17 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     });
   }
 
+  const txWindow = {
+    startMs: now.getTime() - NBA_TRANSACTION_WINDOW_HOURS * 60 * 60 * 1000,
+    endMs: now.getTime(),
+  };
   const transactions = deduplicateNbaTransactions(rawTransactions);
   const teamTransactions: Array<{ teamName: string; transactions: NbaTransactionItem[] }> = [];
   for (const sub of subs) {
     const unseenTx: NbaTransactionItem[] = [];
     for (const tx of transactions) {
       if (tx.teamId !== sub.externalTeamId) continue;
-      if (!isWithinFreshnessWindow(tx.publishedAt, now, MAX_NEWS_AGE_DAYS)) continue;
+      if (!isWithinReportWindow(tx.publishedAt, txWindow)) continue;
       if (seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey)) continue;
       const clauseKeys = buildTransactionClauseKeys(tx.teamId, tx.description);
       const allClausesSeen =
@@ -419,12 +475,20 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   }
 
   if (itemsToMark.length === 0) {
+    if (fetchSucceeded) {
+      deps.newsRepo.recordReportRun(deps.guildId, 'nba:trade_watch', now, false);
+    }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
+    deps.logger.debug(
+      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
+      'Skipping NBA trade watch: no new items in report window'
+    );
     return { sent: false, channelId, itemCount: 0 };
   }
 
   const embeds = buildNbaTradeWatchEmbeds({
     generatedAt: now,
+    windowStart: new Date(window.startMs),
     shamsDeals: unseenShams,
     teamTransactions,
   });
@@ -434,6 +498,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   }
 
   deps.newsRepo.markSeenMany(itemsToMark, now);
+  deps.newsRepo.recordReportRun(deps.guildId, 'nba:trade_watch', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(

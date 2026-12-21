@@ -64,7 +64,12 @@ import {
   buildNbaTradeWatchEmbeds,
   type NbaNewsDigestTeamSection,
 } from '../core/nbaNewsDigest.js';
-import { buildNewsFingerprintKeys } from '../core/newsDedup.js';
+import { getNewsReportWindow } from '../core/newsBatch.js';
+import {
+  buildNewsFingerprintKeys,
+  isWithinReportWindow,
+  NBA_TRANSACTION_WINDOW_HOURS,
+} from '../core/newsDedup.js';
 import {
   renderNbaComparisonChartPng,
   renderNbaLeadChartPng,
@@ -474,21 +479,74 @@ export async function buildLolLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
-export async function buildLolNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+export interface NewsPreviewResult {
+  newsEmbed: EmbedBuilder | null;
+  windowStart: Date;
+  windowEnd: Date;
+}
+
+function isNewsPreviewTarget(target: PreviewTarget): boolean {
+  return (
+    target === 'nba-news' ||
+    target === 'nba-trades' ||
+    target === 'lol-news' ||
+    target === 'epl-news' ||
+    target === 'epl-transfers' ||
+    target === 'valorant-news' ||
+    target === 'valorant-roster' ||
+    target === 'cs2-news' ||
+    target === 'cs2-roster'
+  );
+}
+
+function formatSkippedNewsJson(
+  target: PreviewTarget,
+  league: LeagueCode,
+  windowStart: Date,
+  windowEnd: Date
+): string {
+  return JSON.stringify(
+    {
+      target,
+      league,
+      skipped: true,
+      reason: 'No news published within the report window.',
+      window: {
+        start: windowStart.toISOString(),
+        end: windowEnd.toISOString(),
+      },
+    },
+    null,
+    2
+  );
+}
+
+export async function buildLolNewsPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<NewsPreviewResult> {
   const now = (options.nowProvider ?? (() => new Date()))();
+  const window = getNewsReportWindow('digest', now);
+  const windowStart = new Date(window.startMs);
   const rssFetcher = options.rssFetcher ?? fetchText;
-  const t1Gnews = await fetchLolGoogleNewsRss('T1', 5, rssFetcher).catch(() => []);
+  const t1Gnews = (await fetchLolGoogleNewsRss('T1', 20, rssFetcher).catch(() => []))
+    .filter((item) => isWithinReportWindow(item.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, 3);
+
+  if (t1Gnews.length === 0) {
+    return { newsEmbed: null, windowStart, windowEnd: now };
+  }
 
   const sections: LolNewsDigestTeamSection[] = [
     {
       teamId: 't1',
       teamName: 'T1',
       spoilerShieldActive: true,
-      items: t1Gnews.slice(0, 3),
+      items: t1Gnews,
     },
   ];
-  const newsEmbed = buildLolNewsDigestEmbed({ generatedAt: now, sections });
-  return { newsEmbed };
+  const newsEmbed = buildLolNewsDigestEmbed({ generatedAt: now, windowStart, sections });
+  return { newsEmbed, windowStart, windowEnd: now };
 }
 
 export async function buildLolGraphsPreview(
@@ -569,23 +627,30 @@ export async function buildNbaLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
-export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+export async function buildNbaNewsPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<NewsPreviewResult> {
   const now = (options.nowProvider ?? (() => new Date()))();
+  const window = getNewsReportWindow('digest', now);
+  const windowStart = new Date(window.startMs);
   const fetcher = options.espnFetcher ?? fetchJson;
   const rssFetcher = options.rssFetcher ?? fetchText;
   const [lakersNews, pelicansNews, l2m] = await Promise.all([
-    fetchNbaTeamNews('13', 5, fetcher),
-    fetchNbaTeamNews('3', 5, fetcher),
+    fetchNbaTeamNews('13', 10, fetcher),
+    fetchNbaTeamNews('3', 10, fetcher),
     fetchNbaRefereeRss(rssFetcher),
   ]);
 
   const seen = new Set<string>();
-  const takeUnique = <T extends { itemKey: string; url?: string | null; headline: string }>(
+  const takeUnique = <T extends { itemKey: string; url?: string | null; headline: string; publishedAt: string }>(
     items: readonly T[],
     limit: number
   ): T[] => {
     const out: T[] = [];
-    for (const item of items) {
+    const sorted = [...items]
+      .filter((item) => isWithinReportWindow(item.publishedAt, window))
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    for (const item of sorted) {
       if (out.length >= limit) break;
       const keys = buildNewsFingerprintKeys({
         league: 'nba',
@@ -600,45 +665,67 @@ export async function buildNbaNewsPreview(options: BuildSampleEmbedsOptions = {}
     return out;
   };
 
-  const sections: NbaNewsDigestTeamSection[] = [
-    {
+  const lakersItems = takeUnique(lakersNews, 3);
+  const pelicansItems = takeUnique(pelicansNews, 3);
+  const sections: NbaNewsDigestTeamSection[] = [];
+  if (lakersItems.length > 0) {
+    sections.push({
       teamId: '13',
       teamName: 'Los Angeles Lakers',
       spoilerShieldActive: true,
       transactions: [],
-      news: takeUnique(lakersNews, 3),
-    },
-    {
+      news: lakersItems,
+    });
+  }
+  if (pelicansItems.length > 0) {
+    sections.push({
       teamId: '3',
       teamName: 'New Orleans Pelicans',
       spoilerShieldActive: true,
       transactions: [],
-      news: takeUnique(pelicansNews, 3),
-    },
-  ];
-
-  const uniqueL2m = l2m.filter((item) => {
-    const keys = buildNewsFingerprintKeys({
-      league: 'nba',
-      itemKey: item.itemKey,
-      url: item.url,
-      headline: item.title,
+      news: pelicansItems,
     });
-    if (keys.some((k) => seen.has(k))) return false;
-    for (const k of keys) seen.add(k);
-    return true;
-  });
+  }
+
+  const uniqueL2m = l2m
+    .filter((item) => isWithinReportWindow(item.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .filter((item) => {
+      const keys = buildNewsFingerprintKeys({
+        league: 'nba',
+        itemKey: item.itemKey,
+        url: item.url,
+        headline: item.title,
+      });
+      if (keys.some((k) => seen.has(k))) return false;
+      for (const k of keys) seen.add(k);
+      return true;
+    })
+    .slice(0, 3);
+
+  if (sections.length === 0 && uniqueL2m.length === 0) {
+    return { newsEmbed: null, windowStart, windowEnd: now };
+  }
 
   const newsEmbed = buildNbaNewsDigestEmbed({
     generatedAt: now,
+    windowStart,
     sections,
-    refereeReports: uniqueL2m.slice(0, 3).map((item) => ({ item, spoilerShieldActive: false })),
+    refereeReports: uniqueL2m.map((item) => ({ item, spoilerShieldActive: false })),
   });
-  return { newsEmbed };
+  return { newsEmbed, windowStart, windowEnd: now };
 }
 
-export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = {}) {
+export async function buildNbaTradesPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<NewsPreviewResult> {
   const now = (options.nowProvider ?? (() => new Date()))();
+  const window = getNewsReportWindow('hourly_watch', now);
+  const windowStart = new Date(window.startMs);
+  const txWindow = {
+    startMs: now.getTime() - NBA_TRANSACTION_WINDOW_HOURS * 60 * 60 * 1000,
+    endMs: now.getTime(),
+  };
   const fetcher = options.espnFetcher ?? fetchJson;
   const [shamsDeals, transactions] = await Promise.all([
     fetchNbaShamsBreakingNews(50, fetcher),
@@ -646,26 +733,38 @@ export async function buildNbaTradesPreview(options: BuildSampleEmbedsOptions = 
   ]);
 
   const seen = new Set<string>();
-  const uniqueShams = shamsDeals.filter((deal) => {
-    const keys = buildNewsFingerprintKeys({
-      league: 'nba',
-      itemKey: deal.itemKey,
-      url: deal.url,
-      headline: deal.headline,
-    });
-    if (keys.some((k) => seen.has(k))) return false;
-    for (const k of keys) seen.add(k);
-    return true;
-  });
+  const uniqueShams = shamsDeals
+    .filter((deal) => isWithinReportWindow(deal.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .filter((deal) => {
+      const keys = buildNewsFingerprintKeys({
+        league: 'nba',
+        itemKey: deal.itemKey,
+        url: deal.url,
+        headline: deal.headline,
+      });
+      if (keys.some((k) => seen.has(k))) return false;
+      for (const k of keys) seen.add(k);
+      return true;
+    })
+    .slice(0, 5);
 
-  const lakersTx = transactions.filter((t) => t.teamId === '13').slice(0, 3);
+  const lakersTx = transactions
+    .filter((t) => t.teamId === '13' && isWithinReportWindow(t.publishedAt, txWindow))
+    .slice(0, 3);
+
+  if (uniqueShams.length === 0 && lakersTx.length === 0) {
+    return { newsEmbed: null, windowStart, windowEnd: now };
+  }
+
   const tradeEmbeds = buildNbaTradeWatchEmbeds({
     generatedAt: now,
-    shamsDeals: uniqueShams.slice(0, 5),
+    windowStart,
+    shamsDeals: uniqueShams,
     teamTransactions:
       lakersTx.length > 0 ? [{ teamName: 'Los Angeles Lakers', transactions: lakersTx }] : [],
   });
-  return { newsEmbed: tradeEmbeds[0]! };
+  return { newsEmbed: tradeEmbeds[0]!, windowStart, windowEnd: now };
 }
 
 export async function buildEplGraphsPreview(options: BuildSampleEmbedsOptions = {}) {
@@ -707,36 +806,63 @@ export async function buildEplLivingPreview(options: BuildSampleEmbedsOptions = 
   return { livingEmbed, actionRow };
 }
 
-export async function buildEplNewsPreview(options: BuildSampleEmbedsOptions = {}) {
+export async function buildEplNewsPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<NewsPreviewResult> {
   const now = (options.nowProvider ?? (() => new Date()))();
+  const window = getNewsReportWindow('digest', now);
+  const windowStart = new Date(window.startMs);
   const fetcher = options.espnFetcher ?? fetchJson;
   const rssFetcher = options.rssFetcher ?? fetchText;
   const [arsenalNews, arsenalGoogle] = await Promise.all([
-    fetchEplTeamNews('359', 5, fetcher),
-    fetchEplGoogleNewsRss('Arsenal', 3, rssFetcher).catch(() => []),
+    fetchEplTeamNews('359', 8, fetcher),
+    fetchEplGoogleNewsRss('Arsenal', 20, rssFetcher).catch(() => []),
   ]);
+  const freshEspn = arsenalNews
+    .filter((item) => isWithinReportWindow(item.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, 3);
+  const freshGoogle = arsenalGoogle
+    .filter((item) => isWithinReportWindow(item.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, Math.max(2, 5 - freshEspn.length));
+  const combined = [...freshEspn, ...freshGoogle];
+  if (combined.length === 0) {
+    return { newsEmbed: null, windowStart, windowEnd: now };
+  }
   const sections: EplNewsDigestTeamSection[] = [
     {
       teamId: '359',
       teamName: 'Arsenal',
       spoilerShieldActive: true,
-      items: [...arsenalNews.slice(0, 3), ...arsenalGoogle.slice(0, 2)],
+      items: combined,
     },
   ];
-  const embeds = buildEplNewsDigestEmbeds({ generatedAt: now, sections });
-  return { newsEmbed: embeds[0]! };
+  const embeds = buildEplNewsDigestEmbeds({ generatedAt: now, windowStart, sections });
+  return { newsEmbed: embeds[0]!, windowStart, windowEnd: now };
 }
 
-export async function buildEplTransfersPreview(options: BuildSampleEmbedsOptions = {}) {
+export async function buildEplTransfersPreview(
+  options: BuildSampleEmbedsOptions = {}
+): Promise<NewsPreviewResult> {
   const now = (options.nowProvider ?? (() => new Date()))();
+  const window = getNewsReportWindow('hourly_watch', now);
+  const windowStart = new Date(window.startMs);
   const fetcher = options.espnFetcher ?? fetchJson;
-  const leagueTransfers = await fetchEplConfirmedTransfers(50, fetcher);
+  const leagueTransfers = (await fetchEplConfirmedTransfers(50, fetcher))
+    .filter((item) => isWithinReportWindow(item.publishedAt, window))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, 5);
+  if (leagueTransfers.length === 0) {
+    return { newsEmbed: null, windowStart, windowEnd: now };
+  }
   const embeds = buildEplTransferWatchEmbeds({
     generatedAt: now,
-    leagueTransfers: leagueTransfers.slice(0, 5),
+    windowStart,
+    leagueTransfers,
     teamSections: [],
   });
-  return { newsEmbed: embeds[0]! };
+  return { newsEmbed: embeds[0]!, windowStart, windowEnd: now };
 }
 
 export async function buildSampleEmbeds(
@@ -788,7 +914,7 @@ async function run(): Promise<void> {
   let livingBundle:
     | { livingEmbed: EmbedBuilder; actionRow: ReturnType<typeof buildNbaRevealActionRow> }
     | undefined;
-  let newsEmbed: EmbedBuilder | undefined;
+  let newsEmbed: EmbedBuilder | null | undefined;
   let preGameEmbed: EmbedBuilder | undefined;
   let finalEmbed: EmbedBuilder | undefined;
 
@@ -825,48 +951,72 @@ async function run(): Promise<void> {
     );
   } else if (target === 'valorant-news') {
     const now = (opts.nowProvider ?? (() => new Date()))();
+    const window = getNewsReportWindow('digest', now);
+    const windowStart = new Date(window.startMs);
     const rssFetcher = opts.rssFetcher ?? fetchText;
-    const prxItems = await fetchValorantGoogleNewsRss('Paper Rex', 5, rssFetcher).catch(() => []);
-    const sections: ValorantNewsDigestTeamSection[] = [
-      {
-        teamId: 'prx',
-        teamName: 'Paper Rex',
-        spoilerShieldActive: true,
-        items: prxItems.slice(0, 3),
-      },
-    ];
-    newsEmbed = buildValorantNewsDigestEmbeds({ generatedAt: now, sections })[0]!;
-    process.stdout.write(
-      `${JSON.stringify(
+    const prxItems = (await fetchValorantGoogleNewsRss('Paper Rex', 20, rssFetcher).catch(() => []))
+      .filter((item) => isWithinReportWindow(item.publishedAt, window))
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, 3);
+    if (prxItems.length === 0) {
+      newsEmbed = null;
+      process.stdout.write(`${formatSkippedNewsJson(target, league, windowStart, now)}\n`);
+    } else {
+      const sections: ValorantNewsDigestTeamSection[] = [
         {
-          target,
-          league,
-          newsDigestEmbed: newsEmbed.toJSON(),
+          teamId: 'prx',
+          teamName: 'Paper Rex',
+          spoilerShieldActive: true,
+          items: prxItems,
         },
-        null,
-        2
-      )}\n`
-    );
+      ];
+      newsEmbed = buildValorantNewsDigestEmbeds({ generatedAt: now, windowStart, sections })[0]!;
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            target,
+            league,
+            newsDigestEmbed: newsEmbed.toJSON(),
+          },
+          null,
+          2
+        )}\n`
+      );
+    }
   } else if (target === 'valorant-roster') {
     const now = (opts.nowProvider ?? (() => new Date()))();
+    const window = getNewsReportWindow('hourly_watch', now);
+    const windowStart = new Date(window.startMs);
     const rssFetcher = opts.rssFetcher ?? fetchText;
-    const raw = await fetchValorantGoogleNewsRss('Sentinels', 8, rssFetcher).catch(() => []);
-    const confirmed = raw.filter((item) => isConfirmedValorantRosterMove(item.headline));
-    const sections: ValorantNewsDigestTeamSection[] = confirmed.length
-      ? [{ teamId: 'sen', teamName: 'Sentinels', spoilerShieldActive: false, items: confirmed.slice(0, 5) }]
-      : [];
-    newsEmbed = buildValorantRosterWatchEmbeds({ generatedAt: now, sections })[0]!;
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          rosterWatchEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
-    );
+    const raw = await fetchValorantGoogleNewsRss('Sentinels', 20, rssFetcher).catch(() => []);
+    const confirmed = raw
+      .filter(
+        (item) =>
+          isWithinReportWindow(item.publishedAt, window) &&
+          isConfirmedValorantRosterMove(item.headline)
+      )
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, 5);
+    if (confirmed.length === 0) {
+      newsEmbed = null;
+      process.stdout.write(`${formatSkippedNewsJson(target, league, windowStart, now)}\n`);
+    } else {
+      const sections: ValorantNewsDigestTeamSection[] = [
+        { teamId: 'sen', teamName: 'Sentinels', spoilerShieldActive: false, items: confirmed },
+      ];
+      newsEmbed = buildValorantRosterWatchEmbeds({ generatedAt: now, windowStart, sections })[0]!;
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            target,
+            league,
+            rosterWatchEmbed: newsEmbed.toJSON(),
+          },
+          null,
+          2
+        )}\n`
+      );
+    }
   } else if (target === 'valorant-living') {
     const valId = eventId ?? '803557';
     const series = await fetchValorantSeriesSummary({
@@ -1014,53 +1164,76 @@ async function run(): Promise<void> {
     );
   } else if (target === 'cs2-news') {
     const now = (opts.nowProvider ?? (() => new Date()))();
+    const window = getNewsReportWindow('digest', now);
+    const windowStart = new Date(window.startMs);
     const rssFetcher = opts.rssFetcher ?? fetchText;
     const hltvItems = await fetchCs2HltvRss(30, rssFetcher).catch(() => []);
     const naviHltv = filterCs2NewsForTeam(hltvItems, 'Natus Vincere');
-    const naviGnews = await fetchCs2GoogleNewsRss('Natus Vincere', 5, rssFetcher).catch(() => []);
-    const sections: Cs2NewsDigestTeamSection[] = [
-      {
-        teamId: 'navi',
-        teamName: 'Natus Vincere',
-        spoilerShieldActive: true,
-        items: [...naviHltv, ...naviGnews].slice(0, 4),
-      },
-    ];
-    newsEmbed = buildCs2NewsDigestEmbeds({ generatedAt: now, sections })[0]!;
-    process.stdout.write(
-      `${JSON.stringify(
+    const naviGnews = await fetchCs2GoogleNewsRss('Natus Vincere', 20, rssFetcher).catch(() => []);
+    const items = [...naviHltv, ...naviGnews]
+      .filter((item) => isWithinReportWindow(item.publishedAt, window))
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, 4);
+    if (items.length === 0) {
+      newsEmbed = null;
+      process.stdout.write(`${formatSkippedNewsJson(target, league, windowStart, now)}\n`);
+    } else {
+      const sections: Cs2NewsDigestTeamSection[] = [
         {
-          target,
-          league,
-          newsDigestEmbed: newsEmbed.toJSON(),
+          teamId: 'navi',
+          teamName: 'Natus Vincere',
+          spoilerShieldActive: true,
+          items,
         },
-        null,
-        2
-      )}\n`
-    );
+      ];
+      newsEmbed = buildCs2NewsDigestEmbeds({ generatedAt: now, windowStart, sections })[0]!;
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            target,
+            league,
+            newsDigestEmbed: newsEmbed.toJSON(),
+          },
+          null,
+          2
+        )}\n`
+      );
+    }
   } else if (target === 'cs2-roster') {
     const now = (opts.nowProvider ?? (() => new Date()))();
+    const window = getNewsReportWindow('hourly_watch', now);
+    const windowStart = new Date(window.startMs);
     const rssFetcher = opts.rssFetcher ?? fetchText;
     const hltvItems = await fetchCs2HltvRss(30, rssFetcher).catch(() => []);
-    const gnewsItems = await fetchCs2GoogleNewsRss('FaZe', 8, rssFetcher).catch(() => []);
-    const confirmed = [...filterCs2NewsForTeam(hltvItems, 'FaZe'), ...gnewsItems].filter((item) =>
-      isConfirmedCs2RosterMove(item.headline)
-    );
-    const sections: Cs2NewsDigestTeamSection[] = confirmed.length
-      ? [{ teamId: 'faze', teamName: 'FaZe', spoilerShieldActive: false, items: confirmed.slice(0, 5) }]
-      : [];
-    newsEmbed = buildCs2RosterWatchEmbeds({ generatedAt: now, sections })[0]!;
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          rosterWatchEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
-    );
+    const gnewsItems = await fetchCs2GoogleNewsRss('FaZe', 20, rssFetcher).catch(() => []);
+    const confirmed = [...filterCs2NewsForTeam(hltvItems, 'FaZe'), ...gnewsItems]
+      .filter(
+        (item) =>
+          isWithinReportWindow(item.publishedAt, window) &&
+          isConfirmedCs2RosterMove(item.headline)
+      )
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, 5);
+    if (confirmed.length === 0) {
+      newsEmbed = null;
+      process.stdout.write(`${formatSkippedNewsJson(target, league, windowStart, now)}\n`);
+    } else {
+      const sections: Cs2NewsDigestTeamSection[] = [
+        { teamId: 'faze', teamName: 'FaZe', spoilerShieldActive: false, items: confirmed },
+      ];
+      newsEmbed = buildCs2RosterWatchEmbeds({ generatedAt: now, windowStart, sections })[0]!;
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            target,
+            league,
+            rosterWatchEmbed: newsEmbed.toJSON(),
+          },
+          null,
+          2
+        )}\n`
+      );
+    }
   } else if (target === 'cs2-living') {
     const cs2Id = eventId ?? '2400796';
     const series = await fetchCs2SeriesSummary({
@@ -1248,71 +1421,56 @@ async function run(): Promise<void> {
     const builtEplNews = await buildEplNewsPreview(opts);
     newsEmbed = builtEplNews.newsEmbed;
     process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          newsDigestEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
+      `${
+        newsEmbed
+          ? JSON.stringify({ target, league, newsDigestEmbed: newsEmbed.toJSON() }, null, 2)
+          : formatSkippedNewsJson(target, league, builtEplNews.windowStart, builtEplNews.windowEnd)
+      }\n`
     );
   } else if (target === 'epl-transfers') {
     const builtEplTransfers = await buildEplTransfersPreview(opts);
     newsEmbed = builtEplTransfers.newsEmbed;
     process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          transferWatchEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
+      `${
+        newsEmbed
+          ? JSON.stringify({ target, league, transferWatchEmbed: newsEmbed.toJSON() }, null, 2)
+          : formatSkippedNewsJson(
+              target,
+              league,
+              builtEplTransfers.windowStart,
+              builtEplTransfers.windowEnd
+            )
+      }\n`
     );
   } else if (target === 'lol-news') {
     const builtLolNews = await buildLolNewsPreview(opts);
     newsEmbed = builtLolNews.newsEmbed;
     process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          newsDigestEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
+      `${
+        newsEmbed
+          ? JSON.stringify({ target, league, newsDigestEmbed: newsEmbed.toJSON() }, null, 2)
+          : formatSkippedNewsJson(target, league, builtLolNews.windowStart, builtLolNews.windowEnd)
+      }\n`
     );
   } else if (target === 'nba-trades') {
     const builtTrades = await buildNbaTradesPreview(opts);
     newsEmbed = builtTrades.newsEmbed;
     process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          tradeWatchEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
+      `${
+        newsEmbed
+          ? JSON.stringify({ target, league, tradeWatchEmbed: newsEmbed.toJSON() }, null, 2)
+          : formatSkippedNewsJson(target, league, builtTrades.windowStart, builtTrades.windowEnd)
+      }\n`
     );
   } else if (target === 'nba-news') {
     const builtNews = await buildNbaNewsPreview(opts);
     newsEmbed = builtNews.newsEmbed;
     process.stdout.write(
-      `${JSON.stringify(
-        {
-          target,
-          league,
-          newsDigestEmbed: newsEmbed.toJSON(),
-        },
-        null,
-        2
-      )}\n`
+      `${
+        newsEmbed
+          ? JSON.stringify({ target, league, newsDigestEmbed: newsEmbed.toJSON() }, null, 2)
+          : formatSkippedNewsJson(target, league, builtNews.windowStart, builtNews.windowEnd)
+      }\n`
     );
   } else {
     const built = await buildSampleEmbeds(target, opts);
@@ -1332,6 +1490,11 @@ async function run(): Promise<void> {
     );
   }
 
+  if (isNewsPreviewTarget(target) && !newsEmbed) {
+    process.stdout.write('No news published within the report window — skipped posting to Discord.\n');
+    return;
+  }
+
   if (dryRun) {
     process.stdout.write('Dry run only — skipped posting to Discord.\n');
     return;
@@ -1347,18 +1510,9 @@ async function run(): Promise<void> {
 
   try {
     const repo = new SettingsRepository(db);
-    const channelId =
-      target === 'nba-news' ||
-      target === 'lol-news' ||
-      target === 'epl-news' ||
-      target === 'epl-transfers' ||
-      target === 'nba-trades' ||
-      target === 'valorant-news' ||
-      target === 'valorant-roster' ||
-      target === 'cs2-news' ||
-      target === 'cs2-roster'
-        ? repo.resolveNewsChannel(config.discordGuildId, league)
-        : repo.resolveChannelForLeague(config.discordGuildId, league);
+    const channelId = isNewsPreviewTarget(target)
+      ? repo.resolveNewsChannel(config.discordGuildId, league)
+      : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {
       throw new Error(
         `No target Discord channel configured for ${league}. Start the bot or run /channel set first.`

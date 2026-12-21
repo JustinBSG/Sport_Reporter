@@ -200,7 +200,7 @@ export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] 
     });
   }
 
-  return items;
+  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 export async function fetchNbaShamsBreakingNews(
@@ -238,7 +238,7 @@ export function parseRssItems(xml: string): NbaRefereeRssItem[] {
     });
   }
 
-  return items;
+  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 export async function fetchNbaRefereeRss(

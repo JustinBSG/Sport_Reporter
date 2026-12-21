@@ -15,10 +15,38 @@ export type NewsCategory =
   | 'cs2_news'
   | 'cs2_roster';
 
+export type NewsStreamKey =
+  | 'nba:digest'
+  | 'lol:digest'
+  | 'epl:digest'
+  | 'valorant:digest'
+  | 'cs2:digest'
+  | 'nba:trade_watch'
+  | 'lol:trade_watch'
+  | 'epl:transfer_watch'
+  | 'valorant:roster_watch'
+  | 'cs2:roster_watch';
+
+export interface NewsReportState {
+  guildId: string;
+  streamKey: NewsStreamKey;
+  lastCheckedAt: string;
+  lastReportedAt: string | null;
+}
+
+interface NewsReportStateRow {
+  guild_id: string;
+  stream_key: NewsStreamKey;
+  last_checked_at: string;
+  last_reported_at: string | null;
+}
+
 export class NewsRepository {
   private readonly hasSeenStmt: Database.Statement;
   private readonly insertSeenStmt: Database.Statement;
   private readonly pruneOldStmt: Database.Statement;
+  private readonly getReportStateStmt: Database.Statement;
+  private readonly upsertReportStateStmt: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
     this.hasSeenStmt = this.db.prepare('SELECT 1 FROM seen_news_items WHERE item_key = ?');
@@ -27,6 +55,36 @@ export class NewsRepository {
        VALUES (?, ?, ?, ?)`
     );
     this.pruneOldStmt = this.db.prepare('DELETE FROM seen_news_items WHERE seen_at < ?');
+    this.getReportStateStmt = this.db.prepare(
+      `SELECT guild_id, stream_key, last_checked_at, last_reported_at
+       FROM news_report_state
+       WHERE guild_id = ? AND stream_key = ?`
+    );
+    this.upsertReportStateStmt = this.db.prepare(
+      `INSERT INTO news_report_state (guild_id, stream_key, last_checked_at, last_reported_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(guild_id, stream_key) DO UPDATE SET
+         last_checked_at = excluded.last_checked_at,
+         last_reported_at = COALESCE(excluded.last_reported_at, news_report_state.last_reported_at)`
+    );
+  }
+
+  getReportState(guildId: string, streamKey: NewsStreamKey): NewsReportState | null {
+    const row = this.getReportStateStmt.get(guildId, streamKey) as NewsReportStateRow | undefined;
+    if (!row) {
+      return null;
+    }
+    return {
+      guildId: row.guild_id,
+      streamKey: row.stream_key,
+      lastCheckedAt: row.last_checked_at,
+      lastReportedAt: row.last_reported_at,
+    };
+  }
+
+  recordReportRun(guildId: string, streamKey: NewsStreamKey, now: Date, sent: boolean): void {
+    const nowIso = now.toISOString();
+    this.upsertReportStateStmt.run(guildId, streamKey, nowIso, sent ? nowIso : null);
   }
 
   hasSeen(itemKey: string): boolean {

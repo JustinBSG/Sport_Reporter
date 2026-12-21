@@ -125,14 +125,14 @@ describe('Valorant Google News RSS Digest, Hourly Roster Watch & Watchdog', () =
           source: 'google_news',
           headline: 'Official: Paper Rex signs star duelist for VCT Pacific 2027',
           url: 'https://example.com/prx-sign',
-          publishedAt: '2026-12-20T20:00:00Z',
+          publishedAt: '2026-12-21T00:15:00Z',
         },
         {
           itemKey: 'val_gnews:2',
           source: 'google_news',
           headline: 'Rumor: Paper Rex considering roster swap?',
           url: 'https://example.com/prx-rumor',
-          publishedAt: '2026-12-20T20:05:00Z',
+          publishedAt: '2026-12-21T00:20:00Z',
         },
       ],
     });
@@ -156,7 +156,7 @@ describe('Valorant Google News RSS Digest, Hourly Roster Watch & Watchdog', () =
           source: 'google_news',
           headline: 'Paper Rex signs star duelist for VCT Pacific 2027 - VLR.gg',
           url: 'https://news.google.com/rss/articles/CBMiVal2?oc=5',
-          publishedAt: '2026-12-20T21:00:00Z',
+          publishedAt: '2026-12-21T00:30:00Z',
         },
       ],
     });
