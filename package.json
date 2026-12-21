@@ -1,6 +1,6 @@
 {
   "name": "sport-reporter",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Private Discord bot reporting pre-game rosters and spoiler-safe results for NBA, LCK/LoL Esports, and English Premier League.",
   "type": "module",
