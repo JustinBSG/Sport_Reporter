@@ -287,6 +287,8 @@ export async function handleValorantCommand(
           : await loadValorantChartAssets(series, {
               mapNumber,
               includeMvp: series.completed && mapNumber === undefined,
+              includeMapMvp: mapNumber !== undefined,
+              vlrFetcher: deps.vlrFetcher,
             });
 
       const payload = await buildValorantRevealPayload(series, { mapNumber, assets });

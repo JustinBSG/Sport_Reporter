@@ -26,6 +26,7 @@ import { formatValorantLivingCardEmbed } from '../core/spoilerFormatter.js';
 import { buildValorantRevealActionRow } from '../discord/interactions/valorantReveal.js';
 import {
   renderValorantMapDataChartPng,
+  renderValorantMapStatsChartPng,
   renderValorantSeriesMvpCardPng,
 } from '../core/valorantCharts.js';
 import { formatValorantSeriesStatsEmbed } from '../core/valorantSeriesFormatter.js';
@@ -972,14 +973,30 @@ async function run(): Promise<void> {
     });
     const assets = await loadValorantChartAssets(series, { includeMvp: series.completed });
     const statsEmbed = formatValorantSeriesStatsEmbed(series);
-    const files: PreviewFileAttachment[] = series.maps.slice(0, 5).map((m) => ({
-      name: `valorant-map-${m.mapNumber}.png`,
-      data: renderValorantMapDataChartPng(series, m.mapNumber, assets),
-      contentType: 'image/png',
-    }));
+    const mapFiles: PreviewFileAttachment[] = [];
+    for (const m of series.maps.slice(0, 5)) {
+      mapFiles.push(
+        {
+          name: `valorant-map-${m.mapNumber}-stats.png`,
+          data: renderValorantMapStatsChartPng(series, m.mapNumber, assets),
+          contentType: 'image/png',
+        },
+        {
+          name: `valorant-map-${m.mapNumber}-players.png`,
+          data: renderValorantMapDataChartPng(series, m.mapNumber, assets),
+          contentType: 'image/png',
+        }
+      );
+    }
+    let files: PreviewFileAttachment[] = mapFiles.slice(0, 10);
     if (series.completed) {
       const mvpPng = renderValorantSeriesMvpCardPng(series, assets);
-      if (mvpPng) files.push({ name: 'valorant-series-mvp.png', data: mvpPng, contentType: 'image/png' });
+      if (mvpPng) {
+        files = [
+          ...mapFiles.slice(0, 9),
+          { name: 'valorant-series-mvp.png', data: mvpPng, contentType: 'image/png' },
+        ];
+      }
     }
     graphsBundle = { boxScoreEmbed: statsEmbed, files };
     process.stdout.write(

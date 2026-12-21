@@ -3,47 +3,81 @@ import {
   createEmptyValorantChartAssets,
   type ValorantChartAssetBundle,
 } from '../providers/valorant/valorantAssets.js';
-import type {
-  ValorantMapSummary,
-  ValorantPlayerMapStat,
-  ValorantRoundOutcome,
-  ValorantSeriesSummary,
+import {
+  computeValorantMapMvp,
+  type ValorantMapSummary,
+  type ValorantPlayerMapStat,
+  type ValorantRoundOutcome,
+  type ValorantSeriesSummary,
 } from '../providers/valorant/valorantSeriesSummary.js';
 
 const FONT = 'DejaVu Sans, Arial, Helvetica, sans-serif';
-const BG = '#0f1923';
-const CARD = '#1b2733';
-const CARD_ALT = '#223140';
-const DIVIDER = '#2d3f50';
-const TEXT = '#f8fafc';
-const MUTED = '#94a3b8';
-const ATTACK_COLOR = '#ff4655';
-const DEFENSE_COLOR = '#14b8a6';
-const TEAM_A_ACCENT = '#ff4655';
-const TEAM_B_ACCENT = '#38bdf8';
+const OUTER_BG = '#0a0a09';
+const HEADER_BG = '#060606';
+const SURFACE = '#141414';
+const ROW_DARK = '#0b0b0b';
+const ROW_CENTER = '#171716';
+const PURE_BLACK = '#000000';
+const GOLD = '#c5b283';
+const GOLD_DIM = '#8a7a56';
+const WHITE = '#ffffff';
+const MUTED = '#9e9788';
+const SUBTLE = '#746d5f';
+const RULE = '#2b2924';
+const HEADER_RULE = '#4a4335';
+const DIVIDER_BAR = '#b7b1a4';
 
 function normalizeLookup(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function renderMonogram(
-  cx: number,
-  cy: number,
-  r: number,
+function sortPlayersForBoard(players: readonly ValorantPlayerMapStat[]): ValorantPlayerMapStat[] {
+  return [...players].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs);
+}
+
+function formatNumberOrDash(val: number | null, suffix = ''): string {
+  if (val === null || !Number.isFinite(val)) {
+    return '—';
+  }
+  return `${val}${suffix}`;
+}
+
+function formatDecimalOneOrDash(val: number | null, suffix = ''): string {
+  if (val === null || !Number.isFinite(val)) {
+    return '—';
+  }
+  return `${val.toFixed(1)}${suffix}`;
+}
+
+function renderVctSparkSvg(cx: number, cy: number, scale: number, color = WHITE): string {
+  const parts = [
+    // Left and right outer chevrons
+    `<polygon points="-32,-11 -24,-18 -6,0 -24,18 -32,11 -20,0" fill="${color}"/>`,
+    `<polygon points="32,-11 24,-18 6,0 24,18 32,11 20,0" fill="${color}"/>`,
+    // Upper and lower diagonal blades
+    `<polygon points="-16,-31 -7,-31 0,-11 -8,-6" fill="${color}"/>`,
+    `<polygon points="16,-31 7,-31 0,-11 8,-6" fill="${color}"/>`,
+    `<polygon points="-16,31 -7,31 0,11 -8,6" fill="${color}"/>`,
+    `<polygon points="16,31 7,31 0,11 8,6" fill="${color}"/>`,
+  ].join('');
+  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${parts}</g>`;
+}
+
+function renderTeamLogoBox(
+  x: number,
+  y: number,
+  size: number,
   code: string,
-  color: string,
   logoUri?: string
 ): string {
   if (logoUri) {
-    return [
-      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#131f2a" stroke="${color}" stroke-width="2"/>`,
-      `<image href="${logoUri}" x="${cx - r + 6}" y="${cy - r + 6}" width="${(r - 6) * 2}" height="${(r - 6) * 2}" preserveAspectRatio="xMidYMid meet"/>`,
-    ].join('\n');
+    return `<image href="${logoUri}" x="${x}" y="${y}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`;
   }
   const label = code.slice(0, 4).toUpperCase();
+  const fontSize = Math.max(10, Math.round(size * (label.length >= 4 ? 0.25 : 0.31)));
   return [
-    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="2"/>`,
-    `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-family="${FONT}" font-size="${label.length >= 4 ? 11 : 13}" font-weight="700" fill="${TEXT}">${escapeXml(label)}</text>`,
+    `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="4" fill="${SURFACE}" stroke="${GOLD_DIM}" stroke-width="1.5"/>`,
+    `<text x="${x + size / 2}" y="${y + size / 2 + fontSize * 0.35}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="700" fill="${WHITE}">${escapeXml(label)}</text>`,
   ].join('\n');
 }
 
@@ -55,7 +89,6 @@ function renderRoundMethodIconSvg(
   color: string,
   cutoutColor: string
 ): string {
-  // All paths defined in a 16x16 coordinate box centered at (0, 0)
   let inner = '';
   if (method === 'elim') {
     // Valorant scoreboard Skull (elimination)
@@ -85,175 +118,335 @@ function renderRoundMethodIconSvg(
       `<polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
     ].join('');
   } else {
-    return '';
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(3.4 * scale).toFixed(1)}" fill="${color}"/>`;
   }
 
   return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${inner}</g>`;
 }
 
-function renderRoundTimelineSvg(
+function renderVctStatIconSvg(
+  kind: 'firstKills' | 'thrifties' | 'postPlants' | 'clutches',
+  cx: number,
+  cy: number
+): string {
+  if (kind === 'firstKills') {
+    // Angular champagne-gold shield-skull
+    const inner = [
+      `<path d="M0 -13 L11 -8 L10 3 L5.5 9.5 L3.5 13 L-3.5 13 L-5.5 9.5 L-10 3 L-11 -8 Z" fill="${GOLD}"/>`,
+      `<polygon points="-6.5,-2 -2,-0.5 -2,3.5 -6.5,2.5" fill="${SURFACE}"/>`,
+      `<polygon points="6.5,-2 2,-0.5 2,3.5 6.5,2.5" fill="${SURFACE}"/>`,
+      `<polygon points="0,3.5 2,7.5 -2,7.5" fill="${SURFACE}"/>`,
+      `<rect x="-2.2" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/>`,
+      `<rect x="1.0" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/>`,
+    ].join('');
+    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+  }
+  if (kind === 'thrifties') {
+    // Thick gold ring with 4 short diagonal prongs (Credits emblem)
+    const inner = [
+      `<circle cx="0" cy="0" r="8.2" fill="none" stroke="${GOLD}" stroke-width="3.6"/>`,
+      `<line x1="-6.8" y1="-6.8" x2="-11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
+      `<line x1="6.8" y1="-6.8" x2="11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
+      `<line x1="-6.8" y1="6.8" x2="-11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
+      `<line x1="6.8" y1="6.8" x2="11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
+    ].join('');
+    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+  }
+  if (kind === 'postPlants') {
+    // Inverted gold triangle with 3 dark inner circles (Spike emblem)
+    const inner = [
+      `<polygon points="-13,-10 13,-10 0,13" fill="${GOLD}"/>`,
+      `<circle cx="-4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/>`,
+      `<circle cx="4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/>`,
+      `<circle cx="0" cy="3.8" r="2.6" fill="${SURFACE}"/>`,
+      `<line x1="-1.8" y1="-3.8" x2="1.8" y2="-3.8" stroke="${SURFACE}" stroke-width="1.2"/>`,
+      `<line x1="-3.1" y1="-1.5" x2="-1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/>`,
+      `<line x1="3.1" y1="-1.5" x2="1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/>`,
+    ].join('');
+    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+  }
+  // Clutches: 4-corner gold tactical diamond crosshair
+  const inner = [
+    `<path d="M-12 -3 L-12 -12 L-3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
+    `<path d="M12 -3 L12 -12 L3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
+    `<path d="M-12 3 L-12 12 L-3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
+    `<path d="M12 3 L12 12 L3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
+    `<polygon points="0,-6 6,0 0,6 -6,0" fill="${GOLD}"/>`,
+    `<circle cx="0" cy="0" r="2" fill="${SURFACE}"/>`,
+  ].join('');
+  return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+}
+
+function renderVctHeaderSvg(
+  series: ValorantSeriesSummary,
   map: ValorantMapSummary,
-  codeA: string,
-  codeB: string,
+  assets: ValorantChartAssetBundle,
+  height: number
+): string {
+  const logoA = assets.teamLogos[series.teamA.id] ?? assets.teamLogos[series.teamA.code];
+  const logoB = assets.teamLogos[series.teamB.id] ?? assets.teamLogos[series.teamB.code];
+  const logoSize = height >= 136 ? 64 : 58;
+  const logoY = Math.round((height - logoSize) / 2);
+  const midY = Math.round(height / 2);
+
+  const labelA = map.winnerSide === 'a' ? 'WIN' : map.winnerSide === 'b' ? 'LOSS' : 'LIVE';
+  const labelB = map.winnerSide === 'b' ? 'WIN' : map.winnerSide === 'a' ? 'LOSS' : 'LIVE';
+  const rawTourney = series.tournamentName.replace(/\s+[—-]\s+.*/, '').trim();
+  const tourneyShort = rawTourney.length > 22 ? `${rawTourney.slice(0, 21).trimEnd()}…` : rawTourney;
+  const crumb = `${tourneyShort.toUpperCase()} • M${map.mapNumber} • BO${series.bestOf}`;
+
+  return [
+    `<rect x="0" y="0" width="1200" height="${height}" fill="${HEADER_BG}"/>`,
+    // Center charcoal emblem panel with subtle diagonal gold sheen
+    `<rect x="510" y="0" width="180" height="${height}" fill="${SURFACE}"/>`,
+    `<line x1="510" y1="${height}" x2="625" y2="0" stroke="${GOLD}" stroke-opacity="0.14" stroke-width="1.5"/>`,
+    `<line x1="585" y1="${height}" x2="690" y2="0" stroke="${GOLD}" stroke-opacity="0.10" stroke-width="1"/>`,
+    `<line x1="510" y1="0" x2="510" y2="${height}" stroke="${RULE}" stroke-width="1"/>`,
+    `<line x1="690" y1="0" x2="690" y2="${height}" stroke="${RULE}" stroke-width="1"/>`,
+    // Subtle match breadcrumb
+    `<text x="600" y="18" text-anchor="middle" font-family="${FONT}" font-size="8.5" font-weight="600" fill="${SUBTLE}" letter-spacing="0.8">${escapeXml(crumb)}</text>`,
+    renderVctSparkSvg(600, midY + 9, height >= 136 ? 0.96 : 0.88, WHITE),
+    // Subtle diagonal gold lines across header flanks
+    `<line x1="360" y1="${height}" x2="480" y2="0" stroke="${GOLD}" stroke-opacity="0.10" stroke-width="1"/>`,
+    `<line x1="720" y1="${height}" x2="840" y2="0" stroke="${GOLD}" stroke-opacity="0.10" stroke-width="1"/>`,
+    // Team A block
+    renderTeamLogoBox(36, logoY, logoSize, series.teamA.code, logoA),
+    `<text x="118" y="${midY + 2}" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}" letter-spacing="1">${escapeXml(series.teamA.code.toUpperCase())}</text>`,
+    `<text x="118" y="${midY + 24}" font-family="${FONT}" font-size="13" font-weight="600" fill="${map.winnerSide === 'a' ? WHITE : MUTED}" letter-spacing="1.4">${labelA}</text>`,
+    `<text x="476" y="${midY + 22}" text-anchor="end" font-family="${FONT}" font-size="62" font-weight="700" fill="${WHITE}">${map.teamAScore}</text>`,
+    // Team B block
+    `<text x="724" y="${midY + 22}" text-anchor="start" font-family="${FONT}" font-size="62" font-weight="700" fill="${WHITE}">${map.teamBScore}</text>`,
+    `<text x="1082" y="${midY + 2}" text-anchor="end" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}" letter-spacing="1">${escapeXml(series.teamB.code.toUpperCase())}</text>`,
+    `<text x="1082" y="${midY + 24}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="600" fill="${map.winnerSide === 'b' ? WHITE : MUTED}" letter-spacing="1.4">${labelB}</text>`,
+    renderTeamLogoBox(1164 - logoSize, logoY, logoSize, series.teamB.code, logoB),
+    // Bottom champagne-bronze divider
+    `<rect x="0" y="${height}" width="1200" height="2" fill="${HEADER_RULE}"/>`,
+  ].join('\n');
+}
+
+function renderVerticalMapPanelSvg(
+  mapName: string,
+  mapSplashUri: string | undefined,
   x: number,
   y: number,
-  width: number
+  width: number,
+  height: number
 ): string {
-  const height = 104;
-  const legendY = y + 20;
-  const rx = x + width - 18;
+  const clipId = `map-panel-clip-${y}`;
+  const bannerH = 46;
+  const imgH = height - bannerH;
   const nodes: string[] = [
-    `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="12" fill="${CARD}"/>`,
-    `<text x="${x + 18}" y="${y + 24}" font-family="${FONT}" font-size="13" font-weight="700" fill="${TEXT}">ROUND TIMELINE</text>`,
-    // Legend (right-aligned): ATK / DEF + 4 scoreboard symbols
-    `<circle cx="${rx - 364}" cy="${legendY}" r="4" fill="${ATTACK_COLOR}"/>`,
-    `<text x="${rx - 356}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">ATK</text>`,
-    `<circle cx="${rx - 322}" cy="${legendY}" r="4" fill="${DEFENSE_COLOR}"/>`,
-    `<text x="${rx - 314}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">DEF</text>`,
-    `<line x1="${rx - 282}" y1="${legendY - 6}" x2="${rx - 282}" y2="${legendY + 6}" stroke="${DIVIDER}" stroke-width="1.2"/>`,
-    renderRoundMethodIconSvg('elim', rx - 266, legendY, 0.78, MUTED, CARD),
-    `<text x="${rx - 255}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Elim</text>`,
-    renderRoundMethodIconSvg('defuse', rx - 216, legendY, 0.78, MUTED, CARD),
-    `<text x="${rx - 205}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Defuse</text>`,
-    renderRoundMethodIconSvg('boom', rx - 148, legendY, 0.78, MUTED, CARD),
-    `<text x="${rx - 137}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Spike</text>`,
-    renderRoundMethodIconSvg('time', rx - 86, legendY, 0.78, MUTED, CARD),
-    `<text x="${rx - 75}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Time</text>`,
-    `<text x="${x + 18}" y="${y + 54}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEAM_A_ACCENT}">${escapeXml(codeA)}</text>`,
-    `<text x="${x + 18}" y="${y + 82}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEAM_B_ACCENT}">${escapeXml(codeB)}</text>`,
+    `<defs>`,
+    `  <linearGradient id="map-fb-${y}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#27241d"/><stop offset="100%" stop-color="#111110"/></linearGradient>`,
+    `  <clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${width}" height="${imgH}"/></clipPath>`,
+    `</defs>`,
+    `<rect x="${x}" y="${y}" width="${width}" height="${imgH}" fill="url(#map-fb-${y})"/>`,
   ];
 
-  const rounds = map.rounds;
-  if (rounds.length === 0) {
+  if (mapSplashUri) {
     nodes.push(
-      `<text x="${x + width / 2}" y="${y + 68}" text-anchor="middle" font-family="${FONT}" font-size="12" fill="${MUTED}">Round-by-round timeline unavailable</text>`
+      `<image href="${mapSplashUri}" x="${x}" y="${y}" width="${width}" height="${imgH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`,
+      `<rect x="${x}" y="${y + imgH - 64}" width="${width}" height="64" fill="#000000" fill-opacity="0.22"/>`
     );
-    return nodes.join('\n');
+  } else {
+    nodes.push(
+      `<text x="${x + width / 2}" y="${y + imgH / 2}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${GOLD_DIM}" letter-spacing="2">MAP</text>`
+    );
   }
 
-  const startX = x + 78;
-  const availW = width - 96;
-  const count = Math.min(rounds.length, 36);
-  const gap = count > 26 ? 2 : 3;
-  const boxW = Math.max(14, Math.min(28, Math.floor((availW - (count - 1) * gap - 18) / count)));
-  const boxH = 22;
-
-  let cursorX = startX;
-  for (let i = 0; i < count; i += 1) {
-    const r = rounds[i]!;
-    if (r.roundNumber === 13 || r.roundNumber === 25) {
-      nodes.push(
-        `<line x1="${cursorX + 2}" y1="${y + 38}" x2="${cursorX + 2}" y2="${y + 90}" stroke="${MUTED}" stroke-width="1.5" stroke-dasharray="3,2"/>`
-      );
-      cursorX += 8;
-    }
-
-    const fill = r.teamSide === 'attack' ? ATTACK_COLOR : DEFENSE_COLOR;
-    const winY = r.winnerSide === 'a' ? y + 39 : y + 67;
-    const iconScale = boxW <= 18 ? 0.72 : 0.92;
-    const iconSvg = renderRoundMethodIconSvg(
-      r.method,
-      cursorX + boxW / 2,
-      winY + boxH / 2,
-      iconScale,
-      TEXT,
-      fill
-    );
-
-    nodes.push(
-      `<text x="${cursorX + boxW / 2}" y="${y + 35}" text-anchor="middle" font-family="${FONT}" font-size="8.5" fill="${MUTED}">${r.roundNumber}</text>`,
-      `<rect x="${cursorX}" y="${y + 39}" width="${boxW}" height="${boxH}" rx="4" fill="#131f2a"/>`,
-      `<rect x="${cursorX}" y="${y + 67}" width="${boxW}" height="${boxH}" rx="4" fill="#131f2a"/>`,
-      `<rect x="${cursorX}" y="${winY}" width="${boxW}" height="${boxH}" rx="4" fill="${fill}"/>`
-    );
-    if (iconSvg) {
-      nodes.push(iconSvg);
-    }
-
-    cursorX += boxW + gap;
-  }
-
+  const label = mapName.toUpperCase();
+  const fontSize = label.length > 9 ? 14 : 17;
+  nodes.push(
+    `<rect x="${x}" y="${y + imgH}" width="${width}" height="${bannerH}" fill="${GOLD}"/>`,
+    `<text x="${x + width / 2}" y="${y + imgH + 29}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="700" fill="${WHITE}" letter-spacing="2.2">${escapeXml(label)}</text>`,
+    `<line x1="${x + width}" y1="${y}" x2="${x + width}" y2="${y + height}" stroke="${RULE}" stroke-width="1"/>`
+  );
   return nodes.join('\n');
 }
 
-function renderPlayerTableSvg(
-  title: string,
-  accent: string,
-  players: readonly ValorantPlayerMapStat[],
-  maxAcs: number,
+function renderRightVctStripSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  sparkScale: number
+): string {
+  return [
+    `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${HEADER_BG}"/>`,
+    `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + height}" stroke="${RULE}" stroke-width="1"/>`,
+    renderVctSparkSvg(x + width / 2, y + height / 2, sparkScale, WHITE),
+  ].join('\n');
+}
+
+function renderHorizontalRoundStripSvg(
+  map: ValorantMapSummary,
+  series: ValorantSeriesSummary,
   assets: ValorantChartAssetBundle,
   x: number,
   y: number,
   width: number
 ): string {
-  const rowH = 54;
-  const headerH = 62;
-  const totalH = headerH + Math.max(5, players.length) * rowH + 10;
-
+  const baselineY = y + 20;
+  const iconY = y + 44;
   const nodes: string[] = [
-    `<rect x="${x}" y="${y}" width="${width}" height="${totalH}" rx="12" fill="${CARD}"/>`,
-    `<rect x="${x}" y="${y}" width="6" height="${totalH}" rx="3" fill="${accent}"/>`,
-    `<text x="${x + 20}" y="${y + 28}" font-family="${FONT}" font-size="14" font-weight="700" fill="${TEXT}">${escapeXml(title)}</text>`,
-    `<text x="${x + 166}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">R</text>`,
-    `<text x="${x + 212}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ACS</text>`,
-    `<text x="${x + 294}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">K / D / A</text>`,
-    `<text x="${x + 368}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">KAST</text>`,
-    `<text x="${x + 418}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ADR</text>`,
-    `<text x="${x + 464}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">HS%</text>`,
-    `<text x="${x + width - 16}" y="${y + 50}" text-anchor="end" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">FK/FD</text>`,
-    `<line x1="${x + 16}" y1="${y + headerH - 4}" x2="${x + width - 16}" y2="${y + headerH - 4}" stroke="${DIVIDER}" stroke-width="1"/>`,
+    `<line x1="${x}" y1="${baselineY}" x2="${x + width}" y2="${baselineY}" stroke="${WHITE}" stroke-width="2" stroke-opacity="0.85"/>`,
   ];
 
-  const sorted = [...players].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs);
-  sorted.slice(0, 5).forEach((p, idx) => {
-    const ry = y + headerH + idx * rowH;
-    if (idx % 2 === 1) {
-      nodes.push(`<rect x="${x + 10}" y="${ry}" width="${width - 20}" height="${rowH - 2}" rx="6" fill="${CARD_ALT}" fill-opacity="0.55"/>`);
-    }
-    const agentKey = normalizeLookup(p.agent);
-    const agentUri = assets.agentIcons[agentKey];
-    if (agentUri) {
-      nodes.push(
-        `<rect x="${x + 18}" y="${ry + 9}" width="34" height="34" rx="6" fill="#0f1923" stroke="${DIVIDER}" stroke-width="1"/>`,
-        `<image href="${agentUri}" x="${x + 20}" y="${ry + 11}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`
-      );
-    } else {
-      nodes.push(
-        `<rect x="${x + 18}" y="${ry + 9}" width="34" height="34" rx="6" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="1"/>`,
-        `<text x="${x + 35}" y="${ry + 30}" text-anchor="middle" font-family="${FONT}" font-size="10" font-weight="700" fill="${TEXT}">${escapeXml(p.agent.slice(0, 3).toUpperCase())}</text>`
-      );
-    }
-
-    const acsBarMaxW = 54;
-    const acsW = Math.max(4, Math.round((p.acs / Math.max(1, maxAcs)) * acsBarMaxW));
-    const ratingText = p.rating !== null ? p.rating.toFixed(2) : '—';
-    const kastText = p.kastPct !== null ? `${Math.round(p.kastPct)}%` : '—';
-    const hsText = p.hsPct !== null ? `${Math.round(p.hsPct)}%` : '—';
-
+  const rounds = map.rounds;
+  if (rounds.length === 0) {
     nodes.push(
-      `<text x="${x + 60}" y="${ry + 25}" font-family="${FONT}" font-size="12.5" font-weight="700" fill="${TEXT}">${escapeXml(p.ign.slice(0, 13))}</text>`,
-      `<text x="${x + 60}" y="${ry + 40}" font-family="${FONT}" font-size="10" fill="${MUTED}">${escapeXml(p.agent)}</text>`,
-      `<text x="${x + 166}" y="${ry + 31}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${escapeXml(ratingText)}</text>`,
-      `<rect x="${x + 212}" y="${ry + 34}" width="${acsBarMaxW}" height="6" rx="3" fill="#0f1923"/>`,
-      `<rect x="${x + 212}" y="${ry + 34}" width="${acsW}" height="6" rx="3" fill="${accent}"/>`,
-      `<text x="${x + 212}" y="${ry + 26}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${p.acs}</text>`,
-      `<text x="${x + 294}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" font-weight="600" fill="${TEXT}">${p.kills}/${p.deaths}/${p.assists}</text>`,
-      `<text x="${x + 368}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(kastText)}</text>`,
-      `<text x="${x + 418}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${p.adr}</text>`,
-      `<text x="${x + 464}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(hsText)}</text>`,
-      `<text x="${x + width - 16}" y="${ry + 31}" text-anchor="end" font-family="${FONT}" font-size="11.5" fill="${MUTED}">${p.firstKills}/${p.firstDeaths}</text>`
+      `<text x="${x + width / 2}" y="${iconY + 4}" text-anchor="middle" font-family="${FONT}" font-size="11.5" fill="${MUTED}">Round-by-round timeline unavailable</text>`
+    );
+    return nodes.join('\n');
+  }
+
+  const shown = rounds.slice(0, 36);
+  const totalSlots = shown.length + 1; // +1 for WIN mark
+  const slotW = width / totalSlots;
+  const iconScale = totalSlots > 28 ? 0.85 : totalSlots > 24 ? 1.0 : 1.18;
+
+  shown.forEach((r, idx) => {
+    const cx = x + slotW * (idx + 0.5);
+    if (r.roundNumber === 13 || r.roundNumber === 25) {
+      const sepX = x + slotW * idx;
+      nodes.push(
+        `<line x1="${sepX.toFixed(1)}" y1="${baselineY - 12}" x2="${sepX.toFixed(1)}" y2="${iconY + 12}" stroke="${GOLD_DIM}" stroke-width="1.2" stroke-dasharray="2,2"/>`
+      );
+    }
+
+    const iconColor = r.winnerSide === 'a' ? WHITE : GOLD;
+    nodes.push(
+      `<text x="${cx.toFixed(1)}" y="${baselineY - 6}" text-anchor="middle" font-family="${FONT}" font-size="${totalSlots > 28 ? 8 : 9}" font-weight="600" fill="${r.winnerSide === 'a' ? WHITE : GOLD}">${r.roundNumber}</text>`,
+      renderRoundMethodIconSvg(r.method, cx, iconY, iconScale, iconColor, SURFACE)
     );
   });
 
-  if (players.length === 0) {
-    nodes.push(
-      `<text x="${x + width / 2}" y="${y + headerH + 80}" text-anchor="middle" font-family="${FONT}" font-size="12" fill="${MUTED}">Player stats unavailable</text>`
-    );
+  // Final WIN slot
+  const winCx = x + slotW * (shown.length + 0.5);
+  nodes.push(
+    `<text x="${winCx.toFixed(1)}" y="${baselineY - 6}" text-anchor="middle" font-family="${FONT}" font-size="8.5" font-weight="700" fill="${GOLD}">WIN</text>`
+  );
+  const winTeam =
+    map.winnerSide === 'a' ? series.teamA : map.winnerSide === 'b' ? series.teamB : null;
+  if (winTeam) {
+    const winLogo = assets.teamLogos[winTeam.id] ?? assets.teamLogos[winTeam.code];
+    if (winLogo) {
+      nodes.push(
+        `<image href="${winLogo}" x="${(winCx - 11).toFixed(1)}" y="${(iconY - 11).toFixed(1)}" width="22" height="22" preserveAspectRatio="xMidYMid meet"/>`
+      );
+    } else {
+      nodes.push(
+        `<text x="${winCx.toFixed(1)}" y="${iconY + 4}" text-anchor="middle" font-family="${FONT}" font-size="9.5" font-weight="700" fill="${map.winnerSide === 'a' ? WHITE : GOLD}">${escapeXml(winTeam.code.slice(0, 4))}</text>`
+      );
+    }
   }
 
   return nodes.join('\n');
 }
 
+/**
+ * Image #2 — Map Team Stats & Horizontal Round Timeline Card (1200x675)
+ */
+export function renderValorantMapStatsChartPng(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer {
+  const WIDTH = 1200;
+  const HEIGHT = 675;
+  const map = series.maps.find((m) => m.mapNumber === mapNumber) ?? series.maps[0];
+  if (!map) {
+    throw new Error(`Valorant map ${mapNumber} not found in series ${series.matchId}`);
+  }
+
+  const headerH = 140;
+  const bodyY = headerH + 2;
+  const bodyH = HEIGHT - bodyY;
+  const leftW = 192;
+  const rightW = 192;
+  const centerX = leftW;
+  const centerW = WIDTH - leftW - rightW;
+  const mapSplash = assets.mapSplashes[normalizeLookup(map.mapName)];
+
+  const ts = map.teamStats;
+  const postPlantA =
+    ts.teamAPostPlantWins !== null && ts.teamAPlants !== null
+      ? `${ts.teamAPostPlantWins} / ${ts.teamAPlants}`
+      : '—';
+  const postPlantB =
+    ts.teamBPostPlantWins !== null && ts.teamBPlants !== null
+      ? `${ts.teamBPostPlantWins} / ${ts.teamBPlants}`
+      : '—';
+
+  const rows: Array<{
+    kind: 'firstKills' | 'thrifties' | 'postPlants' | 'clutches';
+    label: string;
+    valA: string;
+    valB: string;
+  }> = [
+    {
+      kind: 'firstKills',
+      label: 'FIRST KILLS',
+      valA: String(ts.teamAFirstKills),
+      valB: String(ts.teamBFirstKills),
+    },
+    {
+      kind: 'thrifties',
+      label: 'THRIFTIES',
+      valA: formatNumberOrDash(ts.teamAThrifties),
+      valB: formatNumberOrDash(ts.teamBThrifties),
+    },
+    {
+      kind: 'postPlants',
+      label: 'POST PLANTS',
+      valA: postPlantA,
+      valB: postPlantB,
+    },
+    {
+      kind: 'clutches',
+      label: 'CLUTCHES',
+      valA: formatNumberOrDash(ts.teamAClutches),
+      valB: formatNumberOrDash(ts.teamBClutches),
+    },
+  ];
+
+  const nodes: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">`,
+    `<rect width="${WIDTH}" height="${HEIGHT}" fill="${OUTER_BG}"/>`,
+    renderVctHeaderSvg(series, map, assets, headerH),
+    // Center matte charcoal surface with subtle diagonal gold geometric accents
+    `<rect x="${centerX}" y="${bodyY}" width="${centerW}" height="${bodyH}" fill="${SURFACE}"/>`,
+    `<line x1="${centerX + 40}" y1="${HEIGHT}" x2="${centerX + 240}" y2="${bodyY}" stroke="${GOLD}" stroke-opacity="0.09" stroke-width="1.5"/>`,
+    `<line x1="${centerX + 540}" y1="${HEIGHT}" x2="${centerX + 770}" y2="${bodyY}" stroke="${GOLD}" stroke-opacity="0.09" stroke-width="1.5"/>`,
+    `<line x1="${centerX + 610}" y1="${HEIGHT}" x2="${centerX + 816}" y2="${bodyY + 120}" stroke="${GOLD}" stroke-opacity="0.06" stroke-width="1"/>`,
+    renderVerticalMapPanelSvg(map.mapName, mapSplash, 0, bodyY, leftW, bodyH),
+    renderRightVctStripSvg(WIDTH - rightW, bodyY, rightW, bodyH, 1.85),
+  ];
+
+  const rowYs = [228, 324, 420, 516];
+  rows.forEach((row, idx) => {
+    const ry = rowYs[idx]!;
+    const numFontSize = row.valA.includes('/') || row.valB.includes('/') ? 44 : 50;
+    nodes.push(
+      `<text x="492" y="${ry + 12}" text-anchor="end" font-family="${FONT}" font-size="${numFontSize}" font-weight="700" fill="${WHITE}">${escapeXml(row.valA)}</text>`,
+      renderVctStatIconSvg(row.kind, 600, ry - 14),
+      `<text x="600" y="${ry + 22}" text-anchor="middle" font-family="${FONT}" font-size="13.5" font-weight="700" fill="${WHITE}" letter-spacing="1.2">${escapeXml(row.label)}</text>`,
+      `<text x="708" y="${ry + 12}" text-anchor="start" font-family="${FONT}" font-size="${numFontSize}" font-weight="700" fill="${GOLD}">${escapeXml(row.valB)}</text>`
+    );
+  });
+
+  // Bottom horizontal round timeline strip inside center panel
+  nodes.push(
+    renderHorizontalRoundStripSvg(map, series, assets, centerX + 18, 594, centerW - 36),
+    `</svg>`
+  );
+
+  return svgToPngBuffer(nodes.join('\n'));
+}
+
+/**
+ * Image #3 — Map Player Scoreboard Comparison Card (1200x675)
+ */
 export function renderValorantMapDataChartPng(
   series: ValorantSeriesSummary,
   mapNumber: number,
@@ -266,156 +459,374 @@ export function renderValorantMapDataChartPng(
     throw new Error(`Valorant map ${mapNumber} not found in series ${series.matchId}`);
   }
 
-  const allPlayers = [...map.teamAPlayers, ...map.teamBPlayers];
-  const maxAcs = allPlayers.reduce((acc, p) => Math.max(acc, p.acs), 250);
-  const logoA = assets.teamLogos[series.teamA.id] ?? assets.teamLogos[series.teamA.code];
-  const logoB = assets.teamLogos[series.teamB.id] ?? assets.teamLogos[series.teamB.code];
+  const headerH = 126;
+  const mvpY = headerH + 2;
+  const mvpH = 190;
+  const lowerY = mvpY + mvpH + 2;
+  const lowerH = HEIGHT - lowerY;
+  const leftW = 192;
+  const rightW = 192;
+  const centerBandX = 510;
+  const centerBandW = 180;
+
+  const sortedA = sortPlayersForBoard(map.teamAPlayers);
+  const sortedB = sortPlayersForBoard(map.teamBPlayers);
+  const mvpA = sortedA[0];
+  const mvpB = sortedB[0];
+  const restA = sortedA.slice(1, 5);
+  const restB = sortedB.slice(1, 5);
   const mapSplash = assets.mapSplashes[normalizeLookup(map.mapName)];
-
-  const halfAText =
-    map.teamAAttack !== null && map.teamADefense !== null
-      ? `ATK ${map.teamAAttack} / DEF ${map.teamADefense}`
-      : '';
-  const halfBText =
-    map.teamBDefense !== null && map.teamBAttack !== null
-      ? `DEF ${map.teamBDefense} / ATK ${map.teamBAttack}`
-      : '';
-  const metaLabel = [
-    series.tournamentName,
-    `MAP ${map.mapNumber}: ${map.mapName.toUpperCase()}`,
-    map.duration ? `Duration ${map.duration}` : null,
-  ]
-    .filter(Boolean)
-    .join('  •  ');
-
-  const svgParts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">`,
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="${BG}"/>`,
-    `<rect x="20" y="16" width="1160" height="122" rx="14" fill="${CARD}"/>`,
-  ];
-
-  if (mapSplash) {
-    svgParts.push(
-      `<clipPath id="hdr-clip"><rect x="20" y="16" width="1160" height="122" rx="14"/></clipPath>`,
-      `<g clip-path="url(#hdr-clip)">`,
-      `  <image href="${mapSplash}" x="20" y="16" width="1160" height="122" preserveAspectRatio="xMidYMid slice" opacity="0.22"/>`,
-      `  <rect x="20" y="16" width="1160" height="122" fill="${BG}" fill-opacity="0.45"/>`,
-      `</g>`
-    );
-  }
-
-  svgParts.push(
-    `<text x="600" y="38" text-anchor="middle" font-family="${FONT}" font-size="12" font-weight="700" fill="${MUTED}">${escapeXml(metaLabel)}</text>`,
-    renderMonogram(110, 82, 30, series.teamA.code, TEAM_A_ACCENT, logoA),
-    `<text x="158" y="80" font-family="${FONT}" font-size="20" font-weight="700" fill="${TEXT}">${escapeXml(series.teamA.name)}</text>`,
-    `<text x="158" y="102" font-family="${FONT}" font-size="12" font-weight="600" fill="${MUTED}">${escapeXml(halfAText)}</text>`,
-    renderMonogram(1090, 82, 30, series.teamB.code, TEAM_B_ACCENT, logoB),
-    `<text x="1042" y="80" text-anchor="end" font-family="${FONT}" font-size="20" font-weight="700" fill="${TEXT}">${escapeXml(series.teamB.name)}</text>`,
-    `<text x="1042" y="102" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="600" fill="${MUTED}">${escapeXml(halfBText)}</text>`,
-    `<rect x="502" y="50" width="196" height="62" rx="10" fill="${BG}" stroke="${DIVIDER}" stroke-width="1.5"/>`,
-    `<text x="556" y="92" text-anchor="middle" font-family="${FONT}" font-size="34" font-weight="700" fill="${map.winnerSide === 'a' ? TEAM_A_ACCENT : TEXT}">${map.teamAScore}</text>`,
-    `<text x="600" y="89" text-anchor="middle" font-family="${FONT}" font-size="22" font-weight="700" fill="${MUTED}">:</text>`,
-    `<text x="644" y="92" text-anchor="middle" font-family="${FONT}" font-size="34" font-weight="700" fill="${map.winnerSide === 'b' ? TEAM_B_ACCENT : TEXT}">${map.teamBScore}</text>`,
-    `<text x="600" y="128" text-anchor="middle" font-family="${FONT}" font-size="11" fill="${MUTED}">Series Score: ${series.teamA.code} ${series.teamA.mapWins} - ${series.teamB.mapWins} ${series.teamB.code} (BO${series.bestOf})</text>`,
-    renderRoundTimelineSvg(map, series.teamA.code, series.teamB.code, 20, 152, 1160),
-    renderPlayerTableSvg(series.teamA.name, TEAM_A_ACCENT, map.teamAPlayers, maxAcs, assets, 20, 272, 570),
-    renderPlayerTableSvg(series.teamB.name, TEAM_B_ACCENT, map.teamBPlayers, maxAcs, assets, 610, 272, 570),
-    `<text x="600" y="660" text-anchor="middle" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Sport Reporter • Valorant Esports • Data: Riot Esports &amp; VLR.gg</text>`,
-    `</svg>`
-  );
-
-  return svgToPngBuffer(svgParts.join('\n'));
-}
-
-export function renderValorantSeriesMvpCardPng(
-  series: ValorantSeriesSummary,
-  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
-): Buffer | null {
-  // Strict rule: Series MVP card is ONLY generated after the entire BO3/BO5 series completes.
-  if (!series.completed || !series.mvp) {
-    return null;
-  }
-
-  const mvp = series.mvp;
-  const WIDTH = 1200;
-  const HEIGHT = 675;
-  const teamLogo = assets.teamLogos[mvp.teamId] ?? assets.teamLogos[mvp.teamCode];
-  const ratingText = mvp.avgRating !== null ? mvp.avgRating.toFixed(2) : '—';
-  const kdaText = `${mvp.totalKills} / ${mvp.totalDeaths} / ${mvp.totalAssists}`;
 
   const nodes: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">`,
-    `<defs><linearGradient id="mvp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1a0b12"/><stop offset="55%" stop-color="${BG}"/><stop offset="100%" stop-color="#0a1f24"/></linearGradient></defs>`,
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#mvp-bg)"/>`,
-    `<rect x="28" y="28" width="1144" height="619" rx="18" fill="${CARD}" fill-opacity="0.88" stroke="${ATTACK_COLOR}" stroke-width="2"/>`,
-    `<rect x="64" y="64" width="250" height="34" rx="6" fill="${ATTACK_COLOR}"/>`,
-    `<text x="189" y="86" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${TEXT}">PLAYER OF THE MATCH</text>`,
-    `<text x="1132" y="86" text-anchor="end" font-family="${FONT}" font-size="14" font-weight="700" fill="${MUTED}">${escapeXml(series.tournamentName)}  •  BO${series.bestOf}</text>`,
-    `<text x="64" y="176" font-family="${FONT}" font-size="68" font-weight="700" fill="${TEXT}">${escapeXml(mvp.ign)}</text>`,
-    renderMonogram(90, 224, 24, mvp.teamCode, ATTACK_COLOR, teamLogo),
-    `<text x="128" y="220" font-family="${FONT}" font-size="22" font-weight="700" fill="${TEXT}">${escapeXml(mvp.teamName)}</text>`,
-    `<text x="128" y="242" font-family="${FONT}" font-size="13" fill="${MUTED}">Final Series: ${escapeXml(series.teamA.code)} ${series.teamA.mapWins} - ${series.teamB.mapWins} ${escapeXml(series.teamB.code)}</text>`,
+    `<defs>`,
+    `  <linearGradient id="hero-scrim-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#000000" stop-opacity="0"/><stop offset="60%" stop-color="#000000" stop-opacity="0.18"/><stop offset="100%" stop-color="#000000" stop-opacity="0.82"/></linearGradient>`,
+    `  <clipPath id="hero-clip-l"><rect x="0" y="${mvpY}" width="510" height="${mvpH}"/></clipPath>`,
+    `  <clipPath id="hero-clip-r"><rect x="690" y="${mvpY}" width="510" height="${mvpH}"/></clipPath>`,
+    `</defs>`,
+    `<rect width="${WIDTH}" height="${HEIGHT}" fill="${OUTER_BG}"/>`,
+    renderVctHeaderSvg(series, map, assets, headerH),
+    // MVP 1v1 hero row backgrounds
+    `<rect x="0" y="${mvpY}" width="510" height="${mvpH}" fill="${ROW_DARK}"/>`,
+    `<rect x="${centerBandX}" y="${mvpY}" width="${centerBandW}" height="${mvpH}" fill="${SURFACE}"/>`,
+    `<rect x="690" y="${mvpY}" width="510" height="${mvpH}" fill="${ROW_DARK}"/>`,
+    `<line x1="${centerBandX}" y1="${mvpY}" x2="${centerBandX}" y2="${mvpY + mvpH}" stroke="${RULE}" stroke-width="1"/>`,
+    `<line x1="${centerBandX + centerBandW}" y1="${mvpY}" x2="${centerBandX + centerBandW}" y2="${mvpY + mvpH}" stroke="${RULE}" stroke-width="1"/>`,
+    // Center MVP comparison labels
+    `<text x="600" y="${mvpY + 56}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${MUTED}" letter-spacing="1.2">KD</text>`,
+    `<text x="600" y="${mvpY + 106}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${MUTED}" letter-spacing="1.2">ACS</text>`,
+    `<text x="600" y="${mvpY + 156}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${MUTED}" letter-spacing="1.2">FIRST KILLS</text>`,
   ];
 
-  // Stat boxes
-  const statSpecs = [
-    { label: 'AVG RATING', value: ratingText },
-    { label: 'AVG ACS', value: String(mvp.avgAcs) },
-    { label: 'AVG ADR', value: String(mvp.avgAdr) },
-    { label: 'SERIES K/D/A', value: kdaText },
-  ];
-  statSpecs.forEach((stat, idx) => {
-    const sx = 64 + idx * 176;
+  if (mvpA) {
+    const portraitA =
+      assets.agentPortraits[normalizeLookup(mvpA.agent)] ??
+      assets.agentIcons[normalizeLookup(mvpA.agent)];
+    if (portraitA) {
+      nodes.push(
+        `<image href="${portraitA}" x="76" y="${mvpY - 14}" width="320" height="${mvpH + 86}" preserveAspectRatio="xMidYMin slice" clip-path="url(#hero-clip-l)"/>`,
+        `<rect x="0" y="${mvpY}" width="380" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-l)"/>`
+      );
+    }
+    const ignSize = mvpA.ign.length > 10 ? 22 : 28;
     nodes.push(
-      `<rect x="${sx}" y="286" width="160" height="96" rx="12" fill="${BG}" stroke="${DIVIDER}" stroke-width="1.5"/>`,
-      `<text x="${sx + 80}" y="318" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="700" fill="${MUTED}">${stat.label}</text>`,
-      `<text x="${sx + 80}" y="356" text-anchor="middle" font-family="${FONT}" font-size="${idx === 3 ? 20 : 28}" font-weight="700" fill="${TEXT}">${escapeXml(stat.value)}</text>`
-    );
-  });
-
-  // Portrait panel on the right
-  if (assets.mvpPortrait) {
-    nodes.push(
-      `<clipPath id="portrait-clip"><rect x="812" y="132" width="320" height="320" rx="16"/></clipPath>`,
-      `<rect x="812" y="132" width="320" height="320" rx="16" fill="${BG}" stroke="${DIVIDER}" stroke-width="1.5"/>`,
-      `<image href="${assets.mvpPortrait}" x="812" y="132" width="320" height="320" preserveAspectRatio="xMidYMid slice" clip-path="url(#portrait-clip)"/>`
-    );
-  } else {
-    nodes.push(
-      `<rect x="812" y="132" width="320" height="320" rx="16" fill="${BG}" stroke="${ATTACK_COLOR}" stroke-width="1.5"/>`,
-      `<text x="972" y="308" text-anchor="middle" font-family="${FONT}" font-size="76" font-weight="700" fill="${ATTACK_COLOR}" fill-opacity="0.85">${escapeXml(mvp.ign.slice(0, 2).toUpperCase())}</text>`,
-      `<text x="972" y="360" text-anchor="middle" font-family="${FONT}" font-size="16" font-weight="700" fill="${MUTED}">${escapeXml(mvp.teamCode)} MVP</text>`
+      `<rect x="0" y="${mvpY + 10}" width="82" height="28" fill="${GOLD}"/>`,
+      `<text x="41" y="${mvpY + 29}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${WHITE}" letter-spacing="1.2">MVP</text>`,
+      `<text x="26" y="${mvpY + 144}" font-family="${FONT}" font-size="12.5" font-weight="600" fill="${GOLD}" letter-spacing="1.2">${escapeXml(mvpA.agent.toUpperCase())}</text>`,
+      `<text x="26" y="${mvpY + 174}" font-family="${FONT}" font-size="${ignSize}" font-weight="700" fill="${WHITE}">${escapeXml(mvpA.ign.slice(0, 14).toUpperCase())}</text>`,
+      `<text x="488" y="${mvpY + 60}" text-anchor="end" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpA.kills}/${mvpA.deaths}</text>`,
+      `<text x="488" y="${mvpY + 110}" text-anchor="end" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpA.acs}</text>`,
+      `<text x="488" y="${mvpY + 160}" text-anchor="end" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpA.firstKills}</text>`
     );
   }
 
-  // Per-map agent cards at the bottom
-  const shownMaps = mvp.maps.slice(0, 5);
-  const cardW = shownMaps.length > 0 ? Math.min(204, Math.floor(1068 / shownMaps.length) - 12) : 200;
-  shownMaps.forEach((m, idx) => {
-    const mx = 64 + idx * (cardW + 12);
-    const agentUri = assets.agentIcons[normalizeLookup(m.agent)];
-    const badgeColor = m.won ? DEFENSE_COLOR : ATTACK_COLOR;
-    nodes.push(
-      `<rect x="${mx}" y="478" width="${cardW}" height="122" rx="12" fill="${BG}" stroke="${badgeColor}" stroke-width="1.5"/>`,
-      `<text x="${mx + 14}" y="502" font-family="${FONT}" font-size="11" font-weight="700" fill="${MUTED}">MAP ${m.mapNumber} • ${escapeXml(m.mapName.toUpperCase())}</text>`,
-      `<text x="${mx + 14}" y="524" font-family="${FONT}" font-size="14" font-weight="700" fill="${badgeColor}">${m.won ? 'WIN' : 'LOSS'} ${escapeXml(m.score)}</text>`
-    );
-    if (agentUri) {
+  if (mvpB) {
+    const portraitB =
+      assets.agentPortraits[normalizeLookup(mvpB.agent)] ??
+      assets.agentIcons[normalizeLookup(mvpB.agent)];
+    if (portraitB) {
       nodes.push(
-        `<image href="${agentUri}" x="${mx + 14}" y="538" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>`,
-        `<text x="${mx + 72}" y="568" font-family="${FONT}" font-size="14" font-weight="700" fill="${TEXT}">${escapeXml(m.agent)}</text>`
+        `<image href="${portraitB}" x="804" y="${mvpY - 14}" width="320" height="${mvpH + 86}" preserveAspectRatio="xMidYMin slice" clip-path="url(#hero-clip-r)"/>`,
+        `<rect x="820" y="${mvpY}" width="380" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-r)"/>`
       );
-    } else {
+    }
+    const ignSize = mvpB.ign.length > 10 ? 22 : 28;
+    nodes.push(
+      `<rect x="1118" y="${mvpY + 10}" width="82" height="28" fill="${GOLD}"/>`,
+      `<text x="1159" y="${mvpY + 29}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${WHITE}" letter-spacing="1.2">MVP</text>`,
+      `<text x="1174" y="${mvpY + 144}" text-anchor="end" font-family="${FONT}" font-size="12.5" font-weight="600" fill="${GOLD}" letter-spacing="1.2">${escapeXml(mvpB.agent.toUpperCase())}</text>`,
+      `<text x="1174" y="${mvpY + 174}" text-anchor="end" font-family="${FONT}" font-size="${ignSize}" font-weight="700" fill="${WHITE}">${escapeXml(mvpB.ign.slice(0, 14).toUpperCase())}</text>`,
+      `<text x="712" y="${mvpY + 60}" text-anchor="start" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpB.kills}/${mvpB.deaths}</text>`,
+      `<text x="712" y="${mvpY + 110}" text-anchor="start" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpB.acs}</text>`,
+      `<text x="712" y="${mvpY + 160}" text-anchor="start" font-family="${FONT}" font-size="30" font-weight="700" fill="${WHITE}">${mvpB.firstKills}</text>`
+    );
+  }
+
+  // Horizontal rule between MVP hero row and 4v4 table
+  nodes.push(`<rect x="0" y="${lowerY - 2}" width="1200" height="2" fill="${HEADER_RULE}"/>`);
+
+  // Lower section: left vertical map panel, right black VCT strip, center 4v4 rows
+  nodes.push(
+    `<rect x="${leftW}" y="${lowerY}" width="${WIDTH - leftW - rightW}" height="${lowerH}" fill="${ROW_DARK}"/>`,
+    `<rect x="${centerBandX}" y="${lowerY}" width="${centerBandW}" height="${lowerH}" fill="${SURFACE}"/>`,
+    `<line x1="${centerBandX}" y1="${lowerY}" x2="${centerBandX}" y2="${HEIGHT}" stroke="${RULE}" stroke-width="1"/>`,
+    `<line x1="${centerBandX + centerBandW}" y1="${lowerY}" x2="${centerBandX + centerBandW}" y2="${HEIGHT}" stroke="${RULE}" stroke-width="1"/>`,
+    renderVerticalMapPanelSvg(map.mapName, mapSplash, 0, lowerY, leftW, lowerH),
+    renderRightVctStripSvg(WIDTH - rightW, lowerY, rightW, lowerH, 1.85)
+  );
+
+  const rowH = lowerH / 4;
+  for (let i = 0; i < 4; i += 1) {
+    const ry = lowerY + i * rowH;
+    const pA = restA[i];
+    const pB = restB[i];
+
+    if (i > 0) {
       nodes.push(
-        `<text x="${mx + 14}" y="570" font-family="${FONT}" font-size="16" font-weight="700" fill="${TEXT}">${escapeXml(m.agent)}</text>`
+        `<line x1="${leftW}" y1="${ry}" x2="${WIDTH - rightW}" y2="${ry}" stroke="${RULE}" stroke-width="1"/>`
+      );
+    }
+
+    // Center KD / ACS labels
+    nodes.push(
+      `<text x="600" y="${ry + 34}" text-anchor="middle" font-family="${FONT}" font-size="11.5" font-weight="700" fill="${MUTED}" letter-spacing="1.2">KD</text>`,
+      `<text x="600" y="${ry + 66}" text-anchor="middle" font-family="${FONT}" font-size="11.5" font-weight="700" fill="${MUTED}" letter-spacing="1.2">ACS</text>`
+    );
+
+    if (pA) {
+      const iconA = assets.agentIcons[normalizeLookup(pA.agent)];
+      const iconSize = Math.floor(rowH) - 4;
+      if (iconA) {
+        nodes.push(
+          `<rect x="${leftW + 2}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" fill="#1a1917"/>`,
+          `<image href="${iconA}" x="${leftW + 2}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" preserveAspectRatio="xMidYMid slice"/>`
+        );
+      } else {
+        nodes.push(
+          `<rect x="${leftW + 2}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" fill="#1a1917"/>`,
+          `<text x="${leftW + rowH / 2}" y="${ry + rowH / 2 + 5}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${GOLD}">${escapeXml(pA.agent.slice(0, 3).toUpperCase())}</text>`
+        );
+      }
+      nodes.push(
+        `<text x="${leftW + rowH + 10}" y="${ry + 35}" font-family="${FONT}" font-size="11" font-weight="600" fill="${GOLD}" letter-spacing="0.8">${escapeXml(pA.agent.toUpperCase())}</text>`,
+        `<text x="${leftW + rowH + 10}" y="${ry + 57}" font-family="${FONT}" font-size="16" font-weight="700" fill="${WHITE}">${escapeXml(pA.ign.slice(0, 13).toUpperCase())}</text>`,
+        `<text x="492" y="${ry + 37}" text-anchor="end" font-family="${FONT}" font-size="21" font-weight="700" fill="${WHITE}">${pA.kills}/${pA.deaths}</text>`,
+        `<text x="492" y="${ry + 69}" text-anchor="end" font-family="${FONT}" font-size="21" font-weight="700" fill="${WHITE}">${pA.acs}</text>`
+      );
+    }
+
+    if (pB) {
+      const rightEdge = WIDTH - rightW;
+      const iconB = assets.agentIcons[normalizeLookup(pB.agent)];
+      const iconSize = Math.floor(rowH) - 4;
+      const iconX = rightEdge - iconSize - 2;
+      if (iconB) {
+        nodes.push(
+          `<rect x="${iconX}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" fill="#1a1917"/>`,
+          `<image href="${iconB}" x="${iconX}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" preserveAspectRatio="xMidYMid slice"/>`
+        );
+      } else {
+        nodes.push(
+          `<rect x="${iconX}" y="${ry + 2}" width="${iconSize}" height="${iconSize}" fill="#1a1917"/>`,
+          `<text x="${iconX + iconSize / 2}" y="${ry + rowH / 2 + 5}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${GOLD}">${escapeXml(pB.agent.slice(0, 3).toUpperCase())}</text>`
+        );
+      }
+      nodes.push(
+        `<text x="708" y="${ry + 37}" text-anchor="start" font-family="${FONT}" font-size="21" font-weight="700" fill="${WHITE}">${pB.kills}/${pB.deaths}</text>`,
+        `<text x="708" y="${ry + 69}" text-anchor="start" font-family="${FONT}" font-size="21" font-weight="700" fill="${WHITE}">${pB.acs}</text>`,
+        `<text x="${iconX - 10}" y="${ry + 35}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${GOLD}" letter-spacing="0.8">${escapeXml(pB.agent.toUpperCase())}</text>`,
+        `<text x="${iconX - 10}" y="${ry + 57}" text-anchor="end" font-family="${FONT}" font-size="16" font-weight="700" fill="${WHITE}">${escapeXml(pB.ign.slice(0, 13).toUpperCase())}</text>`
+      );
+    }
+  }
+
+  if (map.teamAPlayers.length === 0 && map.teamBPlayers.length === 0) {
+    nodes.push(
+      `<text x="600" y="${lowerY + lowerH / 2}" text-anchor="middle" font-family="${FONT}" font-size="14" fill="${MUTED}">Player stats unavailable</text>`
+    );
+  }
+
+  nodes.push(`</svg>`);
+  return svgToPngBuffer(nodes.join('\n'));
+}
+
+interface VctMvpCardData {
+  ign: string;
+  teamId: string;
+  teamName: string;
+  teamCode: string;
+  agent: string;
+  subtitle: string;
+  portraitUri: string | null;
+  stats: Array<{ label: string; value: string }>;
+}
+
+function renderVctMvpCardPng(
+  data: VctMvpCardData,
+  assets: ValorantChartAssetBundle
+): Buffer {
+  const WIDTH = 1200;
+  const HEIGHT = 675;
+  const cardX = 76;
+  const cardY = 62;
+  const cardW = 1048;
+  const cardH = 551;
+  const leftW = 286;
+  const rightX = cardX + leftW;
+  const rightW = cardW - leftW;
+  const headerH = 162;
+  const divBarH = 5;
+  const tableY = cardY + headerH + divBarH;
+  const tableH = cardH - headerH - divBarH;
+  const rowH = tableH / 6;
+
+  const teamLogo = assets.teamLogos[data.teamId] ?? assets.teamLogos[data.teamCode];
+  const agentPortrait =
+    assets.agentPortraits[normalizeLookup(data.agent)] ??
+    assets.agentIcons[normalizeLookup(data.agent)];
+  const ignUpper = data.ign.slice(0, 16).toUpperCase();
+  const ignFontSize = ignUpper.length > 10 ? 40 : 52;
+
+  const nodes: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">`,
+    `<defs>`,
+    `  <linearGradient id="studio-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3a3322"/><stop offset="28%" stop-color="#141310"/><stop offset="68%" stop-color="#221e14"/><stop offset="100%" stop-color="#5c5033"/></linearGradient>`,
+    `  <linearGradient id="studio-beam-l" x1="0" y1="0" x2="1" y2="0.6"><stop offset="0%" stop-color="#c5b283" stop-opacity="0.28"/><stop offset="55%" stop-color="#c5b283" stop-opacity="0"/></linearGradient>`,
+    `  <linearGradient id="studio-beam-r" x1="1" y1="1" x2="0" y2="0.3"><stop offset="0%" stop-color="#c5b283" stop-opacity="0.34"/><stop offset="55%" stop-color="#c5b283" stop-opacity="0"/></linearGradient>`,
+    `  <linearGradient id="mvp-hdr-grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1b1b19"/><stop offset="70%" stop-color="#26241f"/><stop offset="100%" stop-color="#332f26"/></linearGradient>`,
+    `  <linearGradient id="mvp-left-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b1915"/><stop offset="100%" stop-color="#10100f"/></linearGradient>`,
+    `  <clipPath id="mvp-portrait-clip"><rect x="${cardX}" y="${cardY}" width="${leftW}" height="${cardH}"/></clipPath>`,
+    `  <clipPath id="mvp-agent-clip"><rect x="${rightX}" y="${cardY}" width="${rightW}" height="${headerH}"/></clipPath>`,
+    `</defs>`,
+    // Warm gold-lit dark ambient studio backdrop
+    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#studio-bg)"/>`,
+    `<polygon points="0,0 560,0 180,${HEIGHT} 0,${HEIGHT}" fill="url(#studio-beam-l)"/>`,
+    `<polygon points="620,${HEIGHT} ${WIDTH},160 ${WIDTH},${HEIGHT}" fill="url(#studio-beam-r)"/>`,
+    // Subtle card elevation shadow
+    `<rect x="${cardX + 6}" y="${cardY + 10}" width="${cardW}" height="${cardH}" rx="4" fill="#000000" fill-opacity="0.48"/>`,
+    // Floating card shell
+    `<rect x="${cardX}" y="${cardY}" width="${cardW}" height="${cardH}" fill="${SURFACE}" stroke="#353027" stroke-width="1"/>`,
+    // Left vertical player portrait panel
+    `<rect x="${cardX}" y="${cardY}" width="${leftW}" height="${cardH}" fill="url(#mvp-left-grad)"/>`,
+    `<line x1="${cardX}" y1="${cardY + 140}" x2="${cardX + leftW}" y2="${cardY + 20}" stroke="${GOLD}" stroke-opacity="0.12" stroke-width="1.5"/>`,
+  ];
+
+  // Faint team logo watermark behind upper portrait panel when using cutout photo
+  if (teamLogo) {
+    nodes.push(
+      `<image href="${teamLogo}" x="${cardX + 43}" y="${cardY + 46}" width="200" height="200" preserveAspectRatio="xMidYMid meet" opacity="0.08" clip-path="url(#mvp-portrait-clip)"/>`
+    );
+  }
+
+  if (data.portraitUri) {
+    // Bottom-anchored crisp player photo (never stretches square 200x200 cutouts excessively)
+    nodes.push(
+      `<image href="${data.portraitUri}" x="${cardX}" y="${cardY + 215}" width="${leftW}" height="${cardH - 215}" preserveAspectRatio="xMidYMax meet" clip-path="url(#mvp-portrait-clip)"/>`
+    );
+  } else if (agentPortrait) {
+    nodes.push(
+      `<image href="${agentPortrait}" x="${cardX - 24}" y="${cardY + 34}" width="${leftW + 48}" height="${cardH - 34}" preserveAspectRatio="xMidYMax slice" clip-path="url(#mvp-portrait-clip)"/>`
+    );
+  } else {
+    nodes.push(
+      `<text x="${cardX + leftW / 2}" y="${cardY + cardH / 2 + 16}" text-anchor="middle" font-family="${FONT}" font-size="84" font-weight="700" fill="${GOLD}" fill-opacity="0.82">${escapeXml(data.ign.slice(0, 2).toUpperCase())}</text>`,
+      `<text x="${cardX + leftW / 2}" y="${cardY + cardH / 2 + 56}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${MUTED}" letter-spacing="2">${escapeXml(data.teamCode.toUpperCase())}</text>`
+    );
+  }
+
+  // Right header panel
+  nodes.push(
+    `<rect x="${rightX}" y="${cardY}" width="${rightW}" height="${headerH}" fill="url(#mvp-hdr-grad)"/>`
+  );
+  if (agentPortrait) {
+    nodes.push(
+      `<image href="${agentPortrait}" x="${rightX + rightW - 270}" y="${cardY - 10}" width="278" height="${headerH + 72}" preserveAspectRatio="xMidYMin slice" clip-path="url(#mvp-agent-clip)"/>`
+    );
+  }
+  nodes.push(
+    renderTeamLogoBox(rightX + 32, cardY + 22, 28, data.teamCode, teamLogo),
+    `<text x="${rightX + 72}" y="${cardY + 42}" font-family="${FONT}" font-size="15.5" font-weight="700" fill="${WHITE}" letter-spacing="1.2">${escapeXml(data.teamName.toUpperCase())}</text>`,
+    `<text x="${rightX + 32}" y="${cardY + 106}" font-family="${FONT}" font-size="${ignFontSize}" font-weight="700" fill="${WHITE}" letter-spacing="1">${escapeXml(ignUpper)}</text>`,
+    `<text x="${rightX + 32}" y="${cardY + 138}" font-family="${FONT}" font-size="14.5" font-weight="600" fill="#d8d2c5" letter-spacing="1.4">${escapeXml(data.subtitle)}</text>`,
+    // Crisp silver-champagne divider bar
+    `<rect x="${rightX}" y="${cardY + headerH}" width="${rightW}" height="${divBarH}" fill="${DIVIDER_BAR}"/>`,
+    // Vertical seam between portrait panel and table
+    `<line x1="${rightX}" y1="${cardY}" x2="${rightX}" y2="${cardY + cardH}" stroke="${RULE}" stroke-width="1"/>`
+  );
+
+  // 6-row stat table: charcoal left labels, pure black right values
+  const halfW = rightW / 2;
+  data.stats.slice(0, 6).forEach((stat, idx) => {
+    const ry = tableY + idx * rowH;
+    nodes.push(
+      `<rect x="${rightX}" y="${ry}" width="${halfW}" height="${rowH}" fill="${ROW_CENTER}"/>`,
+      `<rect x="${rightX + halfW}" y="${ry}" width="${halfW}" height="${rowH}" fill="${PURE_BLACK}"/>`,
+      `<text x="${rightX + 32}" y="${ry + rowH / 2 + 7}" font-family="${FONT}" font-size="18.5" font-weight="700" fill="#f0ede6" letter-spacing="1">${escapeXml(stat.label)}</text>`,
+      `<text x="${rightX + halfW + halfW / 2}" y="${ry + rowH / 2 + 11}" text-anchor="middle" font-family="${FONT}" font-size="31" font-weight="700" fill="${WHITE}">${escapeXml(stat.value)}</text>`
+    );
+    if (idx > 0) {
+      nodes.push(
+        `<line x1="${rightX}" y1="${ry}" x2="${rightX + rightW}" y2="${ry}" stroke="#292825" stroke-width="1"/>`
       );
     }
   });
 
-  nodes.push(
-    `<text x="600" y="632" text-anchor="middle" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Sport Reporter • Valorant Esports • Post-Series MVP</text>`,
-    `</svg>`
-  );
-
+  nodes.push(`</svg>`);
   return svgToPngBuffer(nodes.join('\n'));
+}
+
+/**
+ * Image #1 — Post-Series MVP Card (1200x675).
+ * Strict rule: ONLY generated after the entire BO3/BO5 series completes.
+ */
+export function renderValorantSeriesMvpCardPng(
+  series: ValorantSeriesSummary,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer | null {
+  if (!series.completed || !series.mvp) {
+    return null;
+  }
+  const mvp = series.mvp;
+  return renderVctMvpCardPng(
+    {
+      ign: mvp.ign,
+      teamId: mvp.teamId,
+      teamName: mvp.teamName,
+      teamCode: mvp.teamCode,
+      agent: mvp.primaryAgent,
+      subtitle: `MVP OF THE SERIES  •  ${series.teamA.code.toUpperCase()} ${series.teamA.mapWins}-${series.teamB.mapWins} ${series.teamB.code.toUpperCase()}`,
+      portraitUri: assets.mvpPortrait,
+      stats: [
+        { label: 'ACS', value: String(mvp.avgAcs) },
+        { label: 'KILLS', value: String(mvp.totalKills) },
+        { label: 'DEATHS', value: String(mvp.totalDeaths) },
+        { label: 'HS%', value: formatDecimalOneOrDash(mvp.avgHsPct) },
+        { label: 'DMG/RND', value: String(mvp.avgAdr) },
+        { label: 'KAST %', value: formatDecimalOneOrDash(mvp.avgKastPct) },
+      ],
+    },
+    assets
+  );
+}
+
+/**
+ * Image #1 — Per-Map MVP Card (1200x675).
+ */
+export function renderValorantMapMvpCardPng(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer | null {
+  const map = series.maps.find((m) => m.mapNumber === mapNumber);
+  if (!map) {
+    return null;
+  }
+  const mapMvp = computeValorantMapMvp(map, series.teamA, series.teamB);
+  if (!mapMvp) {
+    return null;
+  }
+  const fallbackSeriesPortrait =
+    series.mvp && series.mvp.ign.toLowerCase() === mapMvp.ign.toLowerCase()
+      ? assets.mvpPortrait
+      : null;
+  return renderVctMvpCardPng(
+    {
+      ign: mapMvp.ign,
+      teamId: mapMvp.teamId,
+      teamName: mapMvp.teamName,
+      teamCode: mapMvp.teamCode,
+      agent: mapMvp.agent,
+      subtitle: `MVP OF THE MAP  •  ${map.mapName.toUpperCase()}`,
+      portraitUri: assets.mapMvpPortraits[mapNumber] ?? fallbackSeriesPortrait,
+      stats: [
+        { label: 'ACS', value: String(mapMvp.acs) },
+        { label: 'KILLS', value: String(mapMvp.kills) },
+        { label: 'DEATHS', value: String(mapMvp.deaths) },
+        { label: 'HS%', value: formatDecimalOneOrDash(mapMvp.hsPct) },
+        { label: 'DMG/RND', value: String(mapMvp.adr) },
+        { label: 'KAST %', value: formatDecimalOneOrDash(mapMvp.kastPct) },
+      ],
+    },
+    assets
+  );
 }

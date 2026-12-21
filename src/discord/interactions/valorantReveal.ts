@@ -37,8 +37,12 @@ export async function buildValorantRevealPayload(
   series: ValorantSeriesSummary,
   options: { mapNumber?: number; assets?: ValorantChartAssetBundle } = {}
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
-  const { renderValorantMapDataChartPng, renderValorantSeriesMvpCardPng } =
-    await import('../../core/valorantCharts.js');
+  const {
+    renderValorantMapDataChartPng,
+    renderValorantMapMvpCardPng,
+    renderValorantMapStatsChartPng,
+    renderValorantSeriesMvpCardPng,
+  } = await import('../../core/valorantCharts.js');
   const assets = options.assets ?? createEmptyValorantChartAssets();
   const embed = formatValorantSeriesStatsEmbed(series, options.mapNumber);
 
@@ -47,22 +51,43 @@ export async function buildValorantRevealPayload(
       ? series.maps.filter((m) => m.mapNumber === options.mapNumber)
       : series.maps.slice(0, 5);
 
-  const files: AttachmentBuilder[] = targetMaps.map(
-    (map) =>
+  const mapFiles: AttachmentBuilder[] = [];
+  for (const map of targetMaps) {
+    mapFiles.push(
+      new AttachmentBuilder(renderValorantMapStatsChartPng(series, map.mapNumber, assets), {
+        name: `valorant-map-${map.mapNumber}-stats.png`,
+      }),
       new AttachmentBuilder(renderValorantMapDataChartPng(series, map.mapNumber, assets), {
-        name: `valorant-map-${map.mapNumber}.png`,
+        name: `valorant-map-${map.mapNumber}-players.png`,
       })
-  );
+    );
+  }
+
+  if (options.mapNumber !== undefined) {
+    const mapMvpPng = renderValorantMapMvpCardPng(series, options.mapNumber, assets);
+    if (mapMvpPng) {
+      mapFiles.push(
+        new AttachmentBuilder(mapMvpPng, { name: `valorant-map-${options.mapNumber}-mvp.png` })
+      );
+    }
+    return { embeds: [embed], files: mapFiles.slice(0, 10) };
+  }
 
   // Strict rule: Series MVP card is ONLY generated after the whole BO3/BO5 series ends.
-  if (series.completed && options.mapNumber === undefined) {
+  if (series.completed) {
     const mvpPng = renderValorantSeriesMvpCardPng(series, assets);
     if (mvpPng) {
-      files.push(new AttachmentBuilder(mvpPng, { name: 'valorant-series-mvp.png' }));
+      return {
+        embeds: [embed],
+        files: [
+          ...mapFiles.slice(0, 9),
+          new AttachmentBuilder(mvpPng, { name: 'valorant-series-mvp.png' }),
+        ],
+      };
     }
   }
 
-  return { embeds: [embed], files };
+  return { embeds: [embed], files: mapFiles.slice(0, 10) };
 }
 
 export async function handleValorantRevealButton(
