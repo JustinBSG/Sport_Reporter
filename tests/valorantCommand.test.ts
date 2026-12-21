@@ -182,14 +182,20 @@ describe('/valorant slash command and Riot standings provider', () => {
     const lastAll = makeInteraction('last', { team: '100t' });
     await handleValorantCommand(lastAll.interaction, baseDeps);
     expect(lastAll.getReply().files?.map((f) => f.name)).toEqual([
-      'valorant-map-1.png',
-      'valorant-map-2.png',
+      'valorant-map-1-stats.png',
+      'valorant-map-1-players.png',
+      'valorant-map-2-stats.png',
+      'valorant-map-2-players.png',
       'valorant-series-mvp.png',
     ]);
 
     const lastMap1 = makeInteraction('last', { team: '100t' }, { map: 1 });
     await handleValorantCommand(lastMap1.interaction, baseDeps);
-    expect(lastMap1.getReply().files?.map((f) => f.name)).toEqual(['valorant-map-1.png']);
+    expect(lastMap1.getReply().files?.map((f) => f.name)).toEqual([
+      'valorant-map-1-stats.png',
+      'valorant-map-1-players.png',
+      'valorant-map-1-mvp.png',
+    ]);
 
     db.close();
   });
