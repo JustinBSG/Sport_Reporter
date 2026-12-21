@@ -123,7 +123,7 @@ describe('Feature 11: NBA Q4/OT 25s adaptive fast-closing polling', () => {
         (replies[0]?.embeds?.[0]?.toJSON().fields ?? []).map((f) => [f.name, f.value])
       );
       expect(fieldMap.get('Polling Mode')).toBe(
-        "⚡ Fast-Closing / Live (25s — NBA Q4/OT, EPL 75'+, Live LoL/Valorant)"
+        "⚡ Fast-Closing / Live (25s — NBA Q4/OT, EPL 75'+, Live LoL/Valorant/CS2)"
       );
 
       // Start scheduler while Q4 is active and advance 25s -> triggers another poll automatically
