@@ -5,8 +5,8 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, newsFilter } from './newsBatch.js';
-import { SEEN_NEWS_RETENTION_DAYS } from './newsDedup.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
@@ -34,6 +34,7 @@ export interface Cs2NewsDigestTeamSection {
 
 export interface Cs2NewsDigestPayload {
   generatedAt: Date;
+  windowStart?: Date;
   sections: Cs2NewsDigestTeamSection[];
 }
 
@@ -98,6 +99,9 @@ export function buildCs2NewsDigestEmbeds(payload: Cs2NewsDigestPayload): EmbedBu
   const branding = LEAGUE_BRANDING.cs2;
   const fields = buildSectionFields(payload.sections);
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
 
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
@@ -106,7 +110,7 @@ export function buildCs2NewsDigestEmbeds(payload: Cs2NewsDigestPayload): EmbedBu
       .setAuthor({ name: branding.newsAuthorText })
       .setTitle(`${branding.emoji} [CS2] Scheduled Digest — Team News & RSS${pageSuffix}`)
       .setDescription(
-        `Scheduled update (${tsLabel}). Headlines within 24h of a match are spoiler-shielded.`
+        `Scheduled update (${windowLabel}). Headlines within 24h of a match are spoiler-shielded.`
       )
       .setFooter({ text: 'CS2 Esports • Digest • 09:00 & 21:00 HKT' })
       .setTimestamp(payload.generatedAt);
@@ -117,6 +121,9 @@ export function buildCs2RosterWatchEmbeds(payload: Cs2NewsDigestPayload): EmbedB
   const branding = LEAGUE_BRANDING.cs2;
   const fields = buildSectionFields(payload.sections);
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
+  const windowLabel = payload.windowStart
+    ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
+    : tsLabel;
 
   return paginateEmbedFields((pageIndex) => {
     const pageSuffix = pageIndex > 0 ? ` (Page ${pageIndex + 1})` : '';
@@ -124,7 +131,7 @@ export function buildCs2RosterWatchEmbeds(payload: Cs2NewsDigestPayload): EmbedB
       .setColor(CS2_EMBED_COLOR)
       .setAuthor({ name: branding.newsAuthorText })
       .setTitle(`${branding.emoji} [CS2] Confirmed Roster Moves & Signings${pageSuffix}`)
-      .setDescription(`Hourly confirmed-facts update (${tsLabel}).`)
+      .setDescription(`Hourly confirmed-facts update (${windowLabel}).`)
       .setFooter({ text: 'CS2 Esports • Hourly Roster Watch' })
       .setTimestamp(payload.generatedAt);
   }, fields);
@@ -132,20 +139,23 @@ export function buildCs2RosterWatchEmbeds(payload: Cs2NewsDigestPayload): EmbedB
 
 async function collectCs2TeamSections(
   deps: Cs2NewsDigestDeps,
-  now: Date,
   subs: TeamSubscription[],
-  factsOnly: boolean
+  factsOnly: boolean,
+  window: NewsReportWindow
 ): Promise<{
   sections: Cs2NewsDigestTeamSection[];
   itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
+  fetchSucceeded: boolean;
 }> {
   const fetchHltv = deps.fetchHltvRss ?? (() => fetchCs2HltvRss(30));
   const fetchGoogle =
-    deps.fetchGoogleNews ?? ((teamName: string) => fetchCs2GoogleNewsRss(teamName, 5));
+    deps.fetchGoogleNews ?? ((teamName: string) => fetchCs2GoogleNewsRss(teamName, 20));
 
+  let hltvSuccess = false;
   let hltvItems: Cs2NewsItem[] = [];
   try {
     hltvItems = await fetchHltv();
+    hltvSuccess = true;
     deps.watchdog?.recordSuccess('cs2-hltv-rss');
   } catch (err: unknown) {
     deps.logger.warn({ err }, 'Failed fetching HLTV RSS feed');
@@ -178,7 +188,8 @@ async function collectCs2TeamSections(
 
   const sections: Cs2NewsDigestTeamSection[] = [];
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
-  const unseenKeys = newsFilter('cs2', deps.newsRepo, now);
+  const unseenKeys = newsFilter('cs2', deps.newsRepo, window);
+  const now = new Date(window.endMs);
 
   for (let i = 0; i < subs.length; i += 1) {
     const sub = subs[i]!;
@@ -213,7 +224,7 @@ async function collectCs2TeamSections(
     }
   }
 
-  return { sections, itemsToMark };
+  return { sections, itemsToMark, fetchSucceeded: hltvSuccess || gnewsSuccessCount > 0 };
 }
 
 export function runCs2NewsDigest(deps: Cs2NewsDigestDeps) {
@@ -243,15 +254,30 @@ async function runCs2Batch(
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
-  const { sections, itemsToMark } = await collectCs2TeamSections(deps, now, subs, factsOnly);
+  const streamKey = factsOnly ? 'cs2:roster_watch' : 'cs2:digest';
+  const mode = factsOnly ? 'hourly_watch' : 'digest';
+  const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
+  const { sections, itemsToMark, fetchSucceeded } = await collectCs2TeamSections(
+    deps,
+    subs,
+    factsOnly,
+    window
+  );
 
   if (itemsToMark.length === 0) {
+    if (fetchSucceeded) {
+      deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
+    }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
+    deps.logger.debug(
+      { guildId: deps.guildId, streamKey, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
+      'Skipping CS2 news report: no new items in report window'
+    );
     return { sent: false, channelId, itemCount: 0 };
   }
 
   const buildEmbeds = factsOnly ? buildCs2RosterWatchEmbeds : buildCs2NewsDigestEmbeds;
-  const embeds = buildEmbeds({ generatedAt: now, sections });
+  const embeds = buildEmbeds({ generatedAt: now, windowStart: new Date(window.startMs), sections });
   for (const embed of embeds) {
     await deps.dispatcher.sendEmbed(channelId, embed);
   }
@@ -264,6 +290,7 @@ async function runCs2Batch(
     })),
     now
   );
+  deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
   deps.logger.info(
