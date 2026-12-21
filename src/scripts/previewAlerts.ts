@@ -38,6 +38,8 @@ import {
 import { formatCs2SeriesStatsEmbed } from '../core/cs2SeriesFormatter.js';
 import { loadCs2ChartAssets } from '../providers/cs2/cs2Assets.js';
 import { fetchCs2SeriesSummary } from '../providers/cs2/cs2SeriesSummary.js';
+import { formatCs2LivingCardEmbed } from '../core/spoilerFormatter.js';
+import { buildCs2RevealActionRow } from '../discord/interactions/cs2Reveal.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -129,7 +131,8 @@ export type PreviewTarget =
   | 'valorant-news'
   | 'valorant-roster'
   | 'cs2'
-  | 'cs2-graphs';
+  | 'cs2-graphs'
+  | 'cs2-living';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -168,7 +171,8 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'valorant-news' ||
     value === 'valorant-roster' ||
     value === 'cs2' ||
-    value === 'cs2-graphs'
+    value === 'cs2-graphs' ||
+    value === 'cs2-living'
   );
 }
 
@@ -183,7 +187,7 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'cs2' || target === 'cs2-graphs'
+    target === 'cs2' || target === 'cs2-graphs' || target === 'cs2-living'
       ? 'cs2'
       : target === 'valorant' ||
     target === 'valorant-graphs' ||
@@ -967,6 +971,38 @@ async function run(): Promise<void> {
           eventId: valId,
           statsEmbed: statsEmbed.toJSON(),
           charts: files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'cs2-living') {
+    const cs2Id = eventId ?? '2400796';
+    const series = await fetchCs2SeriesSummary({
+      matchId: `dust2:${cs2Id}`,
+      dust2MatchId: cs2Id,
+      fetcher: opts.rssFetcher,
+    });
+    const livingEmbed = formatCs2LivingCardEmbed(
+      {
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      series,
+      series.completed ? 'Final' : 'Map 1 Complete'
+    );
+    assertNoSpoilerLeak(livingEmbed);
+    livingBundle = { livingEmbed, actionRow: buildCs2RevealActionRow(`dust2:${cs2Id}`) };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: cs2Id,
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
         },
         null,
         2

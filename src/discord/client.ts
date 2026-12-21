@@ -20,6 +20,11 @@ import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
+  CS2_REVEAL_BUTTON_PREFIX,
+  handleCs2RevealButton,
+  type Cs2RevealButtonInteraction,
+} from './interactions/cs2Reveal.js';
+import {
   EPL_REVEAL_BUTTON_PREFIX,
   handleEplRevealButton,
   type EplRevealButtonInteraction,
@@ -272,6 +277,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleValorantRevealButton(
           interaction as unknown as ValorantRevealButtonInteraction,
           { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(CS2_REVEAL_BUTTON_PREFIX)) {
+        await handleCs2RevealButton(
+          interaction as unknown as Cs2RevealButtonInteraction,
+          { logger, matchRepo }
         );
       }
       return;
