@@ -141,12 +141,19 @@ export function parseVlrMatchListHtml(
 
 export function parseVlrTeamRosterHtml(html: string): Array<{ name: string; position?: string }> {
   const players: Array<{ name: string; position?: string }> = [];
-  const splits = html.split(/<div class="team-roster-item">/i).slice(1);
-  for (const chunk of splits) {
+  const itemMatches = [...html.matchAll(/<div class="team-roster-item(?:\s+([^"]*))?"[^>]*>/gi)];
+  for (let i = 0; i < itemMatches.length; i += 1) {
+    const match = itemMatches[i];
+    if (!match || match.index === undefined) continue;
+    const classes = match[1] ?? '';
+    const nextStart = itemMatches[i + 1]?.index ?? html.length;
+    const chunk = html.slice(match.index, nextStart);
     const aliasMatch = /<div class="team-roster-item-name-alias"[^>]*>([\s\S]*?)<\/div>/i.exec(chunk);
     const name = aliasMatch?.[1] ? stripTags(aliasMatch[1]) : '';
     if (!name) continue;
-    const isCoach = /mod-coach|title="Coach"|head coach|assistant coach/i.test(chunk);
+    const isCoach =
+      /\bmod-coach\b/i.test(classes) ||
+      /title="Coach"|head coach|assistant coach/i.test(chunk);
     if (isCoach) continue;
     players.push({ name });
     if (players.length >= 6) break;
@@ -190,7 +197,7 @@ export function createVlrProvider(options: VlrProviderOptions = {}): LeagueProvi
     leagueCode: 'valorant',
     expectedRostersOnly: true,
 
-    async fetchSchedule(_daysAhead: number): Promise<CanonicalMatch[]> {
+    async fetchSchedule(): Promise<CanonicalMatch[]> {
       const now = nowProvider();
       const upcomingHtml = await fetchPaced(`${VLR_BASE_URL}/matches`);
       const resultsHtml = await fetchPaced(`${VLR_BASE_URL}/matches/results`);
