@@ -70,6 +70,7 @@ const EXPECTED_DURATION_MS: Record<LeagueCode, number> = {
   epl: 3 * 60 * 60 * 1000,
   lol: 5 * 60 * 60 * 1000,
   valorant: 4 * 60 * 60 * 1000,
+  cs2: 4 * 60 * 60 * 1000,
 };
 
 function computeScoreSignature(result: CanonicalResult): string {

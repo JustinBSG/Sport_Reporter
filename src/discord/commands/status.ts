@@ -112,7 +112,7 @@ export async function handleStatusCommand(
   );
 
   const subscriptions = deps.subRepo.listSubscriptions(guildId);
-  const countsByLeague: Record<LeagueCode, number> = { nba: 0, epl: 0, lol: 0, valorant: 0 };
+  const countsByLeague: Record<LeagueCode, number> = { nba: 0, epl: 0, lol: 0, valorant: 0, cs2: 0 };
   for (const sub of subscriptions) {
     countsByLeague[sub.leagueCode] += 1;
   }
