@@ -165,7 +165,10 @@ describe('Valorant BO3/BO5 Living Match Card & Ephemeral Reveal', () => {
       summaryFetcher: async () => ({ ...full, completed: false, mvp: null, maps: full.maps.slice(0, 1) }),
       assetsLoader: async () => createEmptyValorantChartAssets(),
     });
-    expect(liveReplyFiles.map((f) => f.name)).toEqual(['valorant-map-1.png']);
+    expect(liveReplyFiles.map((f) => f.name)).toEqual([
+      'valorant-map-1-stats.png',
+      'valorant-map-1-players.png',
+    ]);
 
     let finalReplyFiles: Array<{ name?: string | null }> = [];
     const finalInteraction: ValorantRevealButtonInteraction = {
@@ -180,8 +183,10 @@ describe('Valorant BO3/BO5 Living Match Card & Ephemeral Reveal', () => {
       assetsLoader: async () => createEmptyValorantChartAssets(),
     });
     expect(finalReplyFiles.map((f) => f.name)).toEqual([
-      'valorant-map-1.png',
-      'valorant-map-2.png',
+      'valorant-map-1-stats.png',
+      'valorant-map-1-players.png',
+      'valorant-map-2-stats.png',
+      'valorant-map-2-players.png',
       'valorant-series-mvp.png',
     ]);
 
