@@ -13,6 +13,13 @@ import {
   type EplNewsDigestTeamSection,
 } from '../core/eplNewsDigest.js';
 import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
+import {
+  renderValorantMapDataChartPng,
+  renderValorantSeriesMvpCardPng,
+} from '../core/valorantCharts.js';
+import { formatValorantSeriesStatsEmbed } from '../core/valorantSeriesFormatter.js';
+import { loadValorantChartAssets } from '../providers/valorant/valorantAssets.js';
+import { fetchValorantSeriesSummary } from '../providers/valorant/valorantSeriesSummary.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -97,7 +104,8 @@ export type PreviewTarget =
   | 'lol-living'
   | 'lol-news'
   | 'worlds'
-  | 'ewc';
+  | 'ewc'
+  | 'valorant-graphs';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -129,7 +137,8 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'lol-living' ||
     value === 'lol-news' ||
     value === 'worlds' ||
-    value === 'ewc'
+    value === 'ewc' ||
+    value === 'valorant-graphs'
   );
 }
 
@@ -144,23 +153,25 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'worlds' ||
-    target === 'ewc' ||
-    target === 'lol-graphs' ||
-    target === 'lol-living' ||
-    target === 'lol-news'
-      ? 'lol'
-      : target === 'nba-graphs' ||
-          target === 'nba-living' ||
-          target === 'nba-news' ||
-          target === 'nba-trades'
-        ? 'nba'
-        : target === 'epl-graphs' ||
-            target === 'epl-living' ||
-            target === 'epl-news' ||
-            target === 'epl-transfers'
-          ? 'epl'
-          : target;
+    target === 'valorant-graphs'
+      ? 'valorant'
+      : target === 'worlds' ||
+          target === 'ewc' ||
+          target === 'lol-graphs' ||
+          target === 'lol-living' ||
+          target === 'lol-news'
+        ? 'lol'
+        : target === 'nba-graphs' ||
+            target === 'nba-living' ||
+            target === 'nba-news' ||
+            target === 'nba-trades'
+          ? 'nba'
+          : target === 'epl-graphs' ||
+              target === 'epl-living' ||
+              target === 'epl-news' ||
+              target === 'epl-transfers'
+            ? 'epl'
+            : target;
   const dryRun = argv.includes('--dry-run') || argv.includes('dry-run');
   const eventId = argv.find((arg) => /^\d{6,}$/.test(arg));
   return eventId ? { target, league, dryRun, eventId } : { target, league, dryRun };
@@ -747,6 +758,40 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401878746',
           statsEmbed: eplGraphs.statsEmbed.toJSON(),
           charts: eplGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'valorant-graphs') {
+    const valId = eventId ?? '803557';
+    const series = await fetchValorantSeriesSummary({
+      matchId: `vlr:${valId}`,
+      vlrMatchId: valId,
+      riotApiKey: opts.apiKey,
+      riotFetcher: opts.riotFetcher,
+      vlrFetcher: opts.rssFetcher,
+    });
+    const assets = await loadValorantChartAssets(series, { includeMvp: series.completed });
+    const statsEmbed = formatValorantSeriesStatsEmbed(series);
+    const files: PreviewFileAttachment[] = series.maps.slice(0, 5).map((m) => ({
+      name: `valorant-map-${m.mapNumber}.png`,
+      data: renderValorantMapDataChartPng(series, m.mapNumber, assets),
+      contentType: 'image/png',
+    }));
+    if (series.completed) {
+      const mvpPng = renderValorantSeriesMvpCardPng(series, assets);
+      if (mvpPng) files.push({ name: 'valorant-series-mvp.png', data: mvpPng, contentType: 'image/png' });
+    }
+    graphsBundle = { boxScoreEmbed: statsEmbed, files };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: valId,
+          statsEmbed: statsEmbed.toJSON(),
+          charts: files.map((f) => ({ name: f.name, bytes: f.data.length })),
         },
         null,
         2

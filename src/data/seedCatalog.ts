@@ -100,4 +100,18 @@ export const DEFAULT_TEAM_CATALOG: TeamCatalogEntry[] = [
   { leagueCode: 'lol', externalTeamId: 'dig', displayName: 'Dignitas', aliases: ['DIG', 'LCS', 'LTA'] },
   { leagueCode: 'lol', externalTeamId: 'lyon', displayName: 'LYON', aliases: ['LYON', 'Lyon Gaming', 'LCS', 'LTA'] },
   { leagueCode: 'lol', externalTeamId: 'dsg', displayName: 'Disguised', aliases: ['DSG', 'Toast', 'LCS', 'LTA'] },
+
+  // Valorant VCT — Flagship teams across Americas, EMEA, Pacific, and CN (expanded to all 48 in multi-region-vct)
+  { leagueCode: 'valorant', externalTeamId: '100t', displayName: '100 Thieves', aliases: ['100T', '100', 'Thieves', 'VCT Americas'] },
+  { leagueCode: 'valorant', externalTeamId: 'sen', displayName: 'Sentinels', aliases: ['SEN', 'Sentinels', 'VCT Americas'] },
+  { leagueCode: 'valorant', externalTeamId: 'lev', displayName: 'Leviatán Esports', aliases: ['LEV', 'Leviatan', 'Leviatán', 'VCT Americas'] },
+  { leagueCode: 'valorant', externalTeamId: 'fnc', displayName: 'FNATIC', aliases: ['FNC', 'Fnatic', 'VCT EMEA'] },
+  { leagueCode: 'valorant', externalTeamId: 'th', displayName: 'Team Heretics', aliases: ['TH', 'Heretics', 'VCT EMEA'] },
+  { leagueCode: 'valorant', externalTeamId: 'vit', displayName: 'Team Vitality', aliases: ['VIT', 'Vitality', 'VCT EMEA'] },
+  { leagueCode: 'valorant', externalTeamId: 'prx', displayName: 'Paper Rex', aliases: ['PRX', 'Paper Rex', 'VCT Pacific'] },
+  { leagueCode: 'valorant', externalTeamId: 't1', displayName: 'T1', aliases: ['T1', 'VCT Pacific'] },
+  { leagueCode: 'valorant', externalTeamId: 'geng', displayName: 'Gen.G', aliases: ['GEN', 'GenG', 'Gen.G Esports', 'VCT Pacific'] },
+  { leagueCode: 'valorant', externalTeamId: 'edg', displayName: 'EDWARD Gaming', aliases: ['EDG', 'EDward Gaming', 'VCT CN'] },
+  { leagueCode: 'valorant', externalTeamId: 'blg', displayName: 'Bilibili Gaming', aliases: ['BLG', 'Bilibili', 'VCT CN'] },
+  { leagueCode: 'valorant', externalTeamId: 'fpx', displayName: 'FunPlus Phoenix', aliases: ['FPX', 'FunPlus', 'VCT CN'] },
 ];

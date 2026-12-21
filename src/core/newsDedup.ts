@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { LeagueCode } from '../domain/types.js';
 
 export const MAX_NEWS_AGE_DAYS = 7;
 export const SEEN_NEWS_RETENTION_DAYS = 30;
@@ -120,7 +121,7 @@ export function extractEspnArticleId(itemKey: string, url?: string | null): stri
 }
 
 export function buildNewsFingerprintKeys(params: {
-  league: 'nba' | 'lol' | 'epl';
+  league: LeagueCode;
   itemKey: string;
   url?: string | null;
   headline: string;

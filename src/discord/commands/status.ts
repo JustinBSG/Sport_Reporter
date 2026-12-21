@@ -12,7 +12,7 @@ import {
 } from '../../domain/types.js';
 import { NEUTRAL_EMBED_COLOR } from '../onboarding.js';
 
-export const DEFAULT_PROVIDER_NAMES = ['espn-nba', 'espn-epl', 'lol-hybrid'] as const;
+export const DEFAULT_PROVIDER_NAMES = ['espn-nba', 'espn-epl', 'lol-hybrid', 'valorant-hybrid'] as const;
 
 export const statusCommandData = new SlashCommandBuilder()
   .setName('bot-status')
@@ -112,7 +112,7 @@ export async function handleStatusCommand(
   );
 
   const subscriptions = deps.subRepo.listSubscriptions(guildId);
-  const countsByLeague: Record<LeagueCode, number> = { nba: 0, epl: 0, lol: 0 };
+  const countsByLeague: Record<LeagueCode, number> = { nba: 0, epl: 0, lol: 0, valorant: 0 };
   for (const sub of subscriptions) {
     countsByLeague[sub.leagueCode] += 1;
   }

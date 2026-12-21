@@ -1,0 +1,805 @@
+{
+  "data": {
+    "event": {
+      "id": "115576357311356593",
+      "type": "match",
+      "tournament": {
+        "id": "115576357309128270"
+      },
+      "league": {
+        "id": "109940824119741550",
+        "slug": "vct_masters",
+        "image": "http://static.lolesports.com/leagues/1685263111965_VCT_SPARK_RGB_PURPLE.png",
+        "name": "Masters"
+      },
+      "match": {
+        "strategy": {
+          "count": 5
+        },
+        "teams": [
+          {
+            "id": "105795137629057449",
+            "name": "Paper Rex",
+            "code": "PRX",
+            "image": "http://static.lolesports.com/teams/1630018120582_paper-rex-2021.png",
+            "result": {
+              "gameWins": 2
+            }
+          },
+          {
+            "id": "105788004225594471",
+            "name": "Leviatán Esports",
+            "code": "LEV",
+            "image": "http://static.lolesports.com/teams/1644148043034_Leviatncolor.png",
+            "result": {
+              "gameWins": 3
+            }
+          }
+        ],
+        "games": [
+          {
+            "number": 1,
+            "id": "115576357311356594",
+            "state": "completed",
+            "teams": [
+              {
+                "id": "105795137629057449",
+                "side": "blue"
+              },
+              {
+                "id": "105788004225594471",
+                "side": "red"
+              }
+            ],
+            "vods": [
+              {
+                "id": "116789713376826452",
+                "parameter": "IFESweyA2Ow",
+                "locale": "en-US",
+                "mediaLocale": {
+                  "locale": "en-US",
+                  "englishName": "English (North America)",
+                  "translatedName": "English (North America)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 7020000,
+                "endMillis": 9540000
+              },
+              {
+                "id": "116789742460966313",
+                "parameter": "czZvokm1W2Q",
+                "locale": "es-MX",
+                "mediaLocale": {
+                  "locale": "es-MX",
+                  "englishName": "Spanish (Mexico)",
+                  "translatedName": "Español (Latinoamérica)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 7260000,
+                "endMillis": 9000000
+              },
+              {
+                "id": "116789734861084068",
+                "parameter": "2801940230",
+                "locale": "fr-FR",
+                "mediaLocale": {
+                  "locale": "fr-FR",
+                  "englishName": "French (France)",
+                  "translatedName": "Français"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 7500000,
+                "endMillis": 10020000
+              },
+              {
+                "id": "116789725948253602",
+                "parameter": "2801932434",
+                "locale": "ja-JP",
+                "mediaLocale": {
+                  "locale": "ja-JP",
+                  "englishName": "Japanese (Japan)",
+                  "translatedName": "日本語"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 8400000,
+                "endMillis": 10920000
+              },
+              {
+                "id": "116789719751890336",
+                "parameter": "199332037",
+                "locale": "ko-KR",
+                "mediaLocale": {
+                  "locale": "ko-KR",
+                  "englishName": "Korean (Korea)",
+                  "translatedName": "한국어"
+                },
+                "provider": "afreecatv",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": null,
+                "endMillis": null
+              },
+              {
+                "id": "116789755053118890",
+                "parameter": "CgAI9Wbn008",
+                "locale": "pt-BR",
+                "mediaLocale": {
+                  "locale": "pt-BR",
+                  "englishName": "Portuguese (Brazil)",
+                  "translatedName": "Português (Brasil)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 8460000,
+                "endMillis": 10500000
+              },
+              {
+                "id": "116789766669243819",
+                "parameter": "2801941325",
+                "locale": "th-TH",
+                "mediaLocale": {
+                  "locale": "th-TH",
+                  "englishName": "Thai (Thailand)",
+                  "translatedName": "ภาษาไทย"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 7500000,
+                "endMillis": 10020000
+              },
+              {
+                "id": "116789702897751119",
+                "parameter": "2801935592",
+                "locale": "tr-TR",
+                "mediaLocale": {
+                  "locale": "tr-TR",
+                  "englishName": "Turkish (Turkey)",
+                  "translatedName": "Türkçe"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 8100000,
+                "endMillis": 10620000
+              },
+              {
+                "id": "116789773942035884",
+                "parameter": "Q6JRLGldgCM",
+                "locale": "vi-VN",
+                "mediaLocale": {
+                  "locale": "vi-VN",
+                  "englishName": "Vietnamese (Vietnam)",
+                  "translatedName": "Tiếng Việt"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 7680000,
+                "endMillis": 10200000
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "id": "115576357311356595",
+            "state": "completed",
+            "teams": [
+              {
+                "id": "105795137629057449",
+                "side": "blue"
+              },
+              {
+                "id": "105788004225594471",
+                "side": "red"
+              }
+            ],
+            "vods": [
+              {
+                "id": "116789713377023061",
+                "parameter": "IFESweyA2Ow",
+                "locale": "en-US",
+                "mediaLocale": {
+                  "locale": "en-US",
+                  "englishName": "English (North America)",
+                  "translatedName": "English (North America)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 9900000,
+                "endMillis": 12060000
+              },
+              {
+                "id": "116789742459852199",
+                "parameter": "czZvokm1W2Q",
+                "locale": "es-MX",
+                "mediaLocale": {
+                  "locale": "es-MX",
+                  "englishName": "Spanish (Mexico)",
+                  "translatedName": "Español (Latinoamérica)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 9300000,
+                "endMillis": 11460000
+              },
+              {
+                "id": "116789734866144348",
+                "parameter": "2801940230",
+                "locale": "fr-FR",
+                "mediaLocale": {
+                  "locale": "fr-FR",
+                  "englishName": "French (France)",
+                  "translatedName": "Français"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 10080000,
+                "endMillis": 12240000
+              },
+              {
+                "id": "116789725936276567",
+                "parameter": "2801932434",
+                "locale": "ja-JP",
+                "mediaLocale": {
+                  "locale": "ja-JP",
+                  "englishName": "Japanese (Japan)",
+                  "translatedName": "日本語"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 11100000,
+                "endMillis": 13260000
+              },
+              {
+                "id": "116789719767372886",
+                "parameter": "199338513",
+                "locale": "ko-KR",
+                "mediaLocale": {
+                  "locale": "ko-KR",
+                  "englishName": "Korean (Korea)",
+                  "translatedName": "한국어"
+                },
+                "provider": "afreecatv",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": null,
+                "endMillis": null
+              },
+              {
+                "id": "116789755072334943",
+                "parameter": "CgAI9Wbn008",
+                "locale": "pt-BR",
+                "mediaLocale": {
+                  "locale": "pt-BR",
+                  "englishName": "Portuguese (Brazil)",
+                  "translatedName": "Português (Brasil)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 11160000,
+                "endMillis": 13320000
+              },
+              {
+                "id": "116789766653400156",
+                "parameter": "2801941325",
+                "locale": "th-TH",
+                "mediaLocale": {
+                  "locale": "th-TH",
+                  "englishName": "Thai (Thailand)",
+                  "translatedName": "ภาษาไทย"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 10080000,
+                "endMillis": 12240000
+              },
+              {
+                "id": "116789702909416528",
+                "parameter": "2801935592",
+                "locale": "tr-TR",
+                "mediaLocale": {
+                  "locale": "tr-TR",
+                  "englishName": "Turkish (Turkey)",
+                  "translatedName": "Türkçe"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 10800000,
+                "endMillis": 12960000
+              },
+              {
+                "id": "116789773932022880",
+                "parameter": "Q6JRLGldgCM",
+                "locale": "vi-VN",
+                "mediaLocale": {
+                  "locale": "vi-VN",
+                  "englishName": "Vietnamese (Vietnam)",
+                  "translatedName": "Tiếng Việt"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 10260000,
+                "endMillis": 12420000
+              }
+            ]
+          },
+          {
+            "number": 3,
+            "id": "115576357311356596",
+            "state": "completed",
+            "teams": [
+              {
+                "id": "105795137629057449",
+                "side": "blue"
+              },
+              {
+                "id": "105788004225594471",
+                "side": "red"
+              }
+            ],
+            "vods": [
+              {
+                "id": "116789713381004703",
+                "parameter": "IFESweyA2Ow",
+                "locale": "en-US",
+                "mediaLocale": {
+                  "locale": "en-US",
+                  "englishName": "English (North America)",
+                  "translatedName": "English (North America)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 12660000,
+                "endMillis": 16020000
+              },
+              {
+                "id": "116789742459852200",
+                "parameter": "czZvokm1W2Q",
+                "locale": "es-MX",
+                "mediaLocale": {
+                  "locale": "es-MX",
+                  "englishName": "Spanish (Mexico)",
+                  "translatedName": "Español (Latinoamérica)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 12120000,
+                "endMillis": 15480000
+              },
+              {
+                "id": "116789734857100379",
+                "parameter": "2801940230",
+                "locale": "fr-FR",
+                "mediaLocale": {
+                  "locale": "fr-FR",
+                  "englishName": "French (France)",
+                  "translatedName": "Français"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 12840000,
+                "endMillis": 16200000
+              },
+              {
+                "id": "116789725955918011",
+                "parameter": "2801932434",
+                "locale": "ja-JP",
+                "mediaLocale": {
+                  "locale": "ja-JP",
+                  "englishName": "Japanese (Japan)",
+                  "translatedName": "日本語"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 13800000,
+                "endMillis": 17160000
+              },
+              {
+                "id": "116789719754198105",
+                "parameter": "199344323",
+                "locale": "ko-KR",
+                "mediaLocale": {
+                  "locale": "ko-KR",
+                  "englishName": "Korean (Korea)",
+                  "translatedName": "한국어"
+                },
+                "provider": "afreecatv",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": null,
+                "endMillis": null
+              },
+              {
+                "id": "116789755060735069",
+                "parameter": "CgAI9Wbn008",
+                "locale": "pt-BR",
+                "mediaLocale": {
+                  "locale": "pt-BR",
+                  "englishName": "Portuguese (Brazil)",
+                  "translatedName": "Português (Brasil)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 13980000,
+                "endMillis": 17340000
+              },
+              {
+                "id": "116789766653793373",
+                "parameter": "2801941325",
+                "locale": "th-TH",
+                "mediaLocale": {
+                  "locale": "th-TH",
+                  "englishName": "Thai (Thailand)",
+                  "translatedName": "ภาษาไทย"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 12720000,
+                "endMillis": 16080000
+              },
+              {
+                "id": "116789702926964125",
+                "parameter": "2801935592",
+                "locale": "tr-TR",
+                "mediaLocale": {
+                  "locale": "tr-TR",
+                  "englishName": "Turkish (Turkey)",
+                  "translatedName": "Türkçe"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 13500000,
+                "endMillis": 16860000
+              },
+              {
+                "id": "116789773933447358",
+                "parameter": "Q6JRLGldgCM",
+                "locale": "vi-VN",
+                "mediaLocale": {
+                  "locale": "vi-VN",
+                  "englishName": "Vietnamese (Vietnam)",
+                  "translatedName": "Tiếng Việt"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 12960000,
+                "endMillis": 16320000
+              }
+            ]
+          },
+          {
+            "number": 4,
+            "id": "115576357311356597",
+            "state": "completed",
+            "teams": [
+              {
+                "id": "105795137629057449",
+                "side": "blue"
+              },
+              {
+                "id": "105788004225594471",
+                "side": "red"
+              }
+            ],
+            "vods": [
+              {
+                "id": "116789713380808094",
+                "parameter": "IFESweyA2Ow",
+                "locale": "en-US",
+                "mediaLocale": {
+                  "locale": "en-US",
+                  "englishName": "English (North America)",
+                  "translatedName": "English (North America)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 16500000,
+                "endMillis": 20220000
+              },
+              {
+                "id": "116789742455657894",
+                "parameter": "czZvokm1W2Q",
+                "locale": "es-MX",
+                "mediaLocale": {
+                  "locale": "es-MX",
+                  "englishName": "Spanish (Mexico)",
+                  "translatedName": "Español (Latinoamérica)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 15780000,
+                "endMillis": 19500000
+              },
+              {
+                "id": "116789734861346213",
+                "parameter": "2801940230",
+                "locale": "fr-FR",
+                "mediaLocale": {
+                  "locale": "fr-FR",
+                  "englishName": "French (France)",
+                  "translatedName": "Français"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 16620000,
+                "endMillis": 20340000
+              },
+              {
+                "id": "116789725957425340",
+                "parameter": "2801932434",
+                "locale": "ja-JP",
+                "mediaLocale": {
+                  "locale": "ja-JP",
+                  "englishName": "Japanese (Japan)",
+                  "translatedName": "日本語"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 17460000,
+                "endMillis": 21180000
+              },
+              {
+                "id": "116789719762245025",
+                "parameter": "199349115",
+                "locale": "ko-KR",
+                "mediaLocale": {
+                  "locale": "ko-KR",
+                  "englishName": "Korean (Korea)",
+                  "translatedName": "한국어"
+                },
+                "provider": "afreecatv",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": null,
+                "endMillis": null
+              },
+              {
+                "id": "116789755060866142",
+                "parameter": "CgAI9Wbn008",
+                "locale": "pt-BR",
+                "mediaLocale": {
+                  "locale": "pt-BR",
+                  "englishName": "Portuguese (Brazil)",
+                  "translatedName": "Português (Brasil)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 17640000,
+                "endMillis": 21360000
+              },
+              {
+                "id": "116789766649467995",
+                "parameter": "2801941325",
+                "locale": "th-TH",
+                "mediaLocale": {
+                  "locale": "th-TH",
+                  "englishName": "Thai (Thailand)",
+                  "translatedName": "ภาษาไทย"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 16440000,
+                "endMillis": 20160000
+              },
+              {
+                "id": "116789702910334033",
+                "parameter": "2801935592",
+                "locale": "tr-TR",
+                "mediaLocale": {
+                  "locale": "tr-TR",
+                  "englishName": "Turkish (Turkey)",
+                  "translatedName": "Türkçe"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 17100000,
+                "endMillis": 20820000
+              },
+              {
+                "id": "116789773942101421",
+                "parameter": "Q6JRLGldgCM",
+                "locale": "vi-VN",
+                "mediaLocale": {
+                  "locale": "vi-VN",
+                  "englishName": "Vietnamese (Vietnam)",
+                  "translatedName": "Tiếng Việt"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 16800000,
+                "endMillis": 20520000
+              }
+            ]
+          },
+          {
+            "number": 5,
+            "id": "115576357311356598",
+            "state": "completed",
+            "teams": [
+              {
+                "id": "105795137629057449",
+                "side": "blue"
+              },
+              {
+                "id": "105788004225594471",
+                "side": "red"
+              }
+            ],
+            "vods": [
+              {
+                "id": "116789713398827194",
+                "parameter": "IFESweyA2Ow",
+                "locale": "en-US",
+                "mediaLocale": {
+                  "locale": "en-US",
+                  "englishName": "English (North America)",
+                  "translatedName": "English (North America)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 20280000,
+                "endMillis": 23700000
+              },
+              {
+                "id": "116789742457574489",
+                "parameter": "czZvokm1W2Q",
+                "locale": "es-MX",
+                "mediaLocale": {
+                  "locale": "es-MX",
+                  "englishName": "Spanish (Mexico)",
+                  "translatedName": "Español (Latinoamérica)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 19620000,
+                "endMillis": 23040000
+              },
+              {
+                "id": "116789734860952995",
+                "parameter": "2801940230",
+                "locale": "fr-FR",
+                "mediaLocale": {
+                  "locale": "fr-FR",
+                  "englishName": "French (France)",
+                  "translatedName": "Français"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 20400000,
+                "endMillis": 23820000
+              },
+              {
+                "id": "116789727034397784",
+                "parameter": "2801932434",
+                "locale": "ja-JP",
+                "mediaLocale": {
+                  "locale": "ja-JP",
+                  "englishName": "Japanese (Japan)",
+                  "translatedName": "日本語"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 21480000,
+                "endMillis": 24900000
+              },
+              {
+                "id": "116789719754263642",
+                "parameter": "199351913",
+                "locale": "ko-KR",
+                "mediaLocale": {
+                  "locale": "ko-KR",
+                  "englishName": "Korean (Korea)",
+                  "translatedName": "한국어"
+                },
+                "provider": "afreecatv",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": null,
+                "endMillis": null
+              },
+              {
+                "id": "116789755067094106",
+                "parameter": "CgAI9Wbn008",
+                "locale": "pt-BR",
+                "mediaLocale": {
+                  "locale": "pt-BR",
+                  "englishName": "Portuguese (Brazil)",
+                  "translatedName": "Português (Brasil)"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 21420000,
+                "endMillis": 24840000
+              },
+              {
+                "id": "116789766667929789",
+                "parameter": "2801941325",
+                "locale": "th-TH",
+                "mediaLocale": {
+                  "locale": "th-TH",
+                  "englishName": "Thai (Thailand)",
+                  "translatedName": "ภาษาไทย"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 20220000,
+                "endMillis": 23640000
+              },
+              {
+                "id": "116789702909921465",
+                "parameter": "2801935592",
+                "locale": "tr-TR",
+                "mediaLocale": {
+                  "locale": "tr-TR",
+                  "englishName": "Turkish (Turkey)",
+                  "translatedName": "Türkçe"
+                },
+                "provider": "twitch",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 21180000,
+                "endMillis": 24600000
+              },
+              {
+                "id": "116789773925995614",
+                "parameter": "Q6JRLGldgCM",
+                "locale": "vi-VN",
+                "mediaLocale": {
+                  "locale": "vi-VN",
+                  "englishName": "Vietnamese (Vietnam)",
+                  "translatedName": "Tiếng Việt"
+                },
+                "provider": "youtube",
+                "offset": 0,
+                "firstFrameTime": null,
+                "startMillis": 20700000,
+                "endMillis": 24120000
+              }
+            ]
+          }
+        ]
+      },
+      "streams": []
+    }
+  }
+}
