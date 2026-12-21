@@ -247,8 +247,7 @@ function renderVerticalMapPanelSvg(
 
   if (mapSplashUri) {
     nodes.push(
-      `<image href="${mapSplashUri}" x="${x}" y="${y}" width="${width}" height="${imgH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`,
-      `<rect x="${x}" y="${y + imgH - 64}" width="${width}" height="64" fill="#000000" fill-opacity="0.22"/>`
+      `<image href="${mapSplashUri}" x="${x}" y="${y}" width="${width}" height="${imgH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`
     );
   } else {
     nodes.push(

@@ -1,3 +1,4 @@
+import { svgToPngBuffer } from '../../core/svgRenderer.js';
 import { limitConcurrency, type TextFetcher } from '../http.js';
 import {
   computeValorantMapMvp,
@@ -8,6 +9,7 @@ import {
 const VALORANT_API_AGENTS_URL = 'https://valorant-api.com/v1/agents?isPlayableCharacter=true';
 const VALORANT_API_MAPS_URL = 'https://valorant-api.com/v1/maps';
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_MAP_SPLASH_DOWNLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_CACHE_ENTRIES = 160;
 const MAX_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
 const ASSET_FETCH_TIMEOUT_MS = 6000;
@@ -116,7 +118,16 @@ function setBoundedCache(url: string, dataUri: string | null): void {
   imageCacheBytes += entryBytes;
 }
 
-async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<string | null> {
+function downscaleMapSplashPng(rawDataUri: string): Buffer {
+  return svgToPngBuffer(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="650"><image href="${rawDataUri}" x="0" y="0" width="256" height="650" preserveAspectRatio="xMidYMid slice"/></svg>`
+  );
+}
+
+async function fetchImageDataUri(
+  rawUrl: string | null | undefined,
+  options?: { maxDownloadBytes?: number; verticalMapCrop?: boolean }
+): Promise<string | null> {
   const url = normalizeAssetUrl(rawUrl);
   if (!url) return null;
 
@@ -130,6 +141,8 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
   const inFlight = inFlightImageFetches.get(url);
   if (inFlight) return inFlight;
 
+  const limit = options?.maxDownloadBytes ?? MAX_IMAGE_BYTES;
+
   const task = imageSlot(async (): Promise<string | null> => {
     try {
       const res = await fetch(url, {
@@ -138,13 +151,13 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
         },
         signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
       });
-      if (!res.ok || Number(res.headers.get('content-length')) > MAX_IMAGE_BYTES) {
+      if (!res.ok || Number(res.headers.get('content-length')) > limit) {
         await res.body?.cancel();
         if (res.ok || res.status === 404) setBoundedCache(url, null);
         return null;
       }
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) {
+      if (buf.length === 0 || buf.length > limit) {
         setBoundedCache(url, null);
         return null;
       }
@@ -153,7 +166,10 @@ async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<str
         setBoundedCache(url, null);
         return null;
       }
-      const dataUri = `data:${mime};base64,${buf.toString('base64')}`;
+      const rawDataUri = `data:${mime};base64,${buf.toString('base64')}`;
+      const dataUri = options?.verticalMapCrop
+        ? `data:image/png;base64,${downscaleMapSplashPng(rawDataUri).toString('base64')}`
+        : rawDataUri;
       setBoundedCache(url, dataUri);
       return dataUri;
     } catch {
@@ -210,14 +226,13 @@ async function loadValorantApiMeta(): Promise<ValorantApiMeta | null> {
         const json = (await mapsRes.json()) as {
           data?: Array<{
             displayName?: string;
-            stylizedBackgroundImage?: string;
-            premierBackgroundImage?: string;
-            listViewIcon?: string;
             splash?: string;
+            listViewIconTall?: string;
+            listViewIcon?: string;
           }>;
         };
         for (const map of json.data ?? []) {
-          const img = map.stylizedBackgroundImage ?? map.premierBackgroundImage ?? map.listViewIcon;
+          const img = map.splash ?? map.listViewIconTall ?? map.listViewIcon;
           if (map.displayName && img) {
             mapSplashes.set(normalizeLookup(map.displayName), img);
           }
@@ -296,7 +311,10 @@ export async function loadValorantChartAssets(
       const mapUrl = meta?.mapSplashes.get(mapKey);
       if (mapUrl) {
         jobs.push(
-          fetchImageDataUri(mapUrl).then((uri) => {
+          fetchImageDataUri(mapUrl, {
+            maxDownloadBytes: MAX_MAP_SPLASH_DOWNLOAD_BYTES,
+            verticalMapCrop: true,
+          }).then((uri) => {
             if (uri) bundle.mapSplashes[mapKey] = uri;
           })
         );
