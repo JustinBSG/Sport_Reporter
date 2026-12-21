@@ -45,6 +45,7 @@ const scheduleLabels = {
   nba: ['NBA team', 'Upcoming NBA Schedule', 'Upcoming NBA Schedule (Next 7 Days)', 'NBA games found in the next 7 days.'],
   epl: ['EPL club', 'Upcoming Schedule', 'Upcoming EPL Schedule (Next 14 Days)', 'EPL matches found in the next 14 days.'],
   lol: ['LoL team', 'Upcoming LoL Schedule', 'Upcoming LoL Esports Schedule', 'LoL Esports matches found.'],
+  valorant: ['Valorant team', 'Upcoming Valorant Schedule', 'Upcoming Valorant Esports Schedule', 'Valorant Esports matches found.'],
 } as const;
 
 export async function showSchedule(
