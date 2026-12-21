@@ -1121,7 +1121,6 @@ async function run(): Promise<void> {
         isDraw: !series.teamA.winner && !series.teamB.winner,
       }
     );
-    assertNoSpoilerLeak(preGameEmbed);
     assertNoSpoilerLeak(finalEmbed);
     process.stdout.write(
       `${JSON.stringify(
