@@ -7,6 +7,7 @@ import { createLogger } from './core/logger.js';
 import { runEplNewsDigest, runEplTransferWatch } from './core/eplNewsDigest.js';
 import { runLolNewsDigest, runLolTradeWatch } from './core/lolNewsDigest.js';
 import { runValorantNewsDigest, runValorantRosterWatch } from './core/valorantNewsDigest.js';
+import { runCs2NewsDigest, runCs2RosterWatch } from './core/cs2NewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
@@ -177,6 +178,7 @@ export async function main(): Promise<void> {
           runLolNewsDigest(deps),
           runEplNewsDigest(deps),
           runValorantNewsDigest(deps),
+          runCs2NewsDigest(deps),
         ],
         'News digest task failed'
       );
@@ -189,6 +191,7 @@ export async function main(): Promise<void> {
           runLolTradeWatch(deps),
           runEplTransferWatch(deps),
           runValorantRosterWatch(deps),
+          runCs2RosterWatch(deps),
         ],
         'Hourly confirmed trade watch task failed'
       );

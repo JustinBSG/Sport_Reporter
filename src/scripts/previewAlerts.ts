@@ -40,6 +40,17 @@ import { loadCs2ChartAssets } from '../providers/cs2/cs2Assets.js';
 import { fetchCs2SeriesSummary } from '../providers/cs2/cs2SeriesSummary.js';
 import { formatCs2LivingCardEmbed } from '../core/spoilerFormatter.js';
 import { buildCs2RevealActionRow } from '../discord/interactions/cs2Reveal.js';
+import {
+  buildCs2NewsDigestEmbeds,
+  buildCs2RosterWatchEmbeds,
+  type Cs2NewsDigestTeamSection,
+} from '../core/cs2NewsDigest.js';
+import {
+  fetchCs2GoogleNewsRss,
+  fetchCs2HltvRss,
+  filterCs2NewsForTeam,
+  isConfirmedCs2RosterMove,
+} from '../providers/cs2/newsProvider.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
 import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
 import {
@@ -132,7 +143,9 @@ export type PreviewTarget =
   | 'valorant-roster'
   | 'cs2'
   | 'cs2-graphs'
-  | 'cs2-living';
+  | 'cs2-living'
+  | 'cs2-news'
+  | 'cs2-roster';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -172,7 +185,9 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'valorant-roster' ||
     value === 'cs2' ||
     value === 'cs2-graphs' ||
-    value === 'cs2-living'
+    value === 'cs2-living' ||
+    value === 'cs2-news' ||
+    value === 'cs2-roster'
   );
 }
 
@@ -187,7 +202,11 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'cs2' || target === 'cs2-graphs' || target === 'cs2-living'
+    target === 'cs2' ||
+    target === 'cs2-graphs' ||
+    target === 'cs2-living' ||
+    target === 'cs2-news' ||
+    target === 'cs2-roster'
       ? 'cs2'
       : target === 'valorant' ||
     target === 'valorant-graphs' ||
@@ -976,6 +995,55 @@ async function run(): Promise<void> {
         2
       )}\n`
     );
+  } else if (target === 'cs2-news') {
+    const now = (opts.nowProvider ?? (() => new Date()))();
+    const rssFetcher = opts.rssFetcher ?? fetchText;
+    const hltvItems = await fetchCs2HltvRss(30, rssFetcher).catch(() => []);
+    const naviHltv = filterCs2NewsForTeam(hltvItems, 'Natus Vincere');
+    const naviGnews = await fetchCs2GoogleNewsRss('Natus Vincere', 5, rssFetcher).catch(() => []);
+    const sections: Cs2NewsDigestTeamSection[] = [
+      {
+        teamId: 'navi',
+        teamName: 'Natus Vincere',
+        spoilerShieldActive: true,
+        items: [...naviHltv, ...naviGnews].slice(0, 4),
+      },
+    ];
+    newsEmbed = buildCs2NewsDigestEmbeds({ generatedAt: now, sections })[0]!;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          newsDigestEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'cs2-roster') {
+    const now = (opts.nowProvider ?? (() => new Date()))();
+    const rssFetcher = opts.rssFetcher ?? fetchText;
+    const hltvItems = await fetchCs2HltvRss(30, rssFetcher).catch(() => []);
+    const gnewsItems = await fetchCs2GoogleNewsRss('FaZe', 8, rssFetcher).catch(() => []);
+    const confirmed = [...filterCs2NewsForTeam(hltvItems, 'FaZe'), ...gnewsItems].filter((item) =>
+      isConfirmedCs2RosterMove(item.headline)
+    );
+    const sections: Cs2NewsDigestTeamSection[] = confirmed.length
+      ? [{ teamId: 'faze', teamName: 'FaZe', spoilerShieldActive: false, items: confirmed.slice(0, 5) }]
+      : [];
+    newsEmbed = buildCs2RosterWatchEmbeds({ generatedAt: now, sections })[0]!;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          rosterWatchEmbed: newsEmbed.toJSON(),
+        },
+        null,
+        2
+      )}\n`
+    );
   } else if (target === 'cs2-living') {
     const cs2Id = eventId ?? '2400796';
     const series = await fetchCs2SeriesSummary({
@@ -1270,7 +1338,9 @@ async function run(): Promise<void> {
       target === 'epl-transfers' ||
       target === 'nba-trades' ||
       target === 'valorant-news' ||
-      target === 'valorant-roster'
+      target === 'valorant-roster' ||
+      target === 'cs2-news' ||
+      target === 'cs2-roster'
         ? repo.resolveNewsChannel(config.discordGuildId, league)
         : repo.resolveChannelForLeague(config.discordGuildId, league);
     if (!channelId) {

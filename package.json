@@ -42,7 +42,9 @@
     "preview:cs2": "tsx src/scripts/previewAlerts.ts cs2 2400796",
     "preview:cs2-graphs": "tsx src/scripts/previewAlerts.ts cs2-graphs",
     "preview:cs2-sample": "tsx src/scripts/previewAlerts.ts cs2-graphs 2400796",
-    "preview:cs2-living": "tsx src/scripts/previewAlerts.ts cs2-living 2400796"
+    "preview:cs2-living": "tsx src/scripts/previewAlerts.ts cs2-living 2400796",
+    "preview:cs2-news": "tsx src/scripts/previewAlerts.ts cs2-news",
+    "preview:cs2-roster": "tsx src/scripts/previewAlerts.ts cs2-roster"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

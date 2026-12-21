@@ -11,7 +11,9 @@ export type NewsCategory =
   | 'epl_news'
   | 'epl_transfer'
   | 'valorant_news'
-  | 'valorant_roster';
+  | 'valorant_roster'
+  | 'cs2_news'
+  | 'cs2_roster';
 
 export class NewsRepository {
   private readonly hasSeenStmt: Database.Statement;
