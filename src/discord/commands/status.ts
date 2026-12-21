@@ -141,7 +141,7 @@ export async function handleStatusCommand(
   const pollingMode = deps.getPollingMode?.() ?? 'normal';
   const pollingLabel =
     pollingMode === 'fast-closing'
-      ? '⚡ Fast-Closing / Live (25s — NBA Q4/OT or Live LoL)'
+      ? "⚡ Fast-Closing / Live (25s — NBA Q4/OT, EPL 75'+, Live LoL/Valorant)"
       : 'Normal (2.5m)';
 
   const embed = new EmbedBuilder()
