@@ -31,14 +31,14 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
           id: 901,
           type: 'HeadlineNews',
           headline: 'Declan Rice signs new five-year Arsenal contract extension',
-          published: '2026-12-17T10:00:00Z',
+          published: '2026-12-17T22:30:00Z',
           links: { web: { href: 'https://www.espn.com/soccer/story/_/id/901' } },
         },
         {
           id: 902,
           type: 'Story',
           headline: 'Transfer talk: Could Arsenal sign a new striker in January?',
-          published: '2026-12-17T11:00:00Z',
+          published: '2026-12-17T23:00:00Z',
         },
       ],
     });
@@ -108,7 +108,7 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
           source: 'espn',
           headline: 'Declan Rice signs new five-year Arsenal contract extension',
           url: 'https://www.espn.com/soccer/story/_/id/901',
-          publishedAt: '2026-12-17T10:00:00Z',
+          publishedAt: '2026-12-17T22:30:00Z',
         },
       ],
       fetchGoogleNews: async () => [],
@@ -162,7 +162,7 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
         source: 'google_news' as const,
         headline: 'Official: Arsenal complete signing of defender on five-year contract',
         url: 'https://example.com/ars1',
-        publishedAt: '2026-12-17T20:00:00Z',
+        publishedAt: '2026-12-17T23:00:00Z',
       },
     ]);
 
@@ -209,7 +209,7 @@ describe('EPL News Digest & Hourly Confirmed Transfer Watch', () => {
             source: 'espn_transfer' as const,
             headline: `Arsenal complete signing #${i + 1} on permanent deal`,
             url: `https://www.espn.com/soccer/story/_/id/80${i}`,
-            publishedAt: '2026-12-17T22:00:00Z',
+            publishedAt: `2026-12-18T0${i}:30:00Z`,
           },
         ],
         fetchGoogleNews: fetch404,

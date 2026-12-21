@@ -3,6 +3,8 @@ import path from 'node:path';
 import { Routes } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildLolNewsPreview,
+  buildNbaNewsPreview,
   buildSampleEmbeds,
   parsePreviewArgs,
   sendPreviewEmbeds,
@@ -153,5 +155,55 @@ describe('previewAlerts CLI helpers', () => {
     expect(post).toHaveBeenNthCalledWith(2, Routes.channelMessages('chan-123'), {
       body: { embeds: [finalEmbed.toJSON()] },
     });
+  });
+
+  it('filters outdated news in preview builders and returns null when no items fall in the 12h window', async () => {
+    const now = new Date('2026-12-21T13:00:00Z');
+
+    const nbaPartial = await buildNbaNewsPreview({
+      nowProvider: () => now,
+      espnFetcher: async () => ({
+        articles: [
+          {
+            id: 50846167,
+            headline: 'Fresh Lakers preview',
+            published: '2026-12-21T07:00:00Z',
+            links: { web: { href: 'https://www.espn.com/nba/preview?gameId=401910167' } },
+          },
+          {
+            id: 50841199,
+            headline: 'Stale Lakers article from 14h ago',
+            published: '2026-12-20T23:00:00Z',
+            links: { web: { href: 'https://www.espn.com/nba/story/_/id/50841199' } },
+          },
+        ],
+      }),
+      rssFetcher: async () => `<?xml version="1.0"?><rss><channel>
+        <item>
+          <title>Old L2M report</title>
+          <link>https://news.google.com/rss/articles/old-l2m</link>
+          <pubDate>Thu, 17 Dec 2026 22:58:51 GMT</pubDate>
+          <guid>old-l2m</guid>
+        </item>
+      </channel></rss>`,
+    });
+    expect(nbaPartial.newsEmbed).not.toBeNull();
+    const nbaFields = nbaPartial.newsEmbed!.toJSON().fields ?? [];
+    expect(nbaFields.some((f) => f.value.includes('Fresh Lakers preview'))).toBe(true);
+    expect(nbaFields.some((f) => f.value.includes('Stale Lakers article'))).toBe(false);
+    expect(nbaFields.some((f) => f.name.includes('Last Two Minute'))).toBe(false);
+
+    const lolEmpty = await buildLolNewsPreview({
+      nowProvider: () => now,
+      rssFetcher: async () => `<?xml version="1.0"?><rss><channel>
+        <item>
+          <title>Stale T1 article from 14h ago</title>
+          <link>https://news.google.com/rss/articles/stale-t1</link>
+          <pubDate>Sun, 20 Dec 2026 22:48:46 GMT</pubDate>
+          <guid>stale-t1</guid>
+        </item>
+      </channel></rss>`,
+    });
+    expect(lolEmpty.newsEmbed).toBeNull();
   });
 });
