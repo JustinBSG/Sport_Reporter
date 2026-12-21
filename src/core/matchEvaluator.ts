@@ -196,6 +196,10 @@ export class MatchEvaluator {
     return this.hasFastPollMatch(guildId, now, 'lol');
   }
 
+  hasLiveValorantMatch(guildId: string, now?: Date): boolean {
+    return this.hasFastPollMatch(guildId, now, 'valorant');
+  }
+
   hasClosingEplMatch(guildId: string, now?: Date): boolean {
     return this.hasFastPollMatch(guildId, now, 'epl');
   }
@@ -204,7 +208,13 @@ export class MatchEvaluator {
   hasFastPollMatch(guildId: string, _now?: Date, league?: LeagueCode): boolean {
     return this.matchRepo.listLiveMatches(guildId).some((match) => {
       if (league && match.leagueCode !== league) return false;
-      if (match.status === 'FINAL_PENDING' || match.leagueCode === 'lol') return true;
+      if (
+        match.status === 'FINAL_PENDING' ||
+        match.leagueCode === 'lol' ||
+        match.leagueCode === 'valorant'
+      ) {
+        return true;
+      }
       const { period = 0, displayClock } = readPayload(match.lastPayloadJson);
       if (match.leagueCode === 'nba') return period >= 4;
       return period >= 3 || (period >= 2 && (parseEplMatchMinute(displayClock) ?? 0) >= 75);
