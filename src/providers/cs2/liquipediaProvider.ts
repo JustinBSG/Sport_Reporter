@@ -6,7 +6,7 @@ import type {
   MatchStatus,
   TrackedMatchRecord,
 } from '../../domain/types.js';
-import { buildCs2DedupKey, canonicalizeCs2TeamId } from './teamMapper.js';
+import { buildCs2DedupKey, canonicalizeCs2TeamId, classifyCs2Circuit } from './teamMapper.js';
 
 const LIQUIPEDIA_MATCHES_URL =
   'https://liquipedia.net/counterstrike/api.php?action=parse&page=Liquipedia:Matches&prop=text&format=json';
@@ -119,6 +119,7 @@ function parseSectionCards(sectionHtml: string, isRecent: boolean): CanonicalMat
     results.push({
       leagueCode: 'cs2',
       source: 'cs2-liquipedia',
+      competitionSlug: classifyCs2Circuit(tournamentName),
       externalMatchId: `lp:${dedupKey}`,
       dedupKey,
       tournamentName,

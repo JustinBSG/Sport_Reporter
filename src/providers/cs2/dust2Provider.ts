@@ -7,7 +7,7 @@ import type {
   TrackedMatchRecord,
 } from '../../domain/types.js';
 import { parseDust2MatchHtml } from './cs2SeriesSummary.js';
-import { buildCs2DedupKey, canonicalizeCs2TeamId } from './teamMapper.js';
+import { buildCs2DedupKey, canonicalizeCs2TeamId, classifyCs2Circuit } from './teamMapper.js';
 
 const DUST2_BASE = 'https://www.dust2.us';
 const DUST2_USER_AGENT = 'SportReporterBot/2.4 (+https://github.com/JustinBSG/Sport_Reporter)';
@@ -116,6 +116,7 @@ export function parseDust2MatchListHtml(
     matches.push({
       leagueCode: 'cs2',
       source: 'cs2-dust2',
+      competitionSlug: classifyCs2Circuit(tournamentName),
       externalMatchId: `dust2:${numericId}`,
       dedupKey,
       tournamentName,
@@ -270,6 +271,7 @@ export function createDust2Provider(options: Dust2ProviderOptions = {}): LeagueP
             resolved.push({
               leagueCode: 'cs2',
               source: 'cs2-dust2',
+              competitionSlug: classifyCs2Circuit(summary.tournamentName),
               externalMatchId: tracked.externalMatchId,
               dedupKey: tracked.dedupKey,
               tournamentName: summary.tournamentName,
