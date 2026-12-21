@@ -12,7 +12,7 @@ import {
 } from '../../domain/types.js';
 import { NEUTRAL_EMBED_COLOR } from '../onboarding.js';
 
-export const DEFAULT_PROVIDER_NAMES = ['espn-nba', 'espn-epl', 'lol-hybrid', 'valorant-hybrid'] as const;
+export const DEFAULT_PROVIDER_NAMES = ['espn-nba', 'espn-epl', 'lol-hybrid', 'valorant-hybrid', 'cs2-hybrid'] as const;
 
 export const statusCommandData = new SlashCommandBuilder()
   .setName('bot-status')
