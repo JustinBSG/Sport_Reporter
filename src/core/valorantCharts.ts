@@ -47,12 +47,48 @@ function renderMonogram(
   ].join('\n');
 }
 
-function roundMethodLetter(method: ValorantRoundOutcome['method']): string {
-  if (method === 'defuse') return 'D';
-  if (method === 'boom') return 'B';
-  if (method === 'time') return 'T';
-  if (method === 'elim') return 'E';
-  return '';
+function renderRoundMethodIconSvg(
+  method: ValorantRoundOutcome['method'],
+  cx: number,
+  cy: number,
+  scale: number,
+  color: string,
+  cutoutColor: string
+): string {
+  // All paths defined in a 16x16 coordinate box centered at (0, 0)
+  let inner = '';
+  if (method === 'elim') {
+    // Valorant scoreboard Skull (elimination)
+    inner = [
+      `<path d="M0 -6.2 C3.8 -6.2 6.2 -3.6 6.2 -0.3 C6.2 1.8 5.1 3.3 3.7 4.1 L3.7 6.0 L1.8 6.0 L1.8 4.6 L0.6 4.6 L0.6 6.0 L-0.6 6.0 L-0.6 4.6 L-1.8 4.6 L-1.8 6.0 L-3.7 6.0 L-3.7 4.1 C-5.1 3.3 -6.2 1.8 -6.2 -0.3 C-6.2 -3.6 -3.8 -6.2 0 -6.2 Z" fill="${color}"/>`,
+      `<circle cx="-2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
+      `<circle cx="2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
+      `<path d="M0 1.0 L0.9 2.7 L-0.9 2.7 Z" fill="${cutoutColor}"/>`,
+    ].join('');
+  } else if (method === 'defuse') {
+    // Valorant scoreboard Defuser / Pliers (spike defused)
+    inner = [
+      `<path d="M-2.2 -6.0 C-4.8 -4.0 -4.8 -0.8 -1.6 0.6 L-4.8 5.6 L-2.6 6.2 L0 1.8 L2.6 6.2 L4.8 5.6 L1.6 0.6 C4.8 -0.8 4.8 -4.0 2.2 -6.0 L1.2 -4.6 C2.7 -3.4 2.5 -1.4 0 -0.8 C-2.5 -1.4 -2.7 -3.4 -1.2 -4.6 Z" fill="${color}"/>`,
+      `<circle cx="0" cy="0.3" r="1.1" fill="${cutoutColor}"/>`,
+    ].join('');
+  } else if (method === 'boom') {
+    // Valorant scoreboard Spike Detonation starburst
+    inner = [
+      `<polygon points="0,-6.6 1.7,-2.2 6.2,-3.6 2.8,-0.2 6.6,2.2 1.9,2.2 2.4,6.4 0,3.0 -2.4,6.4 -1.9,2.2 -6.6,2.2 -2.8,-0.2 -6.2,-3.6 -1.7,-2.2" fill="${color}"/>`,
+      `<circle cx="0" cy="0.1" r="1.5" fill="${cutoutColor}"/>`,
+    ].join('');
+  } else if (method === 'time') {
+    // Valorant scoreboard Stopwatch / Clock (time expired)
+    inner = [
+      `<rect x="-1.8" y="-6.6" width="3.6" height="1.4" rx="0.6" fill="${color}"/>`,
+      `<circle cx="0" cy="0.8" r="5.2" fill="none" stroke="${color}" stroke-width="1.7"/>`,
+      `<polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+    ].join('');
+  } else {
+    return '';
+  }
+
+  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${inner}</g>`;
 }
 
 function renderRoundTimelineSvg(
@@ -64,10 +100,25 @@ function renderRoundTimelineSvg(
   width: number
 ): string {
   const height = 104;
+  const legendY = y + 20;
+  const rx = x + width - 18;
   const nodes: string[] = [
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="12" fill="${CARD}"/>`,
     `<text x="${x + 18}" y="${y + 24}" font-family="${FONT}" font-size="13" font-weight="700" fill="${TEXT}">ROUND TIMELINE</text>`,
-    `<text x="${x + width - 18}" y="${y + 24}" text-anchor="end" font-family="${FONT}" font-size="10.5" fill="${MUTED}">ATK (red) · DEF (teal)  |  E=Elim  D=Defuse  B=Spike  T=Time</text>`,
+    // Legend (right-aligned): ATK / DEF + 4 scoreboard symbols
+    `<circle cx="${rx - 364}" cy="${legendY}" r="4" fill="${ATTACK_COLOR}"/>`,
+    `<text x="${rx - 356}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">ATK</text>`,
+    `<circle cx="${rx - 322}" cy="${legendY}" r="4" fill="${DEFENSE_COLOR}"/>`,
+    `<text x="${rx - 314}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">DEF</text>`,
+    `<line x1="${rx - 282}" y1="${legendY - 6}" x2="${rx - 282}" y2="${legendY + 6}" stroke="${DIVIDER}" stroke-width="1.2"/>`,
+    renderRoundMethodIconSvg('elim', rx - 266, legendY, 0.78, MUTED, CARD),
+    `<text x="${rx - 255}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Elim</text>`,
+    renderRoundMethodIconSvg('defuse', rx - 216, legendY, 0.78, MUTED, CARD),
+    `<text x="${rx - 205}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Defuse</text>`,
+    renderRoundMethodIconSvg('boom', rx - 148, legendY, 0.78, MUTED, CARD),
+    `<text x="${rx - 137}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Spike</text>`,
+    renderRoundMethodIconSvg('time', rx - 86, legendY, 0.78, MUTED, CARD),
+    `<text x="${rx - 75}" y="${legendY + 3.5}" font-family="${FONT}" font-size="10.5" fill="${MUTED}">Time</text>`,
     `<text x="${x + 18}" y="${y + 54}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEAM_A_ACCENT}">${escapeXml(codeA)}</text>`,
     `<text x="${x + 18}" y="${y + 82}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEAM_B_ACCENT}">${escapeXml(codeB)}</text>`,
   ];
@@ -99,7 +150,15 @@ function renderRoundTimelineSvg(
 
     const fill = r.teamSide === 'attack' ? ATTACK_COLOR : DEFENSE_COLOR;
     const winY = r.winnerSide === 'a' ? y + 39 : y + 67;
-    const marker = roundMethodLetter(r.method);
+    const iconScale = boxW <= 18 ? 0.72 : 0.92;
+    const iconSvg = renderRoundMethodIconSvg(
+      r.method,
+      cursorX + boxW / 2,
+      winY + boxH / 2,
+      iconScale,
+      TEXT,
+      fill
+    );
 
     nodes.push(
       `<text x="${cursorX + boxW / 2}" y="${y + 35}" text-anchor="middle" font-family="${FONT}" font-size="8.5" fill="${MUTED}">${r.roundNumber}</text>`,
@@ -107,10 +166,8 @@ function renderRoundTimelineSvg(
       `<rect x="${cursorX}" y="${y + 67}" width="${boxW}" height="${boxH}" rx="4" fill="#131f2a"/>`,
       `<rect x="${cursorX}" y="${winY}" width="${boxW}" height="${boxH}" rx="4" fill="${fill}"/>`
     );
-    if (marker) {
-      nodes.push(
-        `<text x="${cursorX + boxW / 2}" y="${winY + 15}" text-anchor="middle" font-family="${FONT}" font-size="10" font-weight="700" fill="${TEXT}">${marker}</text>`
-      );
+    if (iconSvg) {
+      nodes.push(iconSvg);
     }
 
     cursorX += boxW + gap;
@@ -137,13 +194,13 @@ function renderPlayerTableSvg(
     `<rect x="${x}" y="${y}" width="${width}" height="${totalH}" rx="12" fill="${CARD}"/>`,
     `<rect x="${x}" y="${y}" width="6" height="${totalH}" rx="3" fill="${accent}"/>`,
     `<text x="${x + 20}" y="${y + 28}" font-family="${FONT}" font-size="14" font-weight="700" fill="${TEXT}">${escapeXml(title)}</text>`,
-    `<text x="${x + 178}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">R</text>`,
-    `<text x="${x + 228}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ACS</text>`,
-    `<text x="${x + 332}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">K / D / A</text>`,
-    `<text x="${x + 412}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">KAST</text>`,
-    `<text x="${x + 462}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ADR</text>`,
-    `<text x="${x + 508}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">HS%</text>`,
-    `<text x="${x + 550}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">FK/FD</text>`,
+    `<text x="${x + 166}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">R</text>`,
+    `<text x="${x + 212}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ACS</text>`,
+    `<text x="${x + 294}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">K / D / A</text>`,
+    `<text x="${x + 368}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">KAST</text>`,
+    `<text x="${x + 418}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">ADR</text>`,
+    `<text x="${x + 464}" y="${y + 50}" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">HS%</text>`,
+    `<text x="${x + width - 16}" y="${y + 50}" text-anchor="end" font-family="${FONT}" font-size="10" font-weight="700" fill="${MUTED}">FK/FD</text>`,
     `<line x1="${x + 16}" y1="${y + headerH - 4}" x2="${x + width - 16}" y2="${y + headerH - 4}" stroke="${DIVIDER}" stroke-width="1"/>`,
   ];
 
@@ -167,24 +224,24 @@ function renderPlayerTableSvg(
       );
     }
 
-    const acsBarMaxW = 62;
+    const acsBarMaxW = 54;
     const acsW = Math.max(4, Math.round((p.acs / Math.max(1, maxAcs)) * acsBarMaxW));
     const ratingText = p.rating !== null ? p.rating.toFixed(2) : '—';
     const kastText = p.kastPct !== null ? `${Math.round(p.kastPct)}%` : '—';
     const hsText = p.hsPct !== null ? `${Math.round(p.hsPct)}%` : '—';
 
     nodes.push(
-      `<text x="${x + 62}" y="${ry + 25}" font-family="${FONT}" font-size="12.5" font-weight="700" fill="${TEXT}">${escapeXml(p.ign.slice(0, 14))}</text>`,
-      `<text x="${x + 62}" y="${ry + 40}" font-family="${FONT}" font-size="10" fill="${MUTED}">${escapeXml(p.agent)}</text>`,
-      `<text x="${x + 178}" y="${ry + 31}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${escapeXml(ratingText)}</text>`,
-      `<rect x="${x + 228}" y="${ry + 34}" width="${acsBarMaxW}" height="6" rx="3" fill="#0f1923"/>`,
-      `<rect x="${x + 228}" y="${ry + 34}" width="${acsW}" height="6" rx="3" fill="${accent}"/>`,
-      `<text x="${x + 228}" y="${ry + 26}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${p.acs}</text>`,
-      `<text x="${x + 332}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" font-weight="600" fill="${TEXT}">${p.kills}/${p.deaths}/${p.assists}</text>`,
-      `<text x="${x + 412}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(kastText)}</text>`,
-      `<text x="${x + 462}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${p.adr}</text>`,
-      `<text x="${x + 508}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(hsText)}</text>`,
-      `<text x="${x + 550}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${MUTED}">${p.firstKills}/${p.firstDeaths}</text>`
+      `<text x="${x + 60}" y="${ry + 25}" font-family="${FONT}" font-size="12.5" font-weight="700" fill="${TEXT}">${escapeXml(p.ign.slice(0, 13))}</text>`,
+      `<text x="${x + 60}" y="${ry + 40}" font-family="${FONT}" font-size="10" fill="${MUTED}">${escapeXml(p.agent)}</text>`,
+      `<text x="${x + 166}" y="${ry + 31}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${escapeXml(ratingText)}</text>`,
+      `<rect x="${x + 212}" y="${ry + 34}" width="${acsBarMaxW}" height="6" rx="3" fill="#0f1923"/>`,
+      `<rect x="${x + 212}" y="${ry + 34}" width="${acsW}" height="6" rx="3" fill="${accent}"/>`,
+      `<text x="${x + 212}" y="${ry + 26}" font-family="${FONT}" font-size="12" font-weight="700" fill="${TEXT}">${p.acs}</text>`,
+      `<text x="${x + 294}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" font-weight="600" fill="${TEXT}">${p.kills}/${p.deaths}/${p.assists}</text>`,
+      `<text x="${x + 368}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(kastText)}</text>`,
+      `<text x="${x + 418}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${p.adr}</text>`,
+      `<text x="${x + 464}" y="${ry + 31}" font-family="${FONT}" font-size="11.5" fill="${TEXT}">${escapeXml(hsText)}</text>`,
+      `<text x="${x + width - 16}" y="${ry + 31}" text-anchor="end" font-family="${FONT}" font-size="11.5" fill="${MUTED}">${p.firstKills}/${p.firstDeaths}</text>`
     );
   });
 
