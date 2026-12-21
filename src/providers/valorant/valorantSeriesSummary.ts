@@ -19,6 +19,7 @@ export interface ValorantPlayerMapStat {
   teamTag: string;
   teamSide: 'a' | 'b';
   agent: string;
+  vlrProfilePath?: string | null;
   rating: number | null;
   acs: number;
   kills: number;
@@ -30,6 +31,19 @@ export interface ValorantPlayerMapStat {
   hsPct: number | null;
   firstKills: number;
   firstDeaths: number;
+}
+
+export interface ValorantMapTeamStats {
+  teamAFirstKills: number;
+  teamBFirstKills: number;
+  teamAThrifties: number | null;
+  teamBThrifties: number | null;
+  teamAPostPlantWins: number | null;
+  teamAPlants: number | null;
+  teamBPostPlantWins: number | null;
+  teamBPlants: number | null;
+  teamAClutches: number | null;
+  teamBClutches: number | null;
 }
 
 export interface ValorantTeamSummaryInfo {
@@ -57,6 +71,7 @@ export interface ValorantMapSummary {
   rounds: ValorantRoundOutcome[];
   teamAPlayers: ValorantPlayerMapStat[];
   teamBPlayers: ValorantPlayerMapStat[];
+  teamStats: ValorantMapTeamStats;
 }
 
 export interface ValorantSeriesMvpMapRow {
@@ -72,14 +87,38 @@ export interface ValorantSeriesMvp {
   teamId: string;
   teamName: string;
   teamCode: string;
+  primaryAgent: string;
+  vlrProfilePath: string | null;
   portraitUrl: string | null;
   avgRating: number | null;
   avgAcs: number;
   avgAdr: number;
+  avgHsPct: number | null;
+  avgKastPct: number | null;
   totalKills: number;
   totalDeaths: number;
   totalAssists: number;
   maps: ValorantSeriesMvpMapRow[];
+}
+
+export interface ValorantMapMvp {
+  ign: string;
+  teamId: string;
+  teamName: string;
+  teamCode: string;
+  agent: string;
+  mapNumber: number;
+  mapName: string;
+  vlrProfilePath: string | null;
+  portraitUrl: string | null;
+  acs: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  hsPct: number | null;
+  adr: number;
+  kastPct: number | null;
+  rating: number | null;
 }
 
 export interface ValorantSeriesSummary {
@@ -105,6 +144,7 @@ export interface FetchValorantSeriesOptions {
   teamBName?: string;
   tournamentName?: string;
   scheduledStartUtc?: string;
+  forLivingCard?: boolean;
   riotApiKey?: string;
   riotFetcher?: JsonFetcher;
   vlrFetcher?: TextFetcher;
@@ -227,6 +267,8 @@ function parsePlayerRowsFromTable(tableHtml: string, teamSide: 'a' | 'b'): Valor
     const agentAltMatch = /<span class="stats-sq mod-agent[^"]*"[^>]*>[\s\S]*?(?:title|alt)="([^"]+)"/i.exec(rowHtml);
     const rawAgent = agentAltMatch?.[1] ?? agentImgMatch?.[1] ?? 'Unknown';
     const agent = rawAgent.charAt(0).toUpperCase() + rawAgent.slice(1);
+    const profileMatch = /href="(\/player\/\d+\/[^"?#]+)"/i.exec(rowHtml);
+    const vlrProfilePath = profileMatch?.[1] ?? null;
 
     const kills = parseOvwKdaStat(rowHtml, 'kills');
     const deaths = parseOvwKdaStat(rowHtml, 'deaths');
@@ -237,6 +279,7 @@ function parsePlayerRowsFromTable(tableHtml: string, teamSide: 'a' | 'b'): Valor
       teamTag,
       teamSide,
       agent,
+      vlrProfilePath,
       rating: parseFloatSafe(parseDataColValue(rowHtml, 'rating2')),
       acs: parseIntSafe(parseDataColValue(rowHtml, 'acs'), 0),
       kills,
@@ -320,10 +363,16 @@ export function computeValorantSeriesMvp(
     string,
     {
       ign: string;
+      vlrProfilePath: string | null;
+      agentStats: Map<string, { count: number; maxAcs: number }>;
       totalAcs: number;
       totalAdr: number;
       ratingSum: number;
       ratingCount: number;
+      hsSum: number;
+      hsCount: number;
+      kastSum: number;
+      kastCount: number;
       kills: number;
       deaths: number;
       assists: number;
@@ -339,10 +388,16 @@ export function computeValorantSeriesMvp(
       if (!bucket) {
         bucket = {
           ign: p.ign,
+          vlrProfilePath: null,
+          agentStats: new Map(),
           totalAcs: 0,
           totalAdr: 0,
           ratingSum: 0,
           ratingCount: 0,
+          hsSum: 0,
+          hsCount: 0,
+          kastSum: 0,
+          kastCount: 0,
           kills: 0,
           deaths: 0,
           assists: 0,
@@ -350,11 +405,29 @@ export function computeValorantSeriesMvp(
         };
         buckets.set(key, bucket);
       }
+      if (!bucket.vlrProfilePath && p.vlrProfilePath) {
+        bucket.vlrProfilePath = p.vlrProfilePath;
+      }
+      const prevAgent = bucket.agentStats.get(p.agent);
+      if (prevAgent) {
+        prevAgent.count += 1;
+        prevAgent.maxAcs = Math.max(prevAgent.maxAcs, p.acs);
+      } else {
+        bucket.agentStats.set(p.agent, { count: 1, maxAcs: p.acs });
+      }
       bucket.totalAcs += p.acs;
       bucket.totalAdr += p.adr;
       if (p.rating !== null) {
         bucket.ratingSum += p.rating;
         bucket.ratingCount += 1;
+      }
+      if (p.hsPct !== null) {
+        bucket.hsSum += p.hsPct;
+        bucket.hsCount += 1;
+      }
+      if (p.kastPct !== null) {
+        bucket.kastSum += p.kastPct;
+        bucket.kastCount += 1;
       }
       bucket.kills += p.kills;
       bucket.deaths += p.deaths;
@@ -378,6 +451,18 @@ export function computeValorantSeriesMvp(
     const avgAcs = Math.round(b.totalAcs / count);
     const avgAdr = Math.round(b.totalAdr / count);
     const avgRating = b.ratingCount > 0 ? Number((b.ratingSum / b.ratingCount).toFixed(2)) : null;
+    const avgHsPct = b.hsCount > 0 ? Number((b.hsSum / b.hsCount).toFixed(1)) : null;
+    const avgKastPct = b.kastCount > 0 ? Number((b.kastSum / b.kastCount).toFixed(1)) : null;
+    let primaryAgent = 'Unknown';
+    let bestCount = -1;
+    let bestAcs = -1;
+    for (const [agent, info] of b.agentStats.entries()) {
+      if (info.count > bestCount || (info.count === bestCount && info.maxAcs > bestAcs)) {
+        primaryAgent = agent;
+        bestCount = info.count;
+        bestAcs = info.maxAcs;
+      }
+    }
     const impact = (avgRating ?? 1) * 100 + avgAcs * 0.4 + avgAdr * 0.2;
     if (impact > bestImpact) {
       bestImpact = impact;
@@ -386,10 +471,14 @@ export function computeValorantSeriesMvp(
         teamId: winningTeam.id,
         teamName: winningTeam.name,
         teamCode: winningTeam.code,
+        primaryAgent,
+        vlrProfilePath: b.vlrProfilePath,
         portraitUrl: null,
         avgRating,
         avgAcs,
         avgAdr,
+        avgHsPct,
+        avgKastPct,
         totalKills: b.kills,
         totalDeaths: b.deaths,
         totalAssists: b.assists,
@@ -399,6 +488,271 @@ export function computeValorantSeriesMvp(
   }
 
   return best;
+}
+
+export function computeValorantMapMvp(
+  map: ValorantMapSummary,
+  teamA: ValorantTeamSummaryInfo,
+  teamB: ValorantTeamSummaryInfo,
+  portraitUrl: string | null = null
+): ValorantMapMvp | null {
+  const pool =
+    map.winnerSide === 'a'
+      ? map.teamAPlayers
+      : map.winnerSide === 'b'
+        ? map.teamBPlayers
+        : [...map.teamAPlayers, ...map.teamBPlayers];
+  const top = [...pool].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs)[0];
+  if (!top) {
+    return null;
+  }
+  const team = top.teamSide === 'a' ? teamA : teamB;
+  return {
+    ign: top.ign,
+    teamId: team.id,
+    teamName: team.name,
+    teamCode: team.code,
+    agent: top.agent,
+    mapNumber: map.mapNumber,
+    mapName: map.mapName,
+    vlrProfilePath: top.vlrProfilePath ?? null,
+    portraitUrl,
+    acs: top.acs,
+    kills: top.kills,
+    deaths: top.deaths,
+    assists: top.assists,
+    hsPct: top.hsPct,
+    adr: top.adr,
+    kastPct: top.kastPct,
+    rating: top.rating,
+  };
+}
+
+export function parseVlrEconomyHtml(
+  html: string
+): Map<string, { teamAThrifties: number; teamBThrifties: number }> {
+  const result = new Map<string, { teamAThrifties: number; teamBThrifties: number }>();
+  const gameMatches = [...html.matchAll(/<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi)];
+
+  for (let i = 0; i < gameMatches.length; i += 1) {
+    const current = gameMatches[i];
+    if (!current?.[1] || current.index === undefined) continue;
+    const gameId = current[1];
+    const nextStart = gameMatches[i + 1]?.index;
+    const chunk = html.slice(current.index, nextStart !== undefined ? nextStart : html.length);
+    const cols = chunk.split('<div class="vlr-rounds-row-col">').slice(1);
+
+    let teamAThrifties = 0;
+    let teamBThrifties = 0;
+    let validRounds = 0;
+
+    for (const col of cols) {
+      const sqs = [
+        ...col.matchAll(
+          /<div class="ecc-c mod-(t1|t2)"[^>]*title="([0-9.]+)k"[^>]*>\s*<div class="ecc-sq([^"]*)"/gi
+        ),
+      ];
+      if (sqs.length < 2) continue;
+      validRounds += 1;
+
+      const aVal = Number.parseFloat(sqs[0]?.[2] ?? 'NaN');
+      const aCls = sqs[0]?.[3] ?? '';
+      const bVal = Number.parseFloat(sqs[1]?.[2] ?? 'NaN');
+      const bCls = sqs[1]?.[3] ?? '';
+      if (!Number.isFinite(aVal) || !Number.isFinite(bVal)) continue;
+
+      if (/\bmod-bp\b/i.test(aCls) || /\bmod-bp\b/i.test(bCls)) continue;
+
+      if (/\bmod-win\b/i.test(aCls) && bVal - aVal >= 12.5) {
+        teamAThrifties += 1;
+      } else if (/\bmod-win\b/i.test(bCls) && aVal - bVal >= 12.5) {
+        teamBThrifties += 1;
+      }
+    }
+
+    if (validRounds > 0) {
+      result.set(gameId, { teamAThrifties, teamBThrifties });
+    }
+  }
+
+  return result;
+}
+
+export function parseVlrPerformanceHtml(
+  html: string
+): Map<string, Map<string, { clutches: number; plants: number; defuses: number }>> {
+  const result = new Map<string, Map<string, { clutches: number; plants: number; defuses: number }>>();
+  const gameMatches = [...html.matchAll(/<div class="vm-stats-game\b[^>]*data-game-id="(\d+)"[^>]*>/gi)];
+
+  const parseAdvCellInt = (cellHtml: string | undefined): number => {
+    if (!cellHtml) return 0;
+    const sqMatch = /<div class="stats-sq[^"]*"[^>]*>\s*(\d+)/i.exec(cellHtml);
+    if (sqMatch?.[1]) {
+      return Number.parseInt(sqMatch[1], 10);
+    }
+    const plain = stripTags(cellHtml);
+    const numMatch = /^(\d+)/.exec(plain);
+    return numMatch?.[1] ? Number.parseInt(numMatch[1], 10) : 0;
+  };
+
+  for (let i = 0; i < gameMatches.length; i += 1) {
+    const current = gameMatches[i];
+    if (!current?.[1] || current.index === undefined) continue;
+    const gameId = current[1];
+    const nextStart = gameMatches[i + 1]?.index;
+    const chunk = html.slice(current.index, nextStart !== undefined ? nextStart : html.length);
+
+    const tableMatch = /<table[^>]*class="[^"]*mod-adv-stats[^"]*"[^>]*>([\s\S]*?)<\/table>/i.exec(chunk);
+    if (!tableMatch?.[1]) continue;
+
+    const rows = [...tableMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+    if (rows.length < 2) continue;
+
+    const headers = [...(rows[0]?.[1] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
+      stripTags(m[1] ?? '')
+    );
+    const clutchIndices: number[] = [];
+    let plIdx = -1;
+    let deIdx = -1;
+    headers.forEach((h, idx) => {
+      if (/^1v[1-5]$/i.test(h)) clutchIndices.push(idx);
+      else if (/^PL$/i.test(h)) plIdx = idx;
+      else if (/^DE$/i.test(h)) deIdx = idx;
+    });
+
+    const playersMap = new Map<string, { clutches: number; plants: number; defuses: number }>();
+    for (const row of rows.slice(1)) {
+      const tds = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1] ?? '');
+      if (tds.length === 0) continue;
+      const nameHtml = (tds[0] ?? '').replace(/<div class="team-tag[^"]*"[^>]*>[\s\S]*?<\/div>/gi, '');
+      const ign = stripTags(nameHtml).toLowerCase();
+      if (!ign) continue;
+
+      let clutches = 0;
+      for (const idx of clutchIndices) {
+        clutches += parseAdvCellInt(tds[idx]);
+      }
+      const plants = plIdx >= 0 ? parseAdvCellInt(tds[plIdx]) : 0;
+      const defuses = deIdx >= 0 ? parseAdvCellInt(tds[deIdx]) : 0;
+      playersMap.set(ign, { clutches, plants, defuses });
+    }
+
+    if (playersMap.size > 0) {
+      result.set(gameId, playersMap);
+    }
+  }
+
+  return result;
+}
+
+export function parseVlrPlayerPortraitUrl(html: string): string | null {
+  const match = /<div class="wf-avatar[^"]*"[^>]*>[\s\S]*?<img[^>]+src="([^"]+)"/i.exec(html);
+  const url = normalizeUrl(match?.[1]);
+  if (!url) return null;
+  const lower = url.toLowerCase();
+  if (lower.includes('/img/base/ph/') || lower.includes('sil.png')) {
+    return null;
+  }
+  return url;
+}
+
+export function applyVlrAdvancedStats(
+  series: ValorantSeriesSummary,
+  perfMap: Map<string, Map<string, { clutches: number; plants: number; defuses: number }>>,
+  econMap: Map<string, { teamAThrifties: number; teamBThrifties: number }>
+): void {
+  for (const map of series.maps) {
+    const econ = econMap.get(map.gameId);
+    if (econ) {
+      map.teamStats.teamAThrifties = econ.teamAThrifties;
+      map.teamStats.teamBThrifties = econ.teamBThrifties;
+    }
+
+    const perf = perfMap.get(map.gameId);
+    if (perf) {
+      let teamAClutches = 0;
+      let teamAPlants = 0;
+      let teamADefuses = 0;
+      for (const p of map.teamAPlayers) {
+        const adv = perf.get(p.ign.toLowerCase());
+        if (adv) {
+          teamAClutches += adv.clutches;
+          teamAPlants += adv.plants;
+          teamADefuses += adv.defuses;
+        }
+      }
+
+      let teamBClutches = 0;
+      let teamBPlants = 0;
+      let teamBDefuses = 0;
+      for (const p of map.teamBPlayers) {
+        const adv = perf.get(p.ign.toLowerCase());
+        if (adv) {
+          teamBClutches += adv.clutches;
+          teamBPlants += adv.plants;
+          teamBDefuses += adv.defuses;
+        }
+      }
+
+      const defusedByB =
+        map.rounds.length > 0
+          ? map.rounds.filter((r) => r.winnerSide === 'b' && r.method === 'defuse').length
+          : teamBDefuses;
+      const defusedByA =
+        map.rounds.length > 0
+          ? map.rounds.filter((r) => r.winnerSide === 'a' && r.method === 'defuse').length
+          : teamADefuses;
+
+      map.teamStats.teamAClutches = teamAClutches;
+      map.teamStats.teamBClutches = teamBClutches;
+      map.teamStats.teamAPlants = teamAPlants;
+      map.teamStats.teamBPlants = teamBPlants;
+      map.teamStats.teamAPostPlantWins = Math.max(
+        0,
+        Math.min(teamAPlants - defusedByB, map.teamAAttack ?? teamAPlants)
+      );
+      map.teamStats.teamBPostPlantWins = Math.max(
+        0,
+        Math.min(teamBPlants - defusedByA, map.teamBAttack ?? teamBPlants)
+      );
+    }
+  }
+}
+
+const MAX_PORTRAIT_CACHE_ENTRIES = 100;
+const vlrPlayerPortraitCache = new Map<string, string | null>();
+
+export async function fetchVlrPlayerPortraitUrl(
+  vlrProfilePath: string | null | undefined,
+  vlrFetcher?: TextFetcher
+): Promise<string | null> {
+  if (!vlrProfilePath || !vlrProfilePath.startsWith('/player/')) {
+    return null;
+  }
+  const useCache = vlrFetcher === undefined;
+  if (useCache && vlrPlayerPortraitCache.has(vlrProfilePath)) {
+    const cached = vlrPlayerPortraitCache.get(vlrProfilePath) ?? null;
+    vlrPlayerPortraitCache.delete(vlrProfilePath);
+    vlrPlayerPortraitCache.set(vlrProfilePath, cached);
+    return cached;
+  }
+
+  const fetcher = vlrFetcher ?? fetchText;
+  const html = await fetcher(`${VLR_BASE_URL}${vlrProfilePath}`, {
+    headers: { 'User-Agent': VLR_USER_AGENT },
+  }).catch(() => null);
+  const portraitUrl = html ? parseVlrPlayerPortraitUrl(html) : null;
+
+  if (useCache) {
+    if (vlrPlayerPortraitCache.size >= MAX_PORTRAIT_CACHE_ENTRIES) {
+      const oldestKey = vlrPlayerPortraitCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        vlrPlayerPortraitCache.delete(oldestKey);
+      }
+    }
+    vlrPlayerPortraitCache.set(vlrProfilePath, portraitUrl);
+  }
+  return portraitUrl;
 }
 
 export function parseVlrMatchHtml(
@@ -523,6 +877,18 @@ export function parseVlrMatchHtml(
       rounds,
       teamAPlayers,
       teamBPlayers,
+      teamStats: {
+        teamAFirstKills: teamAPlayers.reduce((sum, p) => sum + p.firstKills, 0),
+        teamBFirstKills: teamBPlayers.reduce((sum, p) => sum + p.firstKills, 0),
+        teamAThrifties: null,
+        teamBThrifties: null,
+        teamAPostPlantWins: null,
+        teamAPlants: null,
+        teamBPostPlantWins: null,
+        teamBPlants: null,
+        teamAClutches: null,
+        teamBClutches: null,
+      },
     });
   }
 
@@ -607,14 +973,37 @@ export async function fetchValorantSeriesSummary(
     options.vlrMatchId ??
     (options.matchId.startsWith('vlr:') ? options.matchId.slice(4).trim() : undefined);
   if (directVlrId && /^\d+$/.test(directVlrId)) {
-    const html = await vlrFetcher(`${VLR_BASE_URL}/${directVlrId}`, {
+    const vlrBase = `${VLR_BASE_URL}/${directVlrId}`;
+    const html = await vlrFetcher(vlrBase, {
       headers: { 'User-Agent': VLR_USER_AGENT },
     });
-    return parseVlrMatchHtml(html, {
+    const series = parseVlrMatchHtml(html, {
       matchId: options.matchId,
       tournamentName: options.tournamentName,
       scheduledStartUtc: options.scheduledStartUtc,
     });
+    if (!options.forLivingCard && series.maps.length > 0) {
+      const [perfHtml, econHtml] = await Promise.all([
+        vlrFetcher(`${vlrBase}/?tab=performance`, {
+          headers: { 'User-Agent': VLR_USER_AGENT },
+        }).catch(() => null),
+        vlrFetcher(`${vlrBase}/?tab=economy`, {
+          headers: { 'User-Agent': VLR_USER_AGENT },
+        }).catch(() => null),
+      ]);
+      applyVlrAdvancedStats(
+        series,
+        perfHtml ? parseVlrPerformanceHtml(perfHtml) : new Map(),
+        econHtml ? parseVlrEconomyHtml(econHtml) : new Map()
+      );
+      if (series.mvp?.vlrProfilePath) {
+        series.mvp.portraitUrl = await fetchVlrPlayerPortraitUrl(
+          series.mvp.vlrProfilePath,
+          options.vlrFetcher
+        );
+      }
+    }
+    return series;
   }
 
   // Otherwise try official Riot getEventDetails and enrich from VLR when available
@@ -670,13 +1059,36 @@ export async function fetchValorantSeriesSummary(
         (enriched.teamA.id === teamA.id && enriched.teamB.id === teamB.id) ||
         (enriched.teamA.id === teamB.id && enriched.teamB.id === teamA.id)
       ) {
-        return {
+        const series: ValorantSeriesSummary = {
           ...enriched,
           source: 'hybrid',
           bestOf,
           completed,
           mvp: computeValorantSeriesMvp(completed, enriched.teamA, enriched.teamB, enriched.maps),
         };
+        if (!options.forLivingCard && series.maps.length > 0) {
+          const vlrBase = `${VLR_BASE_URL}${vlrRel.replace(/\/$/, '')}`;
+          const [perfHtml, econHtml] = await Promise.all([
+            vlrFetcher(`${vlrBase}/?tab=performance`, {
+              headers: { 'User-Agent': VLR_USER_AGENT },
+            }).catch(() => null),
+            vlrFetcher(`${vlrBase}/?tab=economy`, {
+              headers: { 'User-Agent': VLR_USER_AGENT },
+            }).catch(() => null),
+          ]);
+          applyVlrAdvancedStats(
+            series,
+            perfHtml ? parseVlrPerformanceHtml(perfHtml) : new Map(),
+            econHtml ? parseVlrEconomyHtml(econHtml) : new Map()
+          );
+          if (series.mvp?.vlrProfilePath) {
+            series.mvp.portraitUrl = await fetchVlrPlayerPortraitUrl(
+              series.mvp.vlrProfilePath,
+              options.vlrFetcher
+            );
+          }
+        }
+        return series;
       }
     }
   }

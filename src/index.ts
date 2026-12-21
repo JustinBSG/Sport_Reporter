@@ -126,6 +126,7 @@ export async function main(): Promise<void> {
     valorantSeriesSummaryFetcher: (match) =>
       fetchValorantSeriesSummary({
         matchId: match.externalMatchId,
+        forLivingCard: true,
         teamAId: match.homeTeamId,
         teamBId: match.awayTeamId,
         teamAName: match.homeName,

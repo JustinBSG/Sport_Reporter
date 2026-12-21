@@ -1,11 +1,15 @@
-import { limitConcurrency } from '../http.js';
-import type { ValorantSeriesSummary } from './valorantSeriesSummary.js';
+import { limitConcurrency, type TextFetcher } from '../http.js';
+import {
+  computeValorantMapMvp,
+  fetchVlrPlayerPortraitUrl,
+  type ValorantSeriesSummary,
+} from './valorantSeriesSummary.js';
 
 const VALORANT_API_AGENTS_URL = 'https://valorant-api.com/v1/agents?isPlayableCharacter=true';
 const VALORANT_API_MAPS_URL = 'https://valorant-api.com/v1/maps';
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_IMAGE_CACHE_ENTRIES = 160;
-const MAX_IMAGE_CACHE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
 const ASSET_FETCH_TIMEOUT_MS = 6000;
 const imageSlot = limitConcurrency(8);
 
@@ -16,6 +20,7 @@ interface CachedImageEntry {
 
 interface ValorantApiMeta {
   agentIcons: Map<string, string>;
+  agentPortraits: Map<string, string>;
   mapSplashes: Map<string, string>;
 }
 
@@ -28,16 +33,20 @@ let inFlightMeta: Promise<ValorantApiMeta | null> | null = null;
 export interface ValorantChartAssetBundle {
   teamLogos: Record<string, string>;
   agentIcons: Record<string, string>;
+  agentPortraits: Record<string, string>;
   mapSplashes: Record<string, string>;
   mvpPortrait: string | null;
+  mapMvpPortraits: Record<number, string>;
 }
 
 export function createEmptyValorantChartAssets(): ValorantChartAssetBundle {
   return {
     teamLogos: {},
     agentIcons: {},
+    agentPortraits: {},
     mapSplashes: {},
     mvpPortrait: null,
+    mapMvpPortraits: {},
   };
 }
 
@@ -169,26 +178,46 @@ async function loadValorantApiMeta(): Promise<ValorantApiMeta | null> {
         fetch(VALORANT_API_MAPS_URL, { signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS) }),
       ]);
       const agentIcons = new Map<string, string>();
+      const agentPortraits = new Map<string, string>();
       const mapSplashes = new Map<string, string>();
 
       if (agentsRes.ok) {
         const json = (await agentsRes.json()) as {
-          data?: Array<{ displayName?: string; displayIcon?: string; displayIconSmall?: string }>;
+          data?: Array<{
+            displayName?: string;
+            displayIcon?: string;
+            displayIconSmall?: string;
+            fullPortrait?: string;
+            fullPortraitV2?: string;
+            bustPortrait?: string;
+          }>;
         };
         for (const agent of json.data ?? []) {
+          if (!agent.displayName) continue;
+          const key = normalizeLookup(agent.displayName);
           const icon = agent.displayIcon ?? agent.displayIconSmall;
-          if (agent.displayName && icon) {
-            agentIcons.set(normalizeLookup(agent.displayName), icon);
+          if (icon) {
+            agentIcons.set(key, icon);
+          }
+          const portrait = agent.fullPortrait ?? agent.fullPortraitV2 ?? agent.bustPortrait;
+          if (portrait) {
+            agentPortraits.set(key, portrait);
           }
         }
       }
 
       if (mapsRes.ok) {
         const json = (await mapsRes.json()) as {
-          data?: Array<{ displayName?: string; listViewIcon?: string; splash?: string }>;
+          data?: Array<{
+            displayName?: string;
+            stylizedBackgroundImage?: string;
+            premierBackgroundImage?: string;
+            listViewIcon?: string;
+            splash?: string;
+          }>;
         };
         for (const map of json.data ?? []) {
-          const img = map.listViewIcon ?? map.splash;
+          const img = map.stylizedBackgroundImage ?? map.premierBackgroundImage ?? map.listViewIcon;
           if (map.displayName && img) {
             mapSplashes.set(normalizeLookup(map.displayName), img);
           }
@@ -198,7 +227,7 @@ async function loadValorantApiMeta(): Promise<ValorantApiMeta | null> {
       if (agentIcons.size === 0 && mapSplashes.size === 0) {
         return null;
       }
-      cachedMeta = { agentIcons, mapSplashes };
+      cachedMeta = { agentIcons, agentPortraits, mapSplashes };
       return cachedMeta;
     } catch {
       return null;
@@ -212,7 +241,12 @@ async function loadValorantApiMeta(): Promise<ValorantApiMeta | null> {
 
 export async function loadValorantChartAssets(
   series: ValorantSeriesSummary,
-  options: { mapNumber?: number; includeMvp?: boolean } = {}
+  options: {
+    mapNumber?: number;
+    includeMvp?: boolean;
+    includeMapMvp?: boolean;
+    vlrFetcher?: TextFetcher;
+  } = {}
 ): Promise<ValorantChartAssetBundle> {
   const bundle = createEmptyValorantChartAssets();
   const meta = await loadValorantApiMeta();
@@ -238,7 +272,22 @@ export async function loadValorantChartAssets(
   }
 
   const seenAgents = new Set<string>();
+  const seenAgentPortraits = new Set<string>();
   const seenMaps = new Set<string>();
+
+  const queueAgentPortrait = (agentName: string): void => {
+    const key = normalizeLookup(agentName);
+    if (!key || seenAgentPortraits.has(key)) return;
+    seenAgentPortraits.add(key);
+    const portraitUrl = meta?.agentPortraits.get(key);
+    if (portraitUrl) {
+      jobs.push(
+        fetchImageDataUri(portraitUrl).then((uri) => {
+          if (uri) bundle.agentPortraits[key] = uri;
+        })
+      );
+    }
+  };
 
   for (const map of targetMaps) {
     const mapKey = normalizeLookup(map.mapName);
@@ -253,6 +302,15 @@ export async function loadValorantChartAssets(
         );
       }
     }
+
+    const topA = [...map.teamAPlayers].sort(
+      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs
+    )[0];
+    const topB = [...map.teamBPlayers].sort(
+      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.acs - a.acs
+    )[0];
+    if (topA) queueAgentPortrait(topA.agent);
+    if (topB) queueAgentPortrait(topB.agent);
 
     for (const player of [...map.teamAPlayers, ...map.teamBPlayers]) {
       const agentKey = normalizeLookup(player.agent);
@@ -270,12 +328,37 @@ export async function loadValorantChartAssets(
     }
   }
 
-  if (options.includeMvp && series.completed && series.mvp?.portraitUrl) {
-    jobs.push(
-      fetchImageDataUri(series.mvp.portraitUrl).then((uri) => {
-        if (uri) bundle.mvpPortrait = uri;
-      })
-    );
+  if (options.includeMvp && series.completed && series.mvp) {
+    queueAgentPortrait(series.mvp.primaryAgent);
+    if (series.mvp.portraitUrl) {
+      jobs.push(
+        fetchImageDataUri(series.mvp.portraitUrl).then((uri) => {
+          if (uri) bundle.mvpPortrait = uri;
+        })
+      );
+    }
+  }
+
+  if (options.includeMapMvp && options.mapNumber !== undefined) {
+    const targetMap = series.maps.find((m) => m.mapNumber === options.mapNumber);
+    if (targetMap) {
+      const mapMvp = computeValorantMapMvp(targetMap, series.teamA, series.teamB);
+      if (mapMvp) {
+        queueAgentPortrait(mapMvp.agent);
+        const portraitPromise =
+          series.mvp?.portraitUrl &&
+          series.mvp.ign.toLowerCase() === mapMvp.ign.toLowerCase()
+            ? Promise.resolve(series.mvp.portraitUrl)
+            : fetchVlrPlayerPortraitUrl(mapMvp.vlrProfilePath, options.vlrFetcher);
+        jobs.push(
+          portraitPromise
+            .then((url) => (url ? fetchImageDataUri(url) : null))
+            .then((uri) => {
+              if (uri) bundle.mapMvpPortraits[targetMap.mapNumber] = uri;
+            })
+        );
+      }
+    }
   }
 
   await Promise.all(jobs);
