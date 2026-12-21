@@ -22,10 +22,23 @@ export interface Cs2PlayerMapStat {
   rating: number | null;
 }
 
+export interface Cs2SeriesMapSlot {
+  mapNumber: number;
+  mapName: string;
+  pickedBySide: 'a' | 'b' | null;
+  pickedByName: string | null;
+  teamAScore: number | null;
+  teamBScore: number | null;
+  winnerSide: 'a' | 'b' | null;
+  played: boolean;
+}
+
 export interface Cs2MapSummary {
   mapNumber: number;
   mapName: string;
   pickedBy: string | null;
+  pickedBySide?: 'a' | 'b' | null;
+  firstHalfTeamASide?: 'ct' | 't' | null;
   teamAScore: number;
   teamBScore: number;
   teamACt: number | null;
@@ -52,6 +65,7 @@ export interface Cs2SeriesMvp {
   teamId: string;
   teamCode: string;
   teamName: string;
+  teamSide?: 'a' | 'b';
   avgRating: number | null;
   avgAdr: number;
   avgKastPct: number | null;
@@ -68,6 +82,8 @@ export interface Cs2SeriesMvp {
     rating: number | null;
     kills: number;
     deaths: number;
+    adr?: number;
+    kastPct?: number | null;
   }>;
 }
 
@@ -83,6 +99,7 @@ export interface Cs2SeriesSummary {
   teamA: Cs2TeamSeriesInfo;
   teamB: Cs2TeamSeriesInfo;
   maps: Cs2MapSummary[];
+  seriesMaps?: Cs2SeriesMapSlot[];
   mvp: Cs2SeriesMvp | null;
 }
 
@@ -420,6 +437,8 @@ function computeSeriesMvp(
         rating: p.rating,
         kills: p.kills,
         deaths: p.deaths,
+        adr: p.adr,
+        kastPct: p.kastPct,
       });
     }
   }
@@ -451,6 +470,7 @@ function computeSeriesMvp(
     teamId: team.id,
     teamCode: team.code,
     teamName: team.name,
+    teamSide: best.teamSide,
     avgRating: best.ratingCount > 0 ? Number((best.ratingSum / best.ratingCount).toFixed(2)) : null,
     avgAdr: Number((best.totalAdr / mapsPlayed).toFixed(1)),
     avgKastPct: best.kastCount > 0 ? Number((best.kastSum / best.kastCount).toFixed(1)) : null,
@@ -480,6 +500,27 @@ function formatVeto(mapBoxes: readonly ParsedMapBox[]): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+function resolvePickedBySide(
+  action: ParsedMapBox['action'],
+  actorName: string | null,
+  teamAName: string,
+  teamBName: string
+): 'a' | 'b' | null {
+  if (action !== 'PICKED' || !actorName) return null;
+  const isA = matchesTeamName(actorName, teamAName);
+  const isB = matchesTeamName(actorName, teamBName);
+  if (isA && !isB) return 'a';
+  if (isB && !isA) return 'b';
+  return null;
+}
+
+function deriveFirstHalfTeamASide(rounds: readonly Cs2RoundOutcome[]): 'ct' | 't' | null {
+  const first = rounds[0];
+  if (!first) return null;
+  if (first.winnerSide === 'a') return first.teamSide;
+  return first.teamSide === 'ct' ? 't' : 'ct';
+}
+
 export function parseDust2MatchHtml(
   html: string,
   matchId: string,
@@ -505,6 +546,30 @@ export function parseDust2MatchHtml(
     }
   }
 
+  const seriesMaps: Cs2SeriesMapSlot[] = playableBoxes.map((box, idx) => {
+    const played = box.scoreLeft !== null && box.scoreRight !== null;
+    const teamAScore = played ? box.scoreLeft : null;
+    const teamBScore = played ? box.scoreRight : null;
+    const winnerSide: 'a' | 'b' | null =
+      played && teamAScore !== null && teamBScore !== null
+        ? teamAScore > teamBScore
+          ? 'a'
+          : teamBScore > teamAScore
+            ? 'b'
+            : null
+        : null;
+    return {
+      mapNumber: idx + 1,
+      mapName: box.mapName,
+      pickedBySide: resolvePickedBySide(box.action, box.teamName, teamAName, teamBName),
+      pickedByName: box.action === 'PICKED' ? box.teamName : null,
+      teamAScore,
+      teamBScore,
+      winnerSide,
+      played,
+    };
+  });
+
   const maps: Cs2MapSummary[] = [];
   const playedBoxes = playableBoxes.filter((b) => b.scoreLeft !== null && b.scoreRight !== null);
 
@@ -514,6 +579,7 @@ export function parseDust2MatchHtml(
     const scoreA = box.scoreLeft ?? 0;
     const scoreB = box.scoreRight ?? 0;
     const winnerSide: 'a' | 'b' | null = scoreA > scoreB ? 'a' : scoreB > scoreA ? 'b' : null;
+    const pickedBySide = resolvePickedBySide(box.action, box.teamName, teamAName, teamBName);
 
     // Match tab content id by map name if present, else fall back to sequential mapNumber
     let tabContentId = mapNumber;
@@ -573,6 +639,8 @@ export function parseDust2MatchHtml(
       mapNumber,
       mapName: box.mapName,
       pickedBy: box.action === 'PICKED' ? box.teamName : null,
+      pickedBySide,
+      firstHalfTeamASide: deriveFirstHalfTeamASide(rounds),
       teamAScore: scoreA,
       teamBScore: scoreB,
       teamACt,
@@ -640,6 +708,7 @@ export function parseDust2MatchHtml(
     teamA,
     teamB,
     maps,
+    seriesMaps,
     mvp: computeSeriesMvp(completed, teamA, teamB, maps),
   };
 }
