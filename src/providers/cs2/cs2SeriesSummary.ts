@@ -1,7 +1,40 @@
 import { fetchText, type TextFetcher } from '../http.js';
+import { decodeHtmlEntities } from '../xml.js';
 import { canonicalizeCs2TeamId, getCs2TeamCode } from './teamMapper.js';
 
 const DUST2_USER_AGENT = 'SportReporterBot/2.4 (+https://github.com/JustinBSG/Sport_Reporter)';
+const NORM_DIACRITICS_RE = /[\u0300-\u036f]/g;
+const NORM_NON_ALNUM_RE = /[^a-z0-9]/g;
+const HEADER_TEAM_NAME_RE = /class="team-name-container[^"]*">([^<]+)</g;
+const HEADER_TEAM_LOGO_RE = /class="team-logo-container"[\s\S]*?<img[^>]+src="([^"]+)"/g;
+const HEADER_EVENT_RE = /class="matchpage-header-event-name[^"]*">([^<]+)</;
+const HEADER_DATE_RE = /data-date="(\d{10,13})"/;
+const HEADER_SCORE_RE = /class="match-page-header-time">(\d+)\s*[-–:]\s*(\d+)</;
+const MAP_BOX_SPLIT_RE = /<div class="standard-box map-container/;
+const MAP_NAME_RE = /class="map-container-map-name">([^<]+)</;
+const MAP_TYPE_RE = /class="map-container-type">([^<]+)</;
+const MAP_ACTOR_RE = /class="map-container-team-logo-container">[\s\S]*?<img[^>]+alt="([^"]+)"/;
+const MAP_SCORE_LEFT_RE = /class="map-container-score-left">(\d+)</;
+const MAP_SCORE_RIGHT_RE = /class="map-container-score-right">(\d+)</;
+const TR_MATCH_RE = /<tr[\s\S]*?<\/tr>/g;
+const IGN_RE = /<b>([^<]+)<\/b>/;
+const KD_RE = /class="match-stat-kd">\s*(\d+)\s*[-–]\s*(\d+)\s*</;
+const DIFF_RE = /class="match-stat-kd-ratio">[\s\S]*?([+-]?\d+)\s*</;
+const ADR_RE = /class="match-stat-adr">\s*([\d.]+)\s*</;
+const KAST_RE = /class="match-stat-kast">\s*([\d.]+)%?\s*</;
+const RATING_RE = /class="match-stat-rating">\s*([\d.]+)\s*</;
+const IMG_ALT_RE = /<img[^>]+alt="([^"]+)"/;
+const RB_CELL_RE = /<div class="round-breakdown-cell">([\s\S]*?)<\/div>/g;
+const RB_ICON_RE = /scoreboard\/([^".]+)\.svg/;
+const TAB_ID_RE = /data-tab-id="(\d+)"[^>]*>([^<]+)</g;
+const RESULT_TABLE_RE = /<div class="standard-box match-result-table[\s\S]*?<\/table>/g;
+const TABLE_HDR_RE = /class="match-stat-team-name[^"]*">([^<]+)</;
+const NUMERIC_ID_RE = /^\d+$/;
+
+interface NormalizedTeamTarget {
+  norm: string;
+  canon: string;
+}
 
 export interface Cs2RoundOutcome {
   roundNumber: number;
@@ -115,34 +148,27 @@ export interface FetchCs2SeriesOptions {
   fetcher?: TextFetcher;
 }
 
-function decodeHtml(raw: string): string {
-  return raw
-    .replaceAll('&amp;', '&')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&nbsp;', ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function normalizeName(raw: string): string {
   return raw
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(NORM_DIACRITICS_RE, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
+    .replace(NORM_NON_ALNUM_RE, '');
 }
 
-function matchesTeamName(candidate: string, targetName: string): boolean {
+function makeTeamTarget(name: string): NormalizedTeamTarget {
+  return {
+    norm: normalizeName(name),
+    canon: canonicalizeCs2TeamId(name),
+  };
+}
+
+function matchesTargetTeam(candidate: string, target: NormalizedTeamTarget): boolean {
   const normCand = normalizeName(candidate);
-  const normTarget = normalizeName(targetName);
-  if (!normCand || !normTarget) return false;
-  if (normCand === normTarget) return true;
-  if (canonicalizeCs2TeamId(candidate) === canonicalizeCs2TeamId(targetName)) return true;
-  return normCand.includes(normTarget) || normTarget.includes(normCand);
+  if (!normCand || !target.norm) return false;
+  if (normCand === target.norm) return true;
+  if (canonicalizeCs2TeamId(candidate) === target.canon) return true;
+  return normCand.includes(target.norm) || target.norm.includes(normCand);
 }
 
 function parseIconOutcome(iconName: string): { teamSide: 'ct' | 't'; method: Cs2RoundOutcome['method'] } {
@@ -168,16 +194,18 @@ function parseHeader(html: string): {
   const start = html.indexOf('match-page-header-teams');
   const chunk = start >= 0 ? html.slice(start, start + 3500) : html.slice(0, 6000);
 
-  const teamNames = [...chunk.matchAll(/class="team-name-container[^"]*">([^<]+)</g)].map((m) =>
-    decodeHtml(m[1] ?? '')
-  );
-  const teamLogos = [...chunk.matchAll(/class="team-logo-container"[\s\S]*?<img[^>]+src="([^"]+)"/g)].map(
-    (m) => decodeHtml(m[1] ?? '')
-  );
+  const teamNames: string[] = [];
+  for (const m of chunk.matchAll(HEADER_TEAM_NAME_RE)) {
+    teamNames.push(decodeHtmlEntities(m[1] ?? ''));
+  }
+  const teamLogos: string[] = [];
+  for (const m of chunk.matchAll(HEADER_TEAM_LOGO_RE)) {
+    teamLogos.push(decodeHtmlEntities(m[1] ?? ''));
+  }
 
-  const eventMatch = /class="matchpage-header-event-name[^"]*">([^<]+)</.exec(chunk);
-  const dateMatch = /data-date="(\d{10,13})"/.exec(chunk);
-  const scoreMatch = /class="match-page-header-time">(\d+)\s*[-–:]\s*(\d+)</.exec(chunk);
+  const eventMatch = HEADER_EVENT_RE.exec(chunk);
+  const dateMatch = HEADER_DATE_RE.exec(chunk);
+  const scoreMatch = HEADER_SCORE_RE.exec(chunk);
 
   let scheduledStartUtc = new Date(0).toISOString();
   if (dateMatch?.[1]) {
@@ -193,7 +221,7 @@ function parseHeader(html: string): {
     teamBName: teamNames[1] ?? 'Team B',
     teamALogo: teamLogos[0] || null,
     teamBLogo: teamLogos[1] || null,
-    eventName: eventMatch?.[1] ? decodeHtml(eventMatch[1]) : 'CS2 Esports',
+    eventName: eventMatch?.[1] ? decodeHtmlEntities(eventMatch[1]) : 'CS2 Esports',
     scheduledStartUtc,
     scoreA: scoreMatch?.[1] ? Number.parseInt(scoreMatch[1], 10) : null,
     scoreB: scoreMatch?.[2] ? Number.parseInt(scoreMatch[2], 10) : null,
@@ -218,13 +246,13 @@ function parseMapsContainer(html: string): ParsedMapBox[] {
   const end = endCandidates.length > 0 ? Math.min(...endCandidates) : start + 14_000;
   const section = html.slice(start, end);
 
-  const blocks = section.split(/<div class="standard-box map-container/).slice(1);
+  const blocks = section.split(MAP_BOX_SPLIT_RE).slice(1);
   return blocks.map((block) => {
-    const nameMatch = /class="map-container-map-name">([^<]+)</.exec(block);
-    const typeMatch = /class="map-container-type">([^<]+)</.exec(block);
-    const actorMatch = /class="map-container-team-logo-container">[\s\S]*?<img[^>]+alt="([^"]+)"/.exec(block);
-    const leftScoreMatch = /class="map-container-score-left">(\d+)</.exec(block);
-    const rightScoreMatch = /class="map-container-score-right">(\d+)</.exec(block);
+    const nameMatch = MAP_NAME_RE.exec(block);
+    const typeMatch = MAP_TYPE_RE.exec(block);
+    const actorMatch = MAP_ACTOR_RE.exec(block);
+    const leftScoreMatch = MAP_SCORE_LEFT_RE.exec(block);
+    const rightScoreMatch = MAP_SCORE_RIGHT_RE.exec(block);
 
     const rawType = (typeMatch?.[1] ?? '').trim().toUpperCase();
     const action: ParsedMapBox['action'] =
@@ -237,9 +265,9 @@ function parseMapsContainer(html: string): ParsedMapBox[] {
             : 'OTHER';
 
     return {
-      mapName: nameMatch?.[1] ? decodeHtml(nameMatch[1]) : 'Unknown',
+      mapName: nameMatch?.[1] ? decodeHtmlEntities(nameMatch[1]) : 'Unknown',
       action,
-      teamName: actorMatch?.[1] ? decodeHtml(actorMatch[1]) : null,
+      teamName: actorMatch?.[1] ? decodeHtmlEntities(actorMatch[1]) : null,
       scoreLeft: leftScoreMatch?.[1] ? Number.parseInt(leftScoreMatch[1], 10) : null,
       scoreRight: rightScoreMatch?.[1] ? Number.parseInt(rightScoreMatch[1], 10) : null,
     };
@@ -254,15 +282,15 @@ function parseResultTableRows(
   const players: Cs2PlayerMapStat[] = [];
   const tbodyStart = tableHtml.indexOf('<tbody');
   const tbody = tbodyStart >= 0 ? tableHtml.slice(tbodyStart) : tableHtml;
-  const rows = tbody.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
+  const rows = tbody.match(TR_MATCH_RE) ?? [];
 
   for (const row of rows) {
-    const ignMatch = /<b>([^<]+)<\/b>/.exec(row);
-    const kdMatch = /class="match-stat-kd">\s*(\d+)\s*[-–]\s*(\d+)\s*</.exec(row);
-    const diffMatch = /class="match-stat-kd-ratio">[\s\S]*?([+-]?\d+)\s*</.exec(row);
-    const adrMatch = /class="match-stat-adr">\s*([\d.]+)\s*</.exec(row);
-    const kastMatch = /class="match-stat-kast">\s*([\d.]+)%?\s*</.exec(row);
-    const ratingMatch = /class="match-stat-rating">\s*([\d.]+)\s*</.exec(row);
+    const ignMatch = IGN_RE.exec(row);
+    const kdMatch = KD_RE.exec(row);
+    const diffMatch = DIFF_RE.exec(row);
+    const adrMatch = ADR_RE.exec(row);
+    const kastMatch = KAST_RE.exec(row);
+    const ratingMatch = RATING_RE.exec(row);
 
     if (!ignMatch?.[1] || !kdMatch?.[1] || !kdMatch?.[2]) continue;
 
@@ -274,7 +302,7 @@ function parseResultTableRows(
     const rating = ratingMatch?.[1] ? Number.parseFloat(ratingMatch[1]) : null;
 
     players.push({
-      ign: decodeHtml(ignMatch[1]),
+      ign: decodeHtmlEntities(ignMatch[1]),
       teamSide,
       teamTag,
       kills,
@@ -291,8 +319,8 @@ function parseResultTableRows(
 
 function parseRoundBreakdown(
   tabHtml: string,
-  teamAName: string,
-  teamBName: string
+  targetA: NormalizedTeamTarget,
+  targetB: NormalizedTeamTarget
 ): {
   rounds: Cs2RoundOutcome[];
   teamACt: number | null;
@@ -311,22 +339,26 @@ function parseRoundBreakdown(
   }
 
   const parsedWrappers = wrappers.map((w) => {
-    const logoAltMatch = /<img[^>]+alt="([^"]+)"/.exec(w);
-    const teamLabel = logoAltMatch?.[1] ? decodeHtml(logoAltMatch[1]) : '';
-    const halves = w.split('<div class="round-breakdown-half').slice(1).map((h) => {
-      return [...h.matchAll(/<div class="round-breakdown-cell">([\s\S]*?)<\/div>/g)].map((m) => {
-        const iconMatch = /scoreboard\/([^".]+)\.svg/.exec(m[1] ?? '');
-        return iconMatch?.[1] ?? null;
-      });
-    });
+    const logoAltMatch = IMG_ALT_RE.exec(w);
+    const teamLabel = logoAltMatch?.[1] ? decodeHtmlEntities(logoAltMatch[1]) : '';
+    const halfParts = w.split('<div class="round-breakdown-half');
+    const halves: Array<Array<string | null>> = [];
+    for (let i = 1; i < halfParts.length; i += 1) {
+      const icons: Array<string | null> = [];
+      for (const m of halfParts[i]!.matchAll(RB_CELL_RE)) {
+        const iconMatch = RB_ICON_RE.exec(m[1] ?? '');
+        icons.push(iconMatch?.[1] ?? null);
+      }
+      halves.push(icons);
+    }
     return { teamLabel, halves };
   });
 
   const w0 = parsedWrappers[0]!;
   const w1 = parsedWrappers[1]!;
   const w0IsA =
-    matchesTeamName(w0.teamLabel, teamAName) ||
-    (!matchesTeamName(w0.teamLabel, teamBName) && !matchesTeamName(w1.teamLabel, teamAName));
+    matchesTargetTeam(w0.teamLabel, targetA) ||
+    (!matchesTargetTeam(w0.teamLabel, targetB) && !matchesTargetTeam(w1.teamLabel, targetA));
   const sideA = w0IsA ? w0 : w1;
   const sideB = w0IsA ? w1 : w0;
 
@@ -503,12 +535,12 @@ function formatVeto(mapBoxes: readonly ParsedMapBox[]): string | null {
 function resolvePickedBySide(
   action: ParsedMapBox['action'],
   actorName: string | null,
-  teamAName: string,
-  teamBName: string
+  targetA: NormalizedTeamTarget,
+  targetB: NormalizedTeamTarget
 ): 'a' | 'b' | null {
   if (action !== 'PICKED' || !actorName) return null;
-  const isA = matchesTeamName(actorName, teamAName);
-  const isB = matchesTeamName(actorName, teamBName);
+  const isA = matchesTargetTeam(actorName, targetA);
+  const isB = matchesTargetTeam(actorName, targetB);
   if (isA && !isB) return 'a';
   if (isB && !isA) return 'b';
   return null;
@@ -529,20 +561,32 @@ export function parseDust2MatchHtml(
   const header = parseHeader(html);
   const teamAName = header.teamAName !== 'Team A' ? header.teamAName : (overrides.teamAName ?? header.teamAName);
   const teamBName = header.teamBName !== 'Team B' ? header.teamBName : (overrides.teamBName ?? header.teamBName);
-  const teamAId = overrides.teamAId ?? canonicalizeCs2TeamId(teamAName);
-  const teamBId = overrides.teamBId ?? canonicalizeCs2TeamId(teamBName);
+  const targetA = makeTeamTarget(teamAName);
+  const targetB = makeTeamTarget(teamBName);
+  const teamAId = overrides.teamAId ?? targetA.canon;
+  const teamBId = overrides.teamBId ?? targetB.canon;
   const teamACode = getCs2TeamCode(teamAName);
   const teamBCode = getCs2TeamCode(teamBName);
 
   const mapBoxes = parseMapsContainer(html);
   const playableBoxes = mapBoxes.filter((m) => m.action === 'PICKED' || m.action === 'LEFTOVER');
 
-  // Parse tabs (tab-id="1".."N" -> map name)
-  const tabLabels = new Map<number, string>();
-  for (const m of html.matchAll(/data-tab-id="(\d+)"[^>]*>([^<]+)</g)) {
+  // Restrict tab header scanning to the tabs header region when present (avoids scanning full HTML)
+  const tabsHeaderStart = html.indexOf('match-result-wrapper-tabs');
+  const firstTabContent =
+    tabsHeaderStart >= 0 ? html.indexOf('data-tab-content-id="', tabsHeaderStart) : -1;
+  const tabsRegion =
+    tabsHeaderStart >= 0 && firstTabContent > tabsHeaderStart
+      ? html.slice(tabsHeaderStart, firstTabContent)
+      : html;
+  const tabIdByNormLabel = new Map<string, number>();
+  for (const m of tabsRegion.matchAll(TAB_ID_RE)) {
     const tabId = Number.parseInt(m[1] ?? '', 10);
     if (tabId >= 1) {
-      tabLabels.set(tabId, decodeHtml(m[2] ?? ''));
+      const normLabel = normalizeName(decodeHtmlEntities(m[2] ?? ''));
+      if (!tabIdByNormLabel.has(normLabel)) {
+        tabIdByNormLabel.set(normLabel, tabId);
+      }
     }
   }
 
@@ -561,7 +605,7 @@ export function parseDust2MatchHtml(
     return {
       mapNumber: idx + 1,
       mapName: box.mapName,
-      pickedBySide: resolvePickedBySide(box.action, box.teamName, teamAName, teamBName),
+      pickedBySide: resolvePickedBySide(box.action, box.teamName, targetA, targetB),
       pickedByName: box.action === 'PICKED' ? box.teamName : null,
       teamAScore,
       teamBScore,
@@ -579,16 +623,10 @@ export function parseDust2MatchHtml(
     const scoreA = box.scoreLeft ?? 0;
     const scoreB = box.scoreRight ?? 0;
     const winnerSide: 'a' | 'b' | null = scoreA > scoreB ? 'a' : scoreB > scoreA ? 'b' : null;
-    const pickedBySide = resolvePickedBySide(box.action, box.teamName, teamAName, teamBName);
+    const pickedBySide = resolvePickedBySide(box.action, box.teamName, targetA, targetB);
 
-    // Match tab content id by map name if present, else fall back to sequential mapNumber
-    let tabContentId = mapNumber;
-    for (const [tid, label] of tabLabels) {
-      if (normalizeName(label) === normalizeName(box.mapName)) {
-        tabContentId = tid;
-        break;
-      }
-    }
+    // O(1) lookup by normalized map name, falling back to sequential mapNumber
+    const tabContentId = tabIdByNormLabel.get(normalizeName(box.mapName)) ?? mapNumber;
 
     const startMarker = `data-tab-content-id="${tabContentId}"`;
     const tabStart = html.indexOf(startMarker);
@@ -605,12 +643,12 @@ export function parseDust2MatchHtml(
       const tabEnd = nextTab > tabStart ? nextTab : html.indexOf('</main>', tabStart);
       const tabHtml = html.slice(tabStart, tabEnd > tabStart ? tabEnd : tabStart + 25_000);
 
-      const tables = tabHtml.match(/<div class="standard-box match-result-table[\s\S]*?<\/table>/g) ?? [];
+      const tables = tabHtml.match(RESULT_TABLE_RE) ?? [];
       for (const tableHtml of tables.slice(0, 2)) {
-        const hdrMatch = /class="match-stat-team-name[^"]*">([^<]+)</.exec(tableHtml);
-        const hdrName = hdrMatch?.[1] ? decodeHtml(hdrMatch[1]) : '';
-        const isTeamA = matchesTeamName(hdrName, teamAName) && !matchesTeamName(hdrName, teamBName);
-        const isTeamB = matchesTeamName(hdrName, teamBName) && !matchesTeamName(hdrName, teamAName);
+        const hdrMatch = TABLE_HDR_RE.exec(tableHtml);
+        const hdrName = hdrMatch?.[1] ? decodeHtmlEntities(hdrMatch[1]) : '';
+        const isTeamA = matchesTargetTeam(hdrName, targetA) && !matchesTargetTeam(hdrName, targetB);
+        const isTeamB = matchesTargetTeam(hdrName, targetB) && !matchesTargetTeam(hdrName, targetA);
         const assignedSide: 'a' | 'b' = isTeamA
           ? 'a'
           : isTeamB
@@ -627,7 +665,7 @@ export function parseDust2MatchHtml(
         else teamBPlayers = rows;
       }
 
-      const rb = parseRoundBreakdown(tabHtml, teamAName, teamBName);
+      const rb = parseRoundBreakdown(tabHtml, targetA, targetB);
       rounds = rb.rounds;
       teamACt = rb.teamACt;
       teamAT = rb.teamAT;
@@ -696,7 +734,7 @@ export function parseDust2MatchHtml(
 
   return {
     matchId,
-    dust2MatchId: /^\d+$/.test(numericId) ? numericId : undefined,
+    dust2MatchId: NUMERIC_ID_RE.test(numericId) ? numericId : undefined,
     source: 'dust2',
     tournamentName: header.eventName !== 'CS2 Esports' ? header.eventName : (overrides.tournamentName ?? header.eventName),
     bestOf,

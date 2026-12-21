@@ -1,4 +1,5 @@
 import { fetchText, type TextFetcher } from '../http.js';
+import { decodeHtmlEntities } from '../xml.js';
 import type {
   CanonicalMatch,
   CanonicalRoster,
@@ -12,25 +13,23 @@ import { buildCs2DedupKey, canonicalizeCs2TeamId, classifyCs2Circuit } from './t
 const DUST2_BASE = 'https://www.dust2.us';
 const DUST2_USER_AGENT = 'SportReporterBot/2.4 (+https://github.com/JustinBSG/Sport_Reporter)';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const LIST_HREF_RE = /href="\/matches\/(\d+)\//;
+const LIST_TIME_RE = /data-item-entry-time="(\d{10,13})"/;
+const LIST_TEAM_NAME_RE = /class="match-team-name[^"]*">([^<]+)</g;
+const LIST_EVENT_NAME_RE = /class="match-event-name[^"]*">([^<]+)</;
+const LIST_EVENT_ALT_RE = /class="match-event"[\s\S]*?<img[^>]+alt="([^"]+)"/;
+const LIST_SCORE_RE = /class="match-team match-result[^"]*">(\d+)</g;
+const LIST_LIVE_RE = /\blive\b/i;
+const LIST_LIVE_CLASS_RE = /class="match-live/;
+const LINEUP_TEAM_NAME_RE = /class="lineup-team-name[^"]*">([^<]+)</;
+const LINEUP_PLAYER_RE = /class="lineup-player-nickname[^"]*">([\s\S]*?)<\/div>/g;
+const HTML_TAG_RE = /<[^>]+>/g;
 
 export interface Dust2ProviderOptions {
   fetcher?: TextFetcher;
   nowProvider?: () => Date;
   minIntervalMs?: number;
   rosterFallback?: (teamNameOrId: string) => Promise<string[]>;
-}
-
-function decodeHtml(raw: string): string {
-  return raw
-    .replaceAll('&amp;', '&')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&nbsp;', ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function isTbdTeam(name: string): boolean {
@@ -52,38 +51,38 @@ export function parseDust2MatchListHtml(
     const classPrefixEnd = card.indexOf('>');
     const cardClasses = classPrefixEnd >= 0 ? card.slice(0, classPrefixEnd) : '';
 
-    const hrefMatch = /href="\/matches\/(\d+)\//.exec(card);
+    const hrefMatch = LIST_HREF_RE.exec(card);
     const numericId = hrefMatch?.[1];
     if (!numericId || seenIds.has(numericId)) continue;
 
-    const timeMatch = /data-item-entry-time="(\d{10,13})"/.exec(card);
+    const timeMatch = LIST_TIME_RE.exec(card);
     const rawTs = timeMatch?.[1] ? Number(timeMatch[1]) : NaN;
     const ms = timeMatch?.[1] && timeMatch[1].length <= 10 ? rawTs * 1000 : rawTs;
     const scheduledStartUtc = Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : '';
     if (!scheduledStartUtc) continue;
 
-    const teamNames = [...card.matchAll(/class="match-team-name[^"]*">([^<]+)</g)].map((m) =>
-      decodeHtml(m[1] ?? '')
-    );
+    const teamNames: string[] = [];
+    for (const m of card.matchAll(LIST_TEAM_NAME_RE)) {
+      teamNames.push(decodeHtmlEntities(m[1] ?? ''));
+    }
     const homeName = teamNames[0] ?? '';
     const awayName = teamNames[1] ?? '';
     if (isTbdTeam(homeName) || isTbdTeam(awayName)) continue;
 
-    const eventNameMatch =
-      /class="match-event-name[^"]*">([^<]+)</.exec(card) ??
-      /class="match-event"[\s\S]*?<img[^>]+alt="([^"]+)"/.exec(card);
-    const tournamentName = eventNameMatch?.[1] ? decodeHtml(eventNameMatch[1]) : 'CS2 Esports';
+    const eventNameMatch = LIST_EVENT_NAME_RE.exec(card) ?? LIST_EVENT_ALT_RE.exec(card);
+    const tournamentName = eventNameMatch?.[1] ? decodeHtmlEntities(eventNameMatch[1]) : 'CS2 Esports';
 
-    const resultScores = [...card.matchAll(/class="match-team match-result[^"]*">(\d+)</g)].map(
-      (m) => Number.parseInt(m[1] ?? '0', 10)
-    );
+    const resultScores: number[] = [];
+    for (const m of card.matchAll(LIST_SCORE_RE)) {
+      resultScores.push(Number.parseInt(m[1] ?? '0', 10));
+    }
     const hasScores = resultScores.length >= 2;
     const homeScore = hasScores ? resultScores[0]! : 0;
     const awayScore = hasScores ? resultScores[1]! : 0;
 
     const isLive =
       mode === 'upcoming' &&
-      (/\blive\b/i.test(cardClasses) || /class="match-live/.test(card));
+      (LIST_LIVE_RE.test(cardClasses) || LIST_LIVE_CLASS_RE.test(card));
     const status: MatchStatus =
       mode === 'results' || hasScores ? 'FINAL' : isLive ? 'IN_PROGRESS' : 'SCHEDULED';
 
@@ -145,13 +144,15 @@ export function parseDust2LineupHtml(
   const blocks = section.split('class="standard-box lineup-container').slice(1, 3);
 
   const parsed = blocks.map((block) => {
-    const tName = /class="lineup-team-name[^"]*">([^<]+)</.exec(block)?.[1];
-    const players = [...block.matchAll(/class="lineup-player-nickname[^"]*">([\s\S]*?)<\/div>/g)]
-      .map((m) => decodeHtml((m[1] ?? '').replace(/<[^>]+>/g, '')))
-      .filter(Boolean)
-      .slice(0, 5)
-      .map((name) => ({ name }));
-    return { teamName: tName ? decodeHtml(tName) : '', players };
+    const tName = LINEUP_TEAM_NAME_RE.exec(block)?.[1];
+    const players: Array<{ name: string }> = [];
+    for (const m of block.matchAll(LINEUP_PLAYER_RE)) {
+      const name = decodeHtmlEntities((m[1] ?? '').replace(HTML_TAG_RE, ''));
+      if (!name) continue;
+      players.push({ name });
+      if (players.length >= 5) break;
+    }
+    return { teamName: tName ? decodeHtmlEntities(tName) : '', players };
   });
 
   const homePlayers = parsed[0]?.players ?? [];

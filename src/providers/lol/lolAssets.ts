@@ -1,13 +1,11 @@
-import { limitConcurrency } from '../http.js';
+import { fetchCachedImageDataUri, normalizeImageAssetUrl } from '../imageCache.js';
 import { normalizeChampionLookupKey, registerChampionZhTw } from './championNamesZhTw.js';
 import type { LolSeriesSummary } from './lolSeriesSummary.js';
 
 const DDRAGON_VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 const FALLBACK_DDRAGON_VERSION = '16.24.1';
+const LOL_ASSET_USER_AGENT = 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)';
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-const MAX_IMAGE_CACHE_ENTRIES = 160;
-const MAX_IMAGE_CACHE_BYTES = 8 * 1024 * 1024;
-const imageSlot = limitConcurrency(8);
 const ASSET_FETCH_TIMEOUT_MS = 6000;
 
 const MANUAL_CHAMPION_KEY_MAP: Record<string, string> = {
@@ -50,129 +48,24 @@ export function createEmptyLolChartAssets(): LolChartAssetBundle {
 }
 
 export function normalizeAssetUrl(rawUrl: string | null | undefined): string | null {
-  const trimmed = rawUrl?.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.startsWith('http://')) {
-    return `https://${trimmed.slice('http://'.length)}`;
-  }
-  return trimmed;
+  return normalizeImageAssetUrl(rawUrl, { allowNonHttpUrl: true });
 }
 
-interface CachedImageEntry {
-  dataUri: string | null;
-  bytes: number;
-}
-
-const imageDataUriCache = new Map<string, CachedImageEntry>();
-const inFlightImageFetches = new Map<string, Promise<string | null>>();
-let imageCacheBytes = 0;
 let cachedDdragonMeta: { version: string; championKeyByNorm: Map<string, string> } | null = null;
 let inFlightDdragonMeta: Promise<{
   version: string;
   championKeyByNorm: Map<string, string>;
 }> | null = null;
 
-function setBoundedCache(url: string, dataUri: string | null): void {
-  const existing = imageDataUriCache.get(url);
-  if (existing) {
-    imageCacheBytes -= existing.bytes;
-    imageDataUriCache.delete(url);
-  }
-
-  const entryBytes = dataUri ? Buffer.byteLength(dataUri, 'utf8') : 0;
-  while (
-    imageDataUriCache.size >= MAX_IMAGE_CACHE_ENTRIES ||
-    (imageDataUriCache.size > 0 && imageCacheBytes + entryBytes > MAX_IMAGE_CACHE_BYTES)
-  ) {
-    const oldestKey = imageDataUriCache.keys().next().value;
-    if (oldestKey === undefined) {
-      break;
-    }
-    const oldest = imageDataUriCache.get(oldestKey);
-    if (oldest) {
-      imageCacheBytes -= oldest.bytes;
-    }
-    imageDataUriCache.delete(oldestKey);
-  }
-
-  imageDataUriCache.set(url, { dataUri, bytes: entryBytes });
-  imageCacheBytes += entryBytes;
-}
-
-function detectImageMimeType(buf: Buffer, headerContentType: string | null): string | null {
-  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return 'image/png';
-  }
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  const cleanHeader = headerContentType?.split(';')[0]?.trim().toLowerCase() ?? '';
-  if (cleanHeader.startsWith('image/')) {
-    return cleanHeader;
-  }
-  return null;
-}
-
-async function fetchImageDataUri(rawUrl: string | null | undefined): Promise<string | null> {
-  const url = normalizeAssetUrl(rawUrl);
-  if (!url) {
-    return null;
-  }
-  const cached = imageDataUriCache.get(url);
-  if (cached !== undefined) {
-    imageDataUriCache.delete(url);
-    imageDataUriCache.set(url, cached);
-    return cached.dataUri;
-  }
-  const existingInFlight = inFlightImageFetches.get(url);
-  if (existingInFlight) {
-    return existingInFlight;
-  }
-
-  const task = imageSlot(async (): Promise<string | null> => {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'SportReporterBot/0.2 (+https://github.com/JustinBSG/Sport_Reporter)',
-        },
-        signal: AbortSignal.timeout(ASSET_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok || Number(res.headers.get('content-length')) > MAX_IMAGE_BYTES) {
-        await res.body?.cancel();
-        if (res.ok || res.status === 404) setBoundedCache(url, null);
-        return null;
-      }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) {
-        setBoundedCache(url, null);
-        return null;
-      }
-      const mime = detectImageMimeType(buf, res.headers.get('content-type'));
-      if (!mime) {
-        setBoundedCache(url, null);
-        return null;
-      }
-      const dataUri = `data:${mime};base64,${buf.toString('base64')}`;
-      setBoundedCache(url, dataUri);
-      return dataUri;
-    } catch {
-      return null;
-    }
-  }).finally(() => {
-    inFlightImageFetches.delete(url);
+function fetchImageDataUri(rawUrl: string | null | undefined): Promise<string | null> {
+  return fetchCachedImageDataUri(rawUrl, {
+    userAgent: LOL_ASSET_USER_AGENT,
+    maxBytes: MAX_IMAGE_BYTES,
+    timeoutMs: ASSET_FETCH_TIMEOUT_MS,
+    allowWebp: true,
+    allowAnyImageHeader: true,
+    allowNonHttpUrl: true,
   });
-
-  inFlightImageFetches.set(url, task);
-  return task;
 }
 
 async function getDdragonMetadata(): Promise<{
@@ -296,10 +189,16 @@ export async function loadLolChartAssets(
   }
 
   for (const game of targetGames) {
-    for (const champ of [...game.blueTeam.bans, ...game.redTeam.bans]) {
+    for (const champ of game.blueTeam.bans) {
       if (champ) iconChampions.add(champ);
     }
-    for (const player of [...game.blueTeam.players, ...game.redTeam.players]) {
+    for (const champ of game.redTeam.bans) {
+      if (champ) iconChampions.add(champ);
+    }
+    for (const player of game.blueTeam.players) {
+      if (player.champion) iconChampions.add(player.champion);
+    }
+    for (const player of game.redTeam.players) {
       if (player.champion) iconChampions.add(player.champion);
     }
     if (game.blueTeam.logoUrl) {

@@ -24,8 +24,9 @@ import { MatchRepository } from '../src/db/matches.js';
 import { NewsRepository } from '../src/db/news.js';
 import { SettingsRepository } from '../src/db/repositories.js';
 import { SubscriptionRepository } from '../src/db/subscriptions.js';
+import { filterCs2NewsForTeam } from '../src/providers/cs2/newsProvider.js';
 import { parseNbaTransactions, parseRssItems } from '../src/providers/nba/newsProvider.js';
-import { parseRssOrAtomEntries } from '../src/providers/xml.js';
+import { decodeHtmlEntities, parseRssOrAtomEntries } from '../src/providers/xml.js';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
@@ -1121,5 +1122,24 @@ describe('News & Transaction Deduplication', () => {
     expect(txField?.value).toContain('Fresh TwoWay');
     expect(txField?.value).not.toContain('Old Cut');
     db.close();
+  });
+
+  it('decodes HTML entities with fast-path and preserves cached CS2 team alias boundaries', () => {
+    expect(decodeHtmlEntities('  Clean   headline  text  ')).toBe('Clean headline text');
+    expect(
+      decodeHtmlEntities('FURIA &amp; NAVI&#39;s &quot;Major&quot;&nbsp;&lt;Final&gt; &apos;26&apos;')
+    ).toBe('FURIA & NAVI\'s "Major" <Final> \'26\'');
+
+    const items = [
+      { itemKey: '1', source: 'hltv_rss' as const, headline: 'G2 advance to semifinals', url: null, publishedAt: '2026-12-21T10:00:00Z' },
+      { itemKey: '2', source: 'hltv_rss' as const, headline: 'A big win in pg20 regional play', url: null, publishedAt: '2026-12-21T10:00:00Z' },
+      { itemKey: '3', source: 'hltv_rss' as const, headline: 'CustomTagOrg sign rifler', url: null, publishedAt: '2026-12-21T10:00:00Z' },
+    ];
+    // Repeated calls hit teamPatternCache while preserving exact case & boundary safety
+    expect(filterCs2NewsForTeam(items, 'G2').map((i) => i.itemKey)).toEqual(['1']);
+    expect(filterCs2NewsForTeam(items, 'G2').map((i) => i.itemKey)).toEqual(['1']);
+    // extraAliases bypasses default cache cleanly without poisoning default lookup
+    expect(filterCs2NewsForTeam(items, 'G2', ['CustomTagOrg']).map((i) => i.itemKey)).toEqual(['1', '3']);
+    expect(filterCs2NewsForTeam(items, 'G2').map((i) => i.itemKey)).toEqual(['1']);
   });
 });

@@ -52,17 +52,7 @@ function formatDecimalOneOrDash(val: number | null, suffix = ''): string {
 }
 
 function renderVctSparkSvg(cx: number, cy: number, scale: number, color = WHITE): string {
-  const parts = [
-    // Left and right outer chevrons
-    `<polygon points="-32,-11 -24,-18 -6,0 -24,18 -32,11 -20,0" fill="${color}"/>`,
-    `<polygon points="32,-11 24,-18 6,0 24,18 32,11 20,0" fill="${color}"/>`,
-    // Upper and lower diagonal blades
-    `<polygon points="-16,-31 -7,-31 0,-11 -8,-6" fill="${color}"/>`,
-    `<polygon points="16,-31 7,-31 0,-11 8,-6" fill="${color}"/>`,
-    `<polygon points="-16,31 -7,31 0,11 -8,6" fill="${color}"/>`,
-    `<polygon points="16,31 7,31 0,11 8,6" fill="${color}"/>`,
-  ].join('');
-  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${parts}</g>`;
+  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})"><polygon points="-32,-11 -24,-18 -6,0 -24,18 -32,11 -20,0" fill="${color}"/><polygon points="32,-11 24,-18 6,0 24,18 32,11 20,0" fill="${color}"/><polygon points="-16,-31 -7,-31 0,-11 -8,-6" fill="${color}"/><polygon points="16,-31 7,-31 0,-11 8,-6" fill="${color}"/><polygon points="-16,31 -7,31 0,11 -8,6" fill="${color}"/><polygon points="16,31 7,31 0,11 8,6" fill="${color}"/></g>`;
 }
 
 function renderTeamLogoBox(
@@ -91,34 +81,15 @@ function renderRoundMethodIconSvg(
   color: string,
   cutoutColor: string
 ): string {
-  let inner = '';
+  let inner: string;
   if (method === 'elim') {
-    // Valorant scoreboard Skull (elimination)
-    inner = [
-      `<path d="M0 -6.2 C3.8 -6.2 6.2 -3.6 6.2 -0.3 C6.2 1.8 5.1 3.3 3.7 4.1 L3.7 6.0 L1.8 6.0 L1.8 4.6 L0.6 4.6 L0.6 6.0 L-0.6 6.0 L-0.6 4.6 L-1.8 4.6 L-1.8 6.0 L-3.7 6.0 L-3.7 4.1 C-5.1 3.3 -6.2 1.8 -6.2 -0.3 C-6.2 -3.6 -3.8 -6.2 0 -6.2 Z" fill="${color}"/>`,
-      `<circle cx="-2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
-      `<circle cx="2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
-      `<path d="M0 1.0 L0.9 2.7 L-0.9 2.7 Z" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<path d="M0 -6.2 C3.8 -6.2 6.2 -3.6 6.2 -0.3 C6.2 1.8 5.1 3.3 3.7 4.1 L3.7 6.0 L1.8 6.0 L1.8 4.6 L0.6 4.6 L0.6 6.0 L-0.6 6.0 L-0.6 4.6 L-1.8 4.6 L-1.8 6.0 L-3.7 6.0 L-3.7 4.1 C-5.1 3.3 -6.2 1.8 -6.2 -0.3 C-6.2 -3.6 -3.8 -6.2 0 -6.2 Z" fill="${color}"/><circle cx="-2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/><circle cx="2.3" cy="-0.6" r="1.45" fill="${cutoutColor}"/><path d="M0 1.0 L0.9 2.7 L-0.9 2.7 Z" fill="${cutoutColor}"/>`;
   } else if (method === 'defuse') {
-    // Valorant scoreboard Defuser / Pliers (spike defused)
-    inner = [
-      `<path d="M-2.2 -6.0 C-4.8 -4.0 -4.8 -0.8 -1.6 0.6 L-4.8 5.6 L-2.6 6.2 L0 1.8 L2.6 6.2 L4.8 5.6 L1.6 0.6 C4.8 -0.8 4.8 -4.0 2.2 -6.0 L1.2 -4.6 C2.7 -3.4 2.5 -1.4 0 -0.8 C-2.5 -1.4 -2.7 -3.4 -1.2 -4.6 Z" fill="${color}"/>`,
-      `<circle cx="0" cy="0.3" r="1.1" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<path d="M-2.2 -6.0 C-4.8 -4.0 -4.8 -0.8 -1.6 0.6 L-4.8 5.6 L-2.6 6.2 L0 1.8 L2.6 6.2 L4.8 5.6 L1.6 0.6 C4.8 -0.8 4.8 -4.0 2.2 -6.0 L1.2 -4.6 C2.7 -3.4 2.5 -1.4 0 -0.8 C-2.5 -1.4 -2.7 -3.4 -1.2 -4.6 Z" fill="${color}"/><circle cx="0" cy="0.3" r="1.1" fill="${cutoutColor}"/>`;
   } else if (method === 'boom') {
-    // Valorant scoreboard Spike Detonation starburst
-    inner = [
-      `<polygon points="0,-6.6 1.7,-2.2 6.2,-3.6 2.8,-0.2 6.6,2.2 1.9,2.2 2.4,6.4 0,3.0 -2.4,6.4 -1.9,2.2 -6.6,2.2 -2.8,-0.2 -6.2,-3.6 -1.7,-2.2" fill="${color}"/>`,
-      `<circle cx="0" cy="0.1" r="1.5" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<polygon points="0,-6.6 1.7,-2.2 6.2,-3.6 2.8,-0.2 6.6,2.2 1.9,2.2 2.4,6.4 0,3.0 -2.4,6.4 -1.9,2.2 -6.6,2.2 -2.8,-0.2 -6.2,-3.6 -1.7,-2.2" fill="${color}"/><circle cx="0" cy="0.1" r="1.5" fill="${cutoutColor}"/>`;
   } else if (method === 'time') {
-    // Valorant scoreboard Stopwatch / Clock (time expired)
-    inner = [
-      `<rect x="-1.8" y="-6.6" width="3.6" height="1.4" rx="0.6" fill="${color}"/>`,
-      `<circle cx="0" cy="0.8" r="5.2" fill="none" stroke="${color}" stroke-width="1.7"/>`,
-      `<polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
-    ].join('');
+    inner = `<rect x="-1.8" y="-6.6" width="3.6" height="1.4" rx="0.6" fill="${color}"/><circle cx="0" cy="0.8" r="5.2" fill="none" stroke="${color}" stroke-width="1.7"/><polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
   } else {
     return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(3.4 * scale).toFixed(1)}" fill="${color}"/>`;
   }
@@ -132,51 +103,15 @@ function renderVctStatIconSvg(
   cy: number
 ): string {
   if (kind === 'firstKills') {
-    // Angular champagne-gold shield-skull
-    const inner = [
-      `<path d="M0 -13 L11 -8 L10 3 L5.5 9.5 L3.5 13 L-3.5 13 L-5.5 9.5 L-10 3 L-11 -8 Z" fill="${GOLD}"/>`,
-      `<polygon points="-6.5,-2 -2,-0.5 -2,3.5 -6.5,2.5" fill="${SURFACE}"/>`,
-      `<polygon points="6.5,-2 2,-0.5 2,3.5 6.5,2.5" fill="${SURFACE}"/>`,
-      `<polygon points="0,3.5 2,7.5 -2,7.5" fill="${SURFACE}"/>`,
-      `<rect x="-2.2" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/>`,
-      `<rect x="1.0" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/>`,
-    ].join('');
-    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+    return `<g transform="translate(${cx},${cy})"><path d="M0 -13 L11 -8 L10 3 L5.5 9.5 L3.5 13 L-3.5 13 L-5.5 9.5 L-10 3 L-11 -8 Z" fill="${GOLD}"/><polygon points="-6.5,-2 -2,-0.5 -2,3.5 -6.5,2.5" fill="${SURFACE}"/><polygon points="6.5,-2 2,-0.5 2,3.5 6.5,2.5" fill="${SURFACE}"/><polygon points="0,3.5 2,7.5 -2,7.5" fill="${SURFACE}"/><rect x="-2.2" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/><rect x="1.0" y="9.8" width="1.2" height="3.2" fill="${SURFACE}"/></g>`;
   }
   if (kind === 'thrifties') {
-    // Thick gold ring with 4 short diagonal prongs (Credits emblem)
-    const inner = [
-      `<circle cx="0" cy="0" r="8.2" fill="none" stroke="${GOLD}" stroke-width="3.6"/>`,
-      `<line x1="-6.8" y1="-6.8" x2="-11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
-      `<line x1="6.8" y1="-6.8" x2="11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
-      `<line x1="-6.8" y1="6.8" x2="-11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
-      `<line x1="6.8" y1="6.8" x2="11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/>`,
-    ].join('');
-    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+    return `<g transform="translate(${cx},${cy})"><circle cx="0" cy="0" r="8.2" fill="none" stroke="${GOLD}" stroke-width="3.6"/><line x1="-6.8" y1="-6.8" x2="-11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/><line x1="6.8" y1="-6.8" x2="11.5" y2="-11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/><line x1="-6.8" y1="6.8" x2="-11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/><line x1="6.8" y1="6.8" x2="11.5" y2="11.5" stroke="${GOLD}" stroke-width="3.0" stroke-linecap="square"/></g>`;
   }
   if (kind === 'postPlants') {
-    // Inverted gold triangle with 3 dark inner circles (Spike emblem)
-    const inner = [
-      `<polygon points="-13,-10 13,-10 0,13" fill="${GOLD}"/>`,
-      `<circle cx="-4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/>`,
-      `<circle cx="4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/>`,
-      `<circle cx="0" cy="3.8" r="2.6" fill="${SURFACE}"/>`,
-      `<line x1="-1.8" y1="-3.8" x2="1.8" y2="-3.8" stroke="${SURFACE}" stroke-width="1.2"/>`,
-      `<line x1="-3.1" y1="-1.5" x2="-1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/>`,
-      `<line x1="3.1" y1="-1.5" x2="1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/>`,
-    ].join('');
-    return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+    return `<g transform="translate(${cx},${cy})"><polygon points="-13,-10 13,-10 0,13" fill="${GOLD}"/><circle cx="-4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/><circle cx="4.2" cy="-3.8" r="2.6" fill="${SURFACE}"/><circle cx="0" cy="3.8" r="2.6" fill="${SURFACE}"/><line x1="-1.8" y1="-3.8" x2="1.8" y2="-3.8" stroke="${SURFACE}" stroke-width="1.2"/><line x1="-3.1" y1="-1.5" x2="-1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/><line x1="3.1" y1="-1.5" x2="1.2" y2="1.7" stroke="${SURFACE}" stroke-width="1.2"/></g>`;
   }
-  // Clutches: 4-corner gold tactical diamond crosshair
-  const inner = [
-    `<path d="M-12 -3 L-12 -12 L-3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
-    `<path d="M12 -3 L12 -12 L3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
-    `<path d="M-12 3 L-12 12 L-3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
-    `<path d="M12 3 L12 12 L3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/>`,
-    `<polygon points="0,-6 6,0 0,6 -6,0" fill="${GOLD}"/>`,
-    `<circle cx="0" cy="0" r="2" fill="${SURFACE}"/>`,
-  ].join('');
-  return `<g transform="translate(${cx},${cy})">${inner}</g>`;
+  return `<g transform="translate(${cx},${cy})"><path d="M-12 -3 L-12 -12 L-3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/><path d="M12 -3 L12 -12 L3 -12" fill="none" stroke="${GOLD}" stroke-width="2.6"/><path d="M-12 3 L-12 12 L-3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/><path d="M12 3 L12 12 L3 12" fill="none" stroke="${GOLD}" stroke-width="2.6"/><polygon points="0,-6 6,0 0,6 -6,0" fill="${GOLD}"/><circle cx="0" cy="0" r="2" fill="${SURFACE}"/></g>`;
 }
 
 function renderVctHeaderSvg(

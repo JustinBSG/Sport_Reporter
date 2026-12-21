@@ -70,25 +70,8 @@ function condensedTextSvg(
   return `<g transform="translate(${cx},${y}) scale(${scaleX},1)"><text x="0" y="0" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="700" fill="${fill}" letter-spacing="${letterSpacing}">${escapeXml(text)}</text></g>`;
 }
 
-function renderPglBackdropSvg(
-  badgeTop: string,
-  badgeBottom: string,
-  uid: string
-): string {
-  const nodes: string[] = [
-    `<defs>`,
-    `  <radialGradient id="pgl-glow-${uid}" cx="50%" cy="62%" r="68%">`,
-    `    <stop offset="0%" stop-color="${BG_GLOW}"/>`,
-    `    <stop offset="48%" stop-color="${BG_MID}"/>`,
-    `    <stop offset="100%" stop-color="${BG_OUTER}"/>`,
-    `  </radialGradient>`,
-    `  <linearGradient id="pgl-stage-${uid}" x1="0" y1="0" x2="0" y2="1">`,
-    `    <stop offset="0%" stop-color="${CRIMSON}" stop-opacity="0"/>`,
-    `    <stop offset="100%" stop-color="${CRIMSON}" stop-opacity="0.20"/>`,
-    `  </linearGradient>`,
-    `</defs>`,
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#pgl-glow-${uid})"/>`,
-  ];
+const PGL_BACKDROP_STATIC_SVG = (() => {
+  const nodes: string[] = [];
 
   // Subtle checkerboard accents in top corners (PGL broadcast texture)
   const tileSize = 36;
@@ -103,64 +86,92 @@ function renderPglBackdropSvg(
     }
   }
 
-  // Subtle crimson perspective stage grid along bottom
-  nodes.push(`<rect x="0" y="510" width="${WIDTH}" height="165" fill="url(#pgl-stage-${uid})"/>`);
-  for (let i = -6; i <= 6; i += 1) {
-    const bx = 600 + i * 115;
-    nodes.push(
-      `<line x1="${600 + i * 32}" y1="510" x2="${bx}" y2="${HEIGHT}" stroke="${CRIMSON}" stroke-opacity="0.14" stroke-width="1"/>`
-    );
-  }
-  for (const hy of [542, 578, 618, 654]) {
-    nodes.push(
-      `<line x1="0" y1="${hy}" x2="${WIDTH}" y2="${hy}" stroke="${CRIMSON}" stroke-opacity="0.11" stroke-width="1"/>`
-    );
-  }
+  // Subtle crimson perspective stage grid along bottom (placeholder slot for gradient rect spliced in)
+  return {
+    corners: nodes.join('\n'),
+    stageGridAndChrome: (() => {
+      const chrome: string[] = [];
+      for (let i = -6; i <= 6; i += 1) {
+        const bx = 600 + i * 115;
+        chrome.push(
+          `<line x1="${600 + i * 32}" y1="510" x2="${bx}" y2="${HEIGHT}" stroke="${CRIMSON}" stroke-opacity="0.14" stroke-width="1"/>`
+        );
+      }
+      for (const hy of [542, 578, 618, 654]) {
+        chrome.push(
+          `<line x1="0" y1="${hy}" x2="${WIDTH}" y2="${hy}" stroke="${CRIMSON}" stroke-opacity="0.11" stroke-width="1"/>`
+        );
+      }
 
-  // Outer HUD crosshairs (+)
-  for (const [cx, cy] of [
-    [22, 170],
-    [1178, 170],
-    [22, 520],
-    [1178, 520],
-  ] as const) {
-    nodes.push(
-      `<line x1="${cx - 6}" y1="${cy}" x2="${cx + 6}" y2="${cy}" stroke="${WHITE}" stroke-opacity="0.72" stroke-width="1.5"/>`,
-      `<line x1="${cx}" y1="${cy - 6}" x2="${cx}" y2="${cy + 6}" stroke="${WHITE}" stroke-opacity="0.72" stroke-width="1.5"/>`
-    );
-  }
+      // Outer HUD crosshairs (+)
+      for (const [cx, cy] of [
+        [22, 170],
+        [1178, 170],
+        [22, 520],
+        [1178, 520],
+      ] as const) {
+        chrome.push(
+          `<line x1="${cx - 6}" y1="${cy}" x2="${cx + 6}" y2="${cy}" stroke="${WHITE}" stroke-opacity="0.72" stroke-width="1.5"/>`,
+          `<line x1="${cx}" y1="${cy - 6}" x2="${cx}" y2="${cy + 6}" stroke="${WHITE}" stroke-opacity="0.72" stroke-width="1.5"/>`
+        );
+      }
 
-  // Corner L-brackets
-  nodes.push(
-    `<polyline points="22,26 22,14 34,14" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="1.5"/>`,
-    `<polyline points="1166,14 1178,14 1178,26" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="1.5"/>`,
-    `<polyline points="22,649 22,661 34,661" fill="none" stroke="${WHITE}" stroke-opacity="0.78" stroke-width="2"/>`,
-    `<polyline points="1166,661 1178,661 1178,649" fill="none" stroke="${WHITE}" stroke-opacity="0.78" stroke-width="2"/>`
-  );
+      // Corner L-brackets
+      chrome.push(
+        `<polyline points="22,26 22,14 34,14" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="1.5"/>`,
+        `<polyline points="1166,14 1178,14 1178,26" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="1.5"/>`,
+        `<polyline points="22,649 22,661 34,661" fill="none" stroke="${WHITE}" stroke-opacity="0.78" stroke-width="2"/>`,
+        `<polyline points="1166,661 1178,661 1178,649" fill="none" stroke="${WHITE}" stroke-opacity="0.78" stroke-width="2"/>`
+      );
 
-  // Centered dashed horizontal ticker strip at bottom
-  for (let i = 0; i < 11; i += 1) {
-    const tx = 536 + i * 12;
-    const isCenter = i === 5;
-    nodes.push(
-      `<rect x="${tx}" y="${isCenter ? 658 : 659}" width="${isCenter ? 9 : 7}" height="${isCenter ? 4 : 3}" fill="${isCenter ? CRIMSON_BRIGHT : WHITE}" fill-opacity="${isCenter ? '0.95' : '0.68'}"/>`
-    );
-  }
+      // Centered dashed horizontal ticker strip at bottom
+      for (let i = 0; i < 11; i += 1) {
+        const tx = 536 + i * 12;
+        const isCenter = i === 5;
+        chrome.push(
+          `<rect x="${tx}" y="${isCenter ? 658 : 659}" width="${isCenter ? 9 : 7}" height="${isCenter ? 4 : 3}" fill="${isCenter ? CRIMSON_BRIGHT : WHITE}" fill-opacity="${isCenter ? '0.95' : '0.68'}"/>`
+        );
+      }
 
-  // Clean CS2 event credential badge in top-right (no sponsor logos)
-  nodes.push(
-    `<rect x="1123" y="0" width="12" height="16" fill="${WHITE}" fill-opacity="0.78"/>`,
-    `<rect x="1100" y="14" width="58" height="60" rx="5" fill="${WHITE}" fill-opacity="0.96"/>`,
-    `<rect x="1100" y="14" width="58" height="16" rx="4" fill="${CRIMSON}"/>`,
-    `<rect x="1100" y="24" width="58" height="6" fill="${CRIMSON}"/>`,
+      // Top-right badge shell (dynamic labels inserted after)
+      chrome.push(
+        `<rect x="1123" y="0" width="12" height="16" fill="${WHITE}" fill-opacity="0.78"/>`,
+        `<rect x="1100" y="14" width="58" height="60" rx="5" fill="${WHITE}" fill-opacity="0.96"/>`,
+        `<rect x="1100" y="14" width="58" height="16" rx="4" fill="${CRIMSON}"/>`,
+        `<rect x="1100" y="24" width="58" height="6" fill="${CRIMSON}"/>`
+      );
+      return chrome.join('\n');
+    })(),
+    badgeFooter: `<rect x="1110" y="60" width="38" height="2.5" fill="${TEXT_DARK}" fill-opacity="0.65"/>\n<rect x="1116" y="65" width="26" height="2" fill="${CRIMSON}" fill-opacity="0.8"/>`,
+  };
+})();
+
+function renderPglBackdropSvg(
+  badgeTop: string,
+  badgeBottom: string,
+  uid: string
+): string {
+  return [
+    `<defs>`,
+    `  <radialGradient id="pgl-glow-${uid}" cx="50%" cy="62%" r="68%">`,
+    `    <stop offset="0%" stop-color="${BG_GLOW}"/>`,
+    `    <stop offset="48%" stop-color="${BG_MID}"/>`,
+    `    <stop offset="100%" stop-color="${BG_OUTER}"/>`,
+    `  </radialGradient>`,
+    `  <linearGradient id="pgl-stage-${uid}" x1="0" y1="0" x2="0" y2="1">`,
+    `    <stop offset="0%" stop-color="${CRIMSON}" stop-opacity="0"/>`,
+    `    <stop offset="100%" stop-color="${CRIMSON}" stop-opacity="0.20"/>`,
+    `  </linearGradient>`,
+    `</defs>`,
+    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#pgl-glow-${uid})"/>`,
+    PGL_BACKDROP_STATIC_SVG.corners,
+    `<rect x="0" y="510" width="${WIDTH}" height="165" fill="url(#pgl-stage-${uid})"/>`,
+    PGL_BACKDROP_STATIC_SVG.stageGridAndChrome,
     `<text x="1129" y="26" text-anchor="middle" font-family="${FONT}" font-size="8.5" font-weight="700" fill="${WHITE}" letter-spacing="0.8">${escapeXml(badgeTop)}</text>`,
     `<rect x="1108" y="36" width="42" height="18" rx="3" fill="${BG_MID}"/>`,
     `<text x="1129" y="48.5" text-anchor="middle" font-family="${FONT}" font-size="9.5" font-weight="700" fill="${WHITE}" letter-spacing="0.5">${escapeXml(badgeBottom)}</text>`,
-    `<rect x="1110" y="60" width="38" height="2.5" fill="${TEXT_DARK}" fill-opacity="0.65"/>`,
-    `<rect x="1116" y="65" width="26" height="2" fill="${CRIMSON}" fill-opacity="0.8"/>`
-  );
-
-  return nodes.join('\n');
+    PGL_BACKDROP_STATIC_SVG.badgeFooter,
+  ].join('\n');
 }
 
 function renderCs2SideIconSvg(
@@ -171,18 +182,9 @@ function renderCs2SideIconSvg(
   color: string
 ): string {
   if (side === 'ct') {
-    const inner = [
-      `<path d="M0 -7.2 L5.8 -4.4 L5.0 1.8 C4.2 5.0 2.0 6.8 0 7.6 C-2.0 6.8 -4.2 5.0 -5.0 1.8 L-5.8 -4.4 Z" fill="${color}"/>`,
-      `<line x1="0" y1="-3.4" x2="0" y2="3.8" stroke="#081a33" stroke-width="1.5"/>`,
-      `<line x1="-3.1" y1="-0.2" x2="3.1" y2="-0.2" stroke="#081a33" stroke-width="1.5"/>`,
-    ].join('');
-    return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${inner}</g>`;
+    return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})"><path d="M0 -7.2 L5.8 -4.4 L5.0 1.8 C4.2 5.0 2.0 6.8 0 7.6 C-2.0 6.8 -4.2 5.0 -5.0 1.8 L-5.8 -4.4 Z" fill="${color}"/><line x1="0" y1="-3.4" x2="0" y2="3.8" stroke="#081a33" stroke-width="1.5"/><line x1="-3.1" y1="-0.2" x2="3.1" y2="-0.2" stroke="#081a33" stroke-width="1.5"/></g>`;
   }
-  const inner = [
-    `<circle cx="0" cy="0" r="6.8" fill="${color}"/>`,
-    `<polygon points="0,-4.7 1.25,-1.5 4.6,-1.5 1.9,0.55 2.9,3.9 0,1.9 -2.9,3.9 -1.9,0.55 -4.6,-1.5 -1.25,-1.5" fill="#2c1d02"/>`,
-  ].join('');
-  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})">${inner}</g>`;
+  return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(${scale.toFixed(2)})"><circle cx="0" cy="0" r="6.8" fill="${color}"/><polygon points="0,-4.7 1.25,-1.5 4.6,-1.5 1.9,0.55 2.9,3.9 0,1.9 -2.9,3.9 -1.9,0.55 -4.6,-1.5 -1.25,-1.5" fill="#2c1d02"/></g>`;
 }
 
 function renderCs2MethodIconSvg(
@@ -193,30 +195,15 @@ function renderCs2MethodIconSvg(
   color: string,
   cutoutColor: string
 ): string {
-  let inner = '';
+  let inner: string;
   if (method === 'elim') {
-    inner = [
-      `<path d="M0 -6.4 C3.8 -6.4 6.2 -3.8 6.2 -0.3 C6.2 1.8 5.0 3.3 3.6 4.1 L3.6 6.0 L1.7 6.0 L1.7 4.6 L0.6 4.6 L0.6 6.0 L-0.6 6.0 L-0.6 4.6 L-1.7 4.6 L-1.7 6.0 L-3.6 6.0 L-3.6 4.1 C-5.0 3.3 -6.2 1.8 -6.2 -0.3 C-6.2 -3.8 -3.8 -6.4 0 -6.4 Z" fill="${color}"/>`,
-      `<circle cx="-2.2" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
-      `<circle cx="2.2" cy="-0.6" r="1.45" fill="${cutoutColor}"/>`,
-      `<path d="M0 1.0 L0.9 2.7 L-0.9 2.7 Z" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<path d="M0 -6.4 C3.8 -6.4 6.2 -3.8 6.2 -0.3 C6.2 1.8 5.0 3.3 3.6 4.1 L3.6 6.0 L1.7 6.0 L1.7 4.6 L0.6 4.6 L0.6 6.0 L-0.6 6.0 L-0.6 4.6 L-1.7 4.6 L-1.7 6.0 L-3.6 6.0 L-3.6 4.1 C-5.0 3.3 -6.2 1.8 -6.2 -0.3 C-6.2 -3.8 -3.8 -6.4 0 -6.4 Z" fill="${color}"/><circle cx="-2.2" cy="-0.6" r="1.45" fill="${cutoutColor}"/><circle cx="2.2" cy="-0.6" r="1.45" fill="${cutoutColor}"/><path d="M0 1.0 L0.9 2.7 L-0.9 2.7 Z" fill="${cutoutColor}"/>`;
   } else if (method === 'defuse') {
-    inner = [
-      `<path d="M-2.2 -6.0 C-4.8 -4.0 -4.8 -0.8 -1.6 0.6 L-4.8 5.6 L-2.6 6.2 L0 1.8 L2.6 6.2 L4.8 5.6 L1.6 0.6 C4.8 -0.8 4.8 -4.0 2.2 -6.0 L1.2 -4.6 C2.7 -3.4 2.5 -1.4 0 -0.8 C-2.5 -1.4 -2.7 -3.4 -1.2 -4.6 Z" fill="${color}"/>`,
-      `<circle cx="0" cy="0.3" r="1.05" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<path d="M-2.2 -6.0 C-4.8 -4.0 -4.8 -0.8 -1.6 0.6 L-4.8 5.6 L-2.6 6.2 L0 1.8 L2.6 6.2 L4.8 5.6 L1.6 0.6 C4.8 -0.8 4.8 -4.0 2.2 -6.0 L1.2 -4.6 C2.7 -3.4 2.5 -1.4 0 -0.8 C-2.5 -1.4 -2.7 -3.4 -1.2 -4.6 Z" fill="${color}"/><circle cx="0" cy="0.3" r="1.05" fill="${cutoutColor}"/>`;
   } else if (method === 'bomb') {
-    inner = [
-      `<polygon points="0,-6.8 1.7,-2.2 6.4,-3.6 2.9,-0.2 6.7,2.2 1.9,2.2 2.4,6.4 0,3.0 -2.4,6.4 -1.9,2.2 -6.7,2.2 -2.9,-0.2 -6.4,-3.6 -1.7,-2.2" fill="${color}"/>`,
-      `<circle cx="0" cy="0.1" r="1.45" fill="${cutoutColor}"/>`,
-    ].join('');
+    inner = `<polygon points="0,-6.8 1.7,-2.2 6.4,-3.6 2.9,-0.2 6.7,2.2 1.9,2.2 2.4,6.4 0,3.0 -2.4,6.4 -1.9,2.2 -6.7,2.2 -2.9,-0.2 -6.4,-3.6 -1.7,-2.2" fill="${color}"/><circle cx="0" cy="0.1" r="1.45" fill="${cutoutColor}"/>`;
   } else if (method === 'time') {
-    inner = [
-      `<rect x="-1.8" y="-6.6" width="3.6" height="1.4" rx="0.6" fill="${color}"/>`,
-      `<circle cx="0" cy="0.8" r="5.1" fill="none" stroke="${color}" stroke-width="1.7"/>`,
-      `<polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
-    ].join('');
+    inner = `<rect x="-1.8" y="-6.6" width="3.6" height="1.4" rx="0.6" fill="${color}"/><circle cx="0" cy="0.8" r="5.1" fill="none" stroke="${color}" stroke-width="1.7"/><polyline points="0,-2.2 0,0.9 2.6,2.1" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
   } else {
     return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(3.2 * scale).toFixed(1)}" fill="${color}"/>`;
   }
@@ -293,6 +280,10 @@ function renderSeriesMapStripSvg(
   const logoA = assets.teamLogos[series.teamA.id] ?? assets.teamLogos[series.teamA.code];
   const logoB = assets.teamLogos[series.teamB.id] ?? assets.teamLogos[series.teamB.code];
 
+  const mapByNumber = new Map<number, Cs2MapSummary>();
+  for (const m of series.maps) {
+    mapByNumber.set(m.mapNumber, m);
+  }
   const nodes: string[] = [];
 
   slots.forEach((slot, idx) => {
@@ -301,7 +292,7 @@ function renderSeriesMapStripSvg(
     const mapKey = normalizeCs2MapKey(slot.mapName);
     const mapImg = assets.mapImages[mapKey];
     const [fbTop, fbBot] = getMapFallbackGradient(slot.mapName);
-    const matchingMap = series.maps.find((m) => m.mapNumber === slot.mapNumber);
+    const matchingMap = mapByNumber.get(slot.mapNumber);
     const headerFill = isActive ? CRIMSON_BRIGHT : slot.played ? CRIMSON_DEEP : CRIMSON_DARK;
     const borderColor = isActive ? WHITE : slot.played ? CRIMSON_LINE : '#4a1317';
     const borderW = isActive ? 2 : 1;
@@ -717,10 +708,14 @@ function selectStandoutMapForMvp(series: Cs2SeriesSummary): {
     return { map: fallback, mvpMapEntry: null };
   }
 
+  const mapByNumber = new Map<number, Cs2MapSummary>();
+  for (const m of series.maps) {
+    mapByNumber.set(m.mapNumber, m);
+  }
   const ranked = [...mvp.maps]
     .map((entry) => ({
       entry,
-      map: series.maps.find((m) => m.mapNumber === entry.mapNumber) ?? null,
+      map: mapByNumber.get(entry.mapNumber) ?? null,
     }))
     .filter((item) => item.map !== null);
 

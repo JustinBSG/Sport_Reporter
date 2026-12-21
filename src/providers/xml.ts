@@ -2,6 +2,24 @@ const XML_TAG_REGEX_CACHE = new Map<string, RegExp>();
 const ATOM_LINK_HREF_REGEX = /<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i;
 const RSS_ITEM_REGEX = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
 const ATOM_ENTRY_REGEX = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+const WHITESPACE_RE = /\s+/g;
+const HTML_ENTITY_RE = /&(?:amp|quot|#39|apos|lt|gt|nbsp);/g;
+const HTML_ENTITY_MAP: Readonly<Record<string, string>> = {
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&nbsp;': ' ',
+};
+
+export function decodeHtmlEntities(raw: string): string {
+  const decoded = !raw.includes('&')
+    ? raw
+    : raw.replace(HTML_ENTITY_RE, (entity) => HTML_ENTITY_MAP[entity] ?? entity);
+  return decoded.replace(WHITESPACE_RE, ' ').trim();
+}
 
 export interface ParsedFeedEntry {
   title: string;
@@ -75,7 +93,7 @@ export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEnt
   }
 
   if (entries.length > 0) {
-    return sortEntriesNewestFirst(entries).slice(0, limit);
+    return (entries.length <= 1 ? entries : sortEntriesNewestFirst(entries)).slice(0, limit);
   }
 
   for (const match of xml.matchAll(ATOM_ENTRY_REGEX)) {
@@ -88,5 +106,5 @@ export function parseRssOrAtomEntries(xml: string, limit: number): ParsedFeedEnt
     entries.push({ title, url, publishedRaw, id });
   }
 
-  return sortEntriesNewestFirst(entries).slice(0, limit);
+  return (entries.length <= 1 ? entries : sortEntriesNewestFirst(entries)).slice(0, limit);
 }
