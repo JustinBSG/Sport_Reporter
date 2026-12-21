@@ -13,6 +13,8 @@ import {
   type EplNewsDigestTeamSection,
 } from '../core/eplNewsDigest.js';
 import { formatEplMatchStatsEmbed } from '../core/eplMatchFormatter.js';
+import { formatValorantLivingCardEmbed } from '../core/spoilerFormatter.js';
+import { buildValorantRevealActionRow } from '../discord/interactions/valorantReveal.js';
 import {
   renderValorantMapDataChartPng,
   renderValorantSeriesMvpCardPng,
@@ -105,7 +107,9 @@ export type PreviewTarget =
   | 'lol-news'
   | 'worlds'
   | 'ewc'
-  | 'valorant-graphs';
+  | 'valorant'
+  | 'valorant-graphs'
+  | 'valorant-living';
 
 export interface BuildSampleEmbedsOptions {
   apiKey?: string;
@@ -138,7 +142,9 @@ function isPreviewTarget(value: string | undefined): value is PreviewTarget {
     value === 'lol-news' ||
     value === 'worlds' ||
     value === 'ewc' ||
-    value === 'valorant-graphs'
+    value === 'valorant' ||
+    value === 'valorant-graphs' ||
+    value === 'valorant-living'
   );
 }
 
@@ -153,7 +159,7 @@ export function parsePreviewArgs(argv: string[]): {
   const rawTarget = leagueIdx >= 0 ? argv[leagueIdx + 1] : (positional ?? 'nba');
   const target: PreviewTarget = isPreviewTarget(rawTarget) ? rawTarget : 'nba';
   const league: LeagueCode =
-    target === 'valorant-graphs'
+    target === 'valorant' || target === 'valorant-graphs' || target === 'valorant-living'
       ? 'valorant'
       : target === 'worlds' ||
           target === 'ewc' ||
@@ -758,6 +764,101 @@ async function run(): Promise<void> {
           eventId: eventId ?? '401878746',
           statsEmbed: eplGraphs.statsEmbed.toJSON(),
           charts: eplGraphs.files.map((f) => ({ name: f.name, bytes: f.data.length })),
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'valorant-living') {
+    const valId = eventId ?? '803557';
+    const series = await fetchValorantSeriesSummary({
+      matchId: `vlr:${valId}`,
+      vlrMatchId: valId,
+      riotApiKey: opts.apiKey,
+      riotFetcher: opts.riotFetcher,
+      vlrFetcher: opts.rssFetcher,
+    });
+    const livingEmbed = formatValorantLivingCardEmbed(
+      {
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      series,
+      series.completed ? 'Final' : 'Map 1 Complete'
+    );
+    assertNoSpoilerLeak(livingEmbed);
+    livingBundle = { livingEmbed, actionRow: buildValorantRevealActionRow(`vlr:${valId}`) };
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          eventId: valId,
+          livingCardEmbed: livingBundle.livingEmbed.toJSON(),
+          components: [livingBundle.actionRow.toJSON()],
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (target === 'valorant') {
+    const valId = eventId ?? '803557';
+    const series = await fetchValorantSeriesSummary({
+      matchId: `vlr:${valId}`,
+      vlrMatchId: valId,
+      riotApiKey: opts.apiKey,
+      riotFetcher: opts.riotFetcher,
+      vlrFetcher: opts.rssFetcher,
+    });
+    preGameEmbed = formatPreGameEmbed(
+      {
+        leagueCode: 'valorant',
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      {
+        quality: 'expected',
+        home: {
+          teamId: series.teamA.id,
+          teamName: series.teamA.name,
+          players: (series.maps[0]?.teamAPlayers ?? []).map((p) => ({ name: p.ign })),
+        },
+        away: {
+          teamId: series.teamB.id,
+          teamName: series.teamB.name,
+          players: (series.maps[0]?.teamBPlayers ?? []).map((p) => ({ name: p.ign })),
+        },
+      }
+    );
+    finalEmbed = formatFinalResultEmbed(
+      {
+        leagueCode: 'valorant',
+        tournamentName: series.tournamentName,
+        homeName: series.teamA.name,
+        awayName: series.teamB.name,
+        scheduledStartUtc: series.scheduledStartUtc,
+      },
+      {
+        homeScore: series.teamA.mapWins,
+        awayScore: series.teamB.mapWins,
+        winnerTeamId: series.teamA.winner ? series.teamA.id : series.teamB.winner ? series.teamB.id : null,
+        winnerName: series.teamA.winner ? series.teamA.name : series.teamB.winner ? series.teamB.name : null,
+        isDraw: !series.teamA.winner && !series.teamB.winner,
+      }
+    );
+    assertNoSpoilerLeak(preGameEmbed);
+    assertNoSpoilerLeak(finalEmbed);
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          target,
+          league,
+          preGamePreview: preGameEmbed.toJSON(),
+          finalResultPreview: finalEmbed.toJSON(),
         },
         null,
         2

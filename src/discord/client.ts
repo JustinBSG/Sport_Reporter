@@ -35,6 +35,11 @@ import {
   type NbaRevealButtonInteraction,
 } from './interactions/nbaReveal.js';
 import {
+  handleValorantRevealButton,
+  VALORANT_REVEAL_BUTTON_PREFIX,
+  type ValorantRevealButtonInteraction,
+} from './interactions/valorantReveal.js';
+import {
   channelCommandData,
   handleChannelCommand,
   type ChannelCommandInteraction,
@@ -249,6 +254,14 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         await handleLolRevealButton(
           interaction as unknown as LolRevealButtonInteraction,
           { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
+        );
+        return;
+      }
+
+      if (interaction.customId.startsWith(VALORANT_REVEAL_BUTTON_PREFIX)) {
+        await handleValorantRevealButton(
+          interaction as unknown as ValorantRevealButtonInteraction,
+          { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
         );
       }
       return;

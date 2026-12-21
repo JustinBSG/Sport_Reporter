@@ -33,8 +33,10 @@
     "preview:lol-news": "tsx src/scripts/previewAlerts.ts lol-news",
     "preview:worlds": "tsx src/scripts/previewAlerts.ts worlds",
     "preview:ewc": "tsx src/scripts/previewAlerts.ts ewc",
+    "preview:valorant": "tsx src/scripts/previewAlerts.ts valorant 803557",
     "preview:valorant-graphs": "tsx src/scripts/previewAlerts.ts valorant-graphs",
-    "preview:valorant-sample": "tsx src/scripts/previewAlerts.ts valorant-graphs 803557"
+    "preview:valorant-sample": "tsx src/scripts/previewAlerts.ts valorant-graphs 803557",
+    "preview:valorant-living": "tsx src/scripts/previewAlerts.ts valorant-living 803557"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
