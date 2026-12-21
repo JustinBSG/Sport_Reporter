@@ -499,12 +499,16 @@ export function renderValorantMapDataChartPng(
   ];
 
   if (mvpA) {
-    const portraitA =
-      assets.agentPortraits[normalizeLookup(mvpA.agent)] ??
-      assets.agentIcons[normalizeLookup(mvpA.agent)];
-    if (portraitA) {
+    const fullA = assets.agentPortraits[normalizeLookup(mvpA.agent)];
+    const iconA = assets.agentIcons[normalizeLookup(mvpA.agent)];
+    if (fullA) {
       nodes.push(
-        `<image href="${portraitA}" x="76" y="${mvpY - 14}" width="320" height="${mvpH + 86}" preserveAspectRatio="xMidYMin slice" clip-path="url(#hero-clip-l)"/>`,
+        `<image href="${fullA}" x="18" y="${mvpY - 12}" width="460" height="420" preserveAspectRatio="xMidYMin meet" clip-path="url(#hero-clip-l)"/>`,
+        `<rect x="0" y="${mvpY}" width="420" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-l)"/>`
+      );
+    } else if (iconA) {
+      nodes.push(
+        `<image href="${iconA}" x="148" y="${mvpY}" width="190" height="190" preserveAspectRatio="xMidYMid meet" clip-path="url(#hero-clip-l)"/>`,
         `<rect x="0" y="${mvpY}" width="380" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-l)"/>`
       );
     }
@@ -521,12 +525,16 @@ export function renderValorantMapDataChartPng(
   }
 
   if (mvpB) {
-    const portraitB =
-      assets.agentPortraits[normalizeLookup(mvpB.agent)] ??
-      assets.agentIcons[normalizeLookup(mvpB.agent)];
-    if (portraitB) {
+    const fullB = assets.agentPortraits[normalizeLookup(mvpB.agent)];
+    const iconB = assets.agentIcons[normalizeLookup(mvpB.agent)];
+    if (fullB) {
       nodes.push(
-        `<image href="${portraitB}" x="804" y="${mvpY - 14}" width="320" height="${mvpH + 86}" preserveAspectRatio="xMidYMin slice" clip-path="url(#hero-clip-r)"/>`,
+        `<image href="${fullB}" x="722" y="${mvpY - 12}" width="460" height="420" preserveAspectRatio="xMidYMin meet" clip-path="url(#hero-clip-r)"/>`,
+        `<rect x="780" y="${mvpY}" width="420" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-r)"/>`
+      );
+    } else if (iconB) {
+      nodes.push(
+        `<image href="${iconB}" x="862" y="${mvpY}" width="190" height="190" preserveAspectRatio="xMidYMid meet" clip-path="url(#hero-clip-r)"/>`,
         `<rect x="820" y="${mvpY}" width="380" height="${mvpH}" fill="url(#hero-scrim-l)" clip-path="url(#hero-clip-r)"/>`
       );
     }
@@ -651,7 +659,7 @@ function renderVctMvpCardPng(
   const cardY = 62;
   const cardW = 1048;
   const cardH = 551;
-  const leftW = 286;
+  const leftW = 316;
   const rightX = cardX + leftW;
   const rightW = cardW - leftW;
   const headerH = 162;
@@ -661,9 +669,9 @@ function renderVctMvpCardPng(
   const rowH = tableH / 6;
 
   const teamLogo = assets.teamLogos[data.teamId] ?? assets.teamLogos[data.teamCode];
-  const agentPortrait =
-    assets.agentPortraits[normalizeLookup(data.agent)] ??
-    assets.agentIcons[normalizeLookup(data.agent)];
+  const agentKey = normalizeLookup(data.agent);
+  const agentFull = assets.agentPortraits[agentKey];
+  const agentIcon = assets.agentIcons[agentKey];
   const ignUpper = data.ign.slice(0, 16).toUpperCase();
   const ignFontSize = ignUpper.length > 10 ? 40 : 52;
 
@@ -691,21 +699,22 @@ function renderVctMvpCardPng(
     `<line x1="${cardX}" y1="${cardY + 140}" x2="${cardX + leftW}" y2="${cardY + 20}" stroke="${GOLD}" stroke-opacity="0.12" stroke-width="1.5"/>`,
   ];
 
-  // Faint team logo watermark behind upper portrait panel when using cutout photo
-  if (teamLogo) {
+  // Faint team logo watermark behind upper portrait panel when no player cutout photo exists
+  if (teamLogo && !data.portraitUri) {
     nodes.push(
-      `<image href="${teamLogo}" x="${cardX + 43}" y="${cardY + 46}" width="200" height="200" preserveAspectRatio="xMidYMid meet" opacity="0.08" clip-path="url(#mvp-portrait-clip)"/>`
+      `<image href="${teamLogo}" x="${cardX + Math.round((leftW - 200) / 2)}" y="${cardY + 46}" width="200" height="200" preserveAspectRatio="xMidYMid meet" opacity="0.08" clip-path="url(#mvp-portrait-clip)"/>`
     );
   }
 
   if (data.portraitUri) {
-    // Bottom-anchored crisp player photo (never stretches square 200x200 cutouts excessively)
+    // Fill vertical height of the left panel like the VCT broadcast MVP card
     nodes.push(
-      `<image href="${data.portraitUri}" x="${cardX}" y="${cardY + 215}" width="${leftW}" height="${cardH - 215}" preserveAspectRatio="xMidYMax meet" clip-path="url(#mvp-portrait-clip)"/>`
+      `<image href="${data.portraitUri}" x="${cardX}" y="${cardY + 12}" width="${leftW}" height="${cardH - 12}" preserveAspectRatio="xMidYMax slice" clip-path="url(#mvp-portrait-clip)"/>`
     );
-  } else if (agentPortrait) {
+  } else if (agentFull ?? agentIcon) {
+    const fallbackLeft = agentFull ?? agentIcon!;
     nodes.push(
-      `<image href="${agentPortrait}" x="${cardX - 24}" y="${cardY + 34}" width="${leftW + 48}" height="${cardH - 34}" preserveAspectRatio="xMidYMax slice" clip-path="url(#mvp-portrait-clip)"/>`
+      `<image href="${fallbackLeft}" x="${cardX - 24}" y="${cardY + 34}" width="${leftW + 48}" height="${cardH - 34}" preserveAspectRatio="xMidYMax slice" clip-path="url(#mvp-portrait-clip)"/>`
     );
   } else {
     nodes.push(
@@ -718,9 +727,13 @@ function renderVctMvpCardPng(
   nodes.push(
     `<rect x="${rightX}" y="${cardY}" width="${rightW}" height="${headerH}" fill="url(#mvp-hdr-grad)"/>`
   );
-  if (agentPortrait) {
+  if (agentFull) {
     nodes.push(
-      `<image href="${agentPortrait}" x="${rightX + rightW - 270}" y="${cardY - 10}" width="278" height="${headerH + 72}" preserveAspectRatio="xMidYMin slice" clip-path="url(#mvp-agent-clip)"/>`
+      `<image href="${agentFull}" x="${rightX + rightW - 310}" y="${cardY - 10}" width="372" height="340" preserveAspectRatio="xMidYMin meet" clip-path="url(#mvp-agent-clip)"/>`
+    );
+  } else if (agentIcon) {
+    nodes.push(
+      `<image href="${agentIcon}" x="${rightX + rightW - 170}" y="${cardY}" width="162" height="162" preserveAspectRatio="xMidYMid meet" clip-path="url(#mvp-agent-clip)"/>`
     );
   }
   nodes.push(
