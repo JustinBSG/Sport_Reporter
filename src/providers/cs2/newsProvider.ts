@@ -27,7 +27,37 @@ const GENERIC_ALIASES = new Set([
   'samurai',
 ]);
 
-const CASE_SENSITIVE_AMBIGUOUS_TOKENS = new Set(['BIG', 'SAW', 'FUT', 'B8', 'G2', '9z', '1win', 'TS', 'TL', 'VP', 'GL', 'COL', 'FQ', 'BB', 'EF', 'PV', 'LVG', 'VIT', 'AST', 'FUR', 'FLC', 'M80']);
+const CASE_SENSITIVE_AMBIGUOUS_TOKENS = new Map<string, string>([
+  ['big', 'BIG'],
+  ['saw', 'SAW'],
+  ['fut', 'FUT'],
+  ['b8', 'B8'],
+  ['g2', 'G2'],
+  ['9z', '9z'],
+  ['1win', '1win'],
+  ['ts', 'TS'],
+  ['tl', 'TL'],
+  ['vp', 'VP'],
+  ['gl', 'GL'],
+  ['col', 'COL'],
+  ['fq', 'FQ'],
+  ['bb', 'BB'],
+  ['ef', 'EF'],
+  ['pv', 'PV'],
+  ['lvg', 'LVG'],
+  ['vit', 'VIT'],
+  ['ast', 'AST'],
+  ['fur', 'FUR'],
+  ['flc', 'FLC'],
+  ['m80', 'M80'],
+  ['cw', 'CW'],
+  ['imp', 'IMP'],
+  ['wc', 'WC'],
+  ['lgc', 'LGC'],
+  ['nem', 'NEM'],
+  ['aur', 'AUR'],
+  ['fnc', 'FNC'],
+]);
 
 export interface Cs2NewsItem {
   itemKey: string;
@@ -104,16 +134,22 @@ export function filterCs2NewsForTeam(
     ...extraAliases,
   ]);
 
+  const seenNeedles = new Set<string>();
   const patterns: RegExp[] = [];
   for (const raw of candidates) {
     const clean = raw.trim();
     if (!clean || clean.length < 2) continue;
     if (GENERIC_ALIASES.has(clean.toLowerCase())) continue;
 
-    const needsExactCase =
-      clean.length <= 3 || CASE_SENSITIVE_AMBIGUOUS_TOKENS.has(clean.toUpperCase()) || CASE_SENSITIVE_AMBIGUOUS_TOKENS.has(clean);
+    const canonicalAmbiguous = CASE_SENSITIVE_AMBIGUOUS_TOKENS.get(clean.toLowerCase());
+    const needle = canonicalAmbiguous ?? clean;
+    const dedup = needle.toLowerCase();
+    if (seenNeedles.has(dedup)) continue;
+    seenNeedles.add(dedup);
+
+    const needsExactCase = canonicalAmbiguous !== undefined || needle.length <= 3;
     const flags = needsExactCase ? '' : 'i';
-    patterns.push(new RegExp(`(?<![A-Za-z0-9])${escapeRegex(clean)}(?![A-Za-z0-9])`, flags));
+    patterns.push(new RegExp(`(?<![A-Za-z0-9])${escapeRegex(needle)}(?![A-Za-z0-9])`, flags));
   }
 
   if (patterns.length === 0) return [];
