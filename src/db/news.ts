@@ -9,7 +9,9 @@ export type NewsCategory =
   | 'lol_news'
   | 'lol_trade'
   | 'epl_news'
-  | 'epl_transfer';
+  | 'epl_transfer'
+  | 'valorant_news'
+  | 'valorant_roster';
 
 export class NewsRepository {
   private readonly hasSeenStmt: Database.Statement;
