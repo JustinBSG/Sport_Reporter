@@ -28,6 +28,17 @@ interface AuditLogRow {
   created_at: string;
 }
 
+function mapServerSettingsRow(row: ServerSettingsRow): ServerSettings {
+  return {
+    guildId: row.guild_id,
+    defaultChannelId: row.default_channel_id,
+    healthChannelId: row.health_channel_id,
+    newsChannelId: row.news_channel_id ?? null,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  };
+}
+
 export class SettingsRepository {
   private readonly getSettingsStmt: Database.Statement;
   private readonly upsertDefaultChannelStmt: Database.Statement;
@@ -52,7 +63,8 @@ export class SettingsRepository {
        ON CONFLICT(guild_id) DO UPDATE SET
          default_channel_id = excluded.default_channel_id,
          updated_by = excluded.updated_by,
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at
+       RETURNING guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at`
     );
     this.upsertHealthChannelStmt = this.db.prepare(
       `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
@@ -60,7 +72,8 @@ export class SettingsRepository {
        ON CONFLICT(guild_id) DO UPDATE SET
          health_channel_id = excluded.health_channel_id,
          updated_by = excluded.updated_by,
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at
+       RETURNING guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at`
     );
     this.upsertNewsChannelStmt = this.db.prepare(
       `INSERT INTO server_settings (guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at)
@@ -68,7 +81,8 @@ export class SettingsRepository {
        ON CONFLICT(guild_id) DO UPDATE SET
          news_channel_id = excluded.news_channel_id,
          updated_by = excluded.updated_by,
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at
+       RETURNING guild_id, default_channel_id, health_channel_id, news_channel_id, updated_by, updated_at`
     );
     this.upsertLeagueRouteStmt = this.db.prepare(
       `INSERT INTO league_channel_routes (guild_id, league_code, channel_id, updated_by, updated_at)
@@ -110,32 +124,25 @@ export class SettingsRepository {
       return null;
     }
 
-    return {
-      guildId: row.guild_id,
-      defaultChannelId: row.default_channel_id,
-      healthChannelId: row.health_channel_id,
-      newsChannelId: row.news_channel_id ?? null,
-      updatedBy: row.updated_by,
-      updatedAt: row.updated_at,
-    };
+    return mapServerSettingsRow(row);
   }
 
   setDefaultChannel(guildId: string, channelId: string, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
-    this.upsertDefaultChannelStmt.run(guildId, channelId, updatedBy, now);
-    return this.getServerSettings(guildId)!;
+    const row = this.upsertDefaultChannelStmt.get(guildId, channelId, updatedBy, now) as ServerSettingsRow;
+    return mapServerSettingsRow(row);
   }
 
   setHealthChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
-    this.upsertHealthChannelStmt.run(guildId, channelId, updatedBy, now);
-    return this.getServerSettings(guildId)!;
+    const row = this.upsertHealthChannelStmt.get(guildId, channelId, updatedBy, now) as ServerSettingsRow;
+    return mapServerSettingsRow(row);
   }
 
   setNewsChannel(guildId: string, channelId: string | null, updatedBy: string): ServerSettings {
     const now = new Date().toISOString();
-    this.upsertNewsChannelStmt.run(guildId, channelId, updatedBy, now);
-    return this.getServerSettings(guildId)!;
+    const row = this.upsertNewsChannelStmt.get(guildId, channelId, updatedBy, now) as ServerSettingsRow;
+    return mapServerSettingsRow(row);
   }
 
   setLeagueChannelRoute(
@@ -192,7 +199,12 @@ export class SettingsRepository {
     }
 
     if (fallbackLeague) {
-      return this.resolveChannelForLeague(guildId, fallbackLeague);
+      const override = this.resolveLeagueRouteStmt.get(guildId, fallbackLeague) as
+        | { channel_id: string }
+        | undefined;
+      if (override) {
+        return override.channel_id;
+      }
     }
 
     return settings?.defaultChannelId ?? null;
