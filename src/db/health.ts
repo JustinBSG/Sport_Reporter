@@ -23,11 +23,13 @@ function mapHealthRow(row: ProviderHealthRow): ProviderHealthRecord {
   };
 }
 
+const WHITESPACE_RE = /\s+/g;
+
 function sanitizeSnippet(raw: string | null | undefined): string | null {
   if (!raw) {
     return null;
   }
-  const normalized = raw.replace(/\s+/g, ' ').trim();
+  const normalized = raw.replace(WHITESPACE_RE, ' ').trim();
   return normalized.length > 0 ? normalized.slice(0, 300) : null;
 }
 
@@ -61,7 +63,9 @@ export class HealthRepository {
          last_success_at = excluded.last_success_at,
          consecutive_failures = 0,
          last_http_status = NULL,
-         last_error_snippet = NULL`
+         last_error_snippet = NULL
+       RETURNING provider_name, last_success_at, last_error_at, consecutive_failures,
+                 last_http_status, last_error_snippet, last_alert_sent_at`
     );
     this.upsertFailureStmt = this.db.prepare(
       `INSERT INTO provider_health (
@@ -73,7 +77,9 @@ export class HealthRepository {
          last_error_at = excluded.last_error_at,
          consecutive_failures = provider_health.consecutive_failures + 1,
          last_http_status = excluded.last_http_status,
-         last_error_snippet = excluded.last_error_snippet`
+         last_error_snippet = excluded.last_error_snippet
+       RETURNING provider_name, last_success_at, last_error_at, consecutive_failures,
+                 last_http_status, last_error_snippet, last_alert_sent_at`
     );
     this.markAlertSentStmt = this.db.prepare(
       `UPDATE provider_health
@@ -94,8 +100,8 @@ export class HealthRepository {
 
   recordSuccess(providerName: string, now: Date = new Date()): ProviderHealthRecord {
     const timestamp = now.toISOString();
-    this.upsertSuccessStmt.run(providerName, timestamp);
-    return this.getProviderHealth(providerName)!;
+    const row = this.upsertSuccessStmt.get(providerName, timestamp) as ProviderHealthRow;
+    return mapHealthRow(row);
   }
 
   recordFailure(
@@ -106,8 +112,8 @@ export class HealthRepository {
   ): ProviderHealthRecord {
     const timestamp = now.toISOString();
     const snippet = sanitizeSnippet(errorSnippet) ?? 'Unknown upstream error';
-    this.upsertFailureStmt.run(providerName, timestamp, httpStatus, snippet);
-    return this.getProviderHealth(providerName)!;
+    const row = this.upsertFailureStmt.get(providerName, timestamp, httpStatus, snippet) as ProviderHealthRow;
+    return mapHealthRow(row);
   }
 
   markAlertSent(providerName: string, now: Date = new Date()): void {

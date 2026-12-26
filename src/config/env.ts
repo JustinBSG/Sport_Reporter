@@ -19,6 +19,7 @@ const envSchema = z.object({
   DISCORD_GUILD_ID: z.string().trim().min(1, 'DISCORD_GUILD_ID is required'),
   OWNER_DISCORD_ID: optionalNonEmpty,
   DATA_DIR: optionalNonEmpty,
+  RAILWAY_VOLUME_MOUNT_PATH: optionalNonEmpty,
   LOL_ESPORTS_API_KEY: optionalNonEmpty,
   VALORANT_ESPORTS_API_KEY: optionalNonEmpty,
   LEAGUEPEDIA_BOT_USER: optionalNonEmpty,
@@ -37,6 +38,8 @@ export interface AppConfig {
   dataDir: string;
   dbPath: string;
   backupsDir: string;
+  railwayVolumeMountPath: string | undefined;
+  dataDirWarning: string | undefined;
   lolEsportsApiKey: string;
   valorantEsportsApiKey: string;
   leaguepediaBotUser: string | undefined;
@@ -56,8 +59,32 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   }
 
   const nodeEnv = parsed.data.NODE_ENV ?? 'development';
-  const defaultDataDir = nodeEnv === 'production' ? '/data' : './data';
-  const dataDir = path.resolve(parsed.data.DATA_DIR ?? defaultDataDir);
+  const railwayVolumeMountPath = parsed.data.RAILWAY_VOLUME_MOUNT_PATH;
+  const configuredDataDir = parsed.data.DATA_DIR;
+  let dataDir: string;
+  let dataDirWarning: string | undefined;
+
+  if (railwayVolumeMountPath) {
+    const volumeRoot = path.resolve(railwayVolumeMountPath);
+    if (!configuredDataDir) {
+      dataDir = volumeRoot;
+    } else {
+      const candidate = path.resolve(configuredDataDir);
+      const volumePrefix = volumeRoot.endsWith(path.sep)
+        ? volumeRoot
+        : `${volumeRoot}${path.sep}`;
+      const isInsideVolume = candidate === volumeRoot || candidate.startsWith(volumePrefix);
+      if (isInsideVolume) {
+        dataDir = candidate;
+      } else {
+        dataDir = volumeRoot;
+        dataDirWarning = `DATA_DIR (${configuredDataDir} -> ${candidate}) points outside RAILWAY_VOLUME_MOUNT_PATH (${volumeRoot}); using persistent volume ${volumeRoot} instead to prevent data loss on redeploy`;
+      }
+    }
+  } else {
+    const defaultDataDir = nodeEnv === 'production' ? '/data' : './data';
+    dataDir = path.resolve(configuredDataDir ?? defaultDataDir);
+  }
 
   return {
     nodeEnv,
@@ -68,6 +95,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     dataDir,
     dbPath: path.join(dataDir, 'sport_reporter.db'),
     backupsDir: path.join(dataDir, 'backups'),
+    railwayVolumeMountPath,
+    dataDirWarning,
     lolEsportsApiKey: parsed.data.LOL_ESPORTS_API_KEY ?? DEFAULT_LOL_ESPORTS_API_KEY,
     valorantEsportsApiKey:
       parsed.data.VALORANT_ESPORTS_API_KEY ??

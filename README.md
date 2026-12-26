@@ -6,12 +6,12 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 ## Current release
 
-**Release 2.4.0 (`v2.4.0`)** is a backwards-compatible minor release expanding hourly confirmed trade, signing, transfer, and roster-move watches across NBA, EPL, LoL, Valorant, and CS2 to the entire league whenever at least one team from that league is tracked (while keeping untracked leagues silent), paired with behavior-preserving news parsing, deduplication, timestamp sorting, and embed pagination optimizations.
+**Release 2.4.1 (`v2.4.1`)** is a patch release ensuring SQLite always persists on the mounted Railway volume (`RAILWAY_VOLUME_MOUNT_PATH`), adding startup storage logging and shutdown WAL checkpointing, and reducing SQLite repository round trips and catalog alias allocations.
 
 | Item | Value |
 |---|---|
-| Stable Release (`main`) | [`v2.4.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.4.0) |
-| Release Notes (`v2.4.0`) | [v2.4.0 Release Notes](docs/releases/v2.4.0.md) |
+| Stable Release (`main`) | [`v2.4.1`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.4.1) |
+| Release Notes (`v2.4.1`) | [v2.4.1 Release Notes](docs/releases/v2.4.1.md) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -100,6 +100,7 @@ npm test
 
 | Document | Contents |
 |---|---|
+| [v2.4.1 Release Notes](docs/releases/v2.4.1.md) | Release 2.4.1 changelog (Railway volume persistence fix, SQLite `RETURNING` & alias cache optimizations) |
 | [v2.4.0 Release Notes](docs/releases/v2.4.0.md) | Release 2.4 changelog (league-wide confirmed trade/roster watch gated by tracked league, news/XML/dedup/pagination optimizations) |
 | [v2.3.1 Release Notes](docs/releases/v2.3.1.md) | Release 2.3.1 changelog (`sp-*` default onboarding channel names, onboarding/permission-check optimizations) |
 | [v2.3.0 Release Notes](docs/releases/v2.3.0.md) | Release 2.3 changelog (Valorant & CS2 esports deep dives, news time-window filtering) and verification summary |
@@ -121,4 +122,4 @@ npm test
 | [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
 | [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
 
-Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) added deep NBA analytics and category onboarding. Release 2.1 (`v2.1.0`) added LCK-style LoL charts, BO3/BO5 Living Match Cards, hourly trade watch, multi-key news dedup, and multi-region support. Release 2.2 (`v2.2.0`) delivers Premier League dark-plum Overview & Stats PNGs, EPL HT/FT Living Match Cards, 25s fast-closing polling, UCL/FA Cup/Carabao Cup club tracking, `/epl` commands, chunked EPL news & hourly transfer watch, and SQLite/polling optimizations. Release 2.3 (`v2.3.0`) adds Valorant VCT and CS2 multi-circuit esports coverage (broadcast-style PNG charts, Living Match Cards, 25s live polling, `/valorant` & `/cs2` commands, and RSS news/roster watch) plus strict per-stream news report time-window filtering. Release 2.3.1 (`v2.3.1`) updates default onboarding channel names to `sp-general`, `sp-news`, and `sp-health` and trims minor onboarding/permission-check allocations. Release 2.4 (`v2.4.0`) expands hourly confirmed trade, signing, transfer, and roster watches across all 5 leagues whenever at least one team in that league is tracked (keeping untracked leagues silent) and streamlines news parsing, deduplication, sorting, and embed pagination.
+Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) added deep NBA analytics and category onboarding. Release 2.1 (`v2.1.0`) added LCK-style LoL charts, BO3/BO5 Living Match Cards, hourly trade watch, multi-key news dedup, and multi-region support. Release 2.2 (`v2.2.0`) delivers Premier League dark-plum Overview & Stats PNGs, EPL HT/FT Living Match Cards, 25s fast-closing polling, UCL/FA Cup/Carabao Cup club tracking, `/epl` commands, chunked EPL news & hourly transfer watch, and SQLite/polling optimizations. Release 2.3 (`v2.3.0`) adds Valorant VCT and CS2 multi-circuit esports coverage (broadcast-style PNG charts, Living Match Cards, 25s live polling, `/valorant` & `/cs2` commands, and RSS news/roster watch) plus strict per-stream news report time-window filtering. Release 2.3.1 (`v2.3.1`) updates default onboarding channel names to `sp-general`, `sp-news`, and `sp-health` and trims minor onboarding/permission-check allocations. Release 2.4 (`v2.4.0`) expands hourly confirmed trade, signing, transfer, and roster watches across all 5 leagues whenever at least one team in that league is tracked (keeping untracked leagues silent) and streamlines news parsing, deduplication, sorting, and embed pagination. Release 2.4.1 (`v2.4.1`) fixes Railway persistent volume `DATA_DIR` resolution so tracked teams survive redeploys, adds startup storage diagnostics and shutdown WAL checkpointing, and optimizes SQLite repository round trips and alias caching.

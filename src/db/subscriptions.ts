@@ -83,6 +83,7 @@ function scoreMatch({ id, names }: SearchEntry, query: string): number {
 
 export class SubscriptionRepository {
   private readonly searchIndex = new Map<LeagueCode, SearchEntry[]>();
+  private readonly catalogAliasesByLeague = new Map<LeagueCode, Map<string, readonly string[]>>();
   private readonly upsertCatalogStmt: Database.Statement;
   private readonly getCatalogTeamStmt: Database.Statement;
   private readonly listCatalogByLeagueStmt: Database.Statement;
@@ -125,7 +126,8 @@ export class SubscriptionRepository {
     );
     this.deleteSubscriptionStmt = this.db.prepare(
       `DELETE FROM subscriptions
-       WHERE guild_id = ? AND league_code = ? AND external_team_id = ?`
+       WHERE guild_id = ? AND league_code = ? AND external_team_id = ?
+       RETURNING id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at`
     );
     this.listSubscriptionsByLeagueStmt = this.db.prepare(
       `SELECT id, guild_id, league_code, external_team_id, canonical_name, added_by_id, added_by_name, created_at
@@ -158,7 +160,23 @@ export class SubscriptionRepository {
 
     const count = runSeed(entries);
     this.searchIndex.clear();
+    this.catalogAliasesByLeague.clear();
     return count;
+  }
+
+  private getCatalogAliasesByLeague(leagueCode: LeagueCode): Map<string, readonly string[]> {
+    let cached = this.catalogAliasesByLeague.get(leagueCode);
+    if (!cached) {
+      cached = new Map();
+      for (const entry of this.listCatalogByLeague(leagueCode)) {
+        cached.set(
+          entry.externalTeamId,
+          entry.aliases.map((alias) => alias.toLowerCase())
+        );
+      }
+      this.catalogAliasesByLeague.set(leagueCode, cached);
+    }
+    return cached;
   }
 
   getCatalogTeam(leagueCode: LeagueCode, externalTeamId: string): TeamCatalogEntry | null {
@@ -291,14 +309,11 @@ export class SubscriptionRepository {
     leagueCode: LeagueCode,
     externalTeamId: string
   ): TeamSubscription | null {
-    const existing = this.getSubscription(guildId, leagueCode, externalTeamId);
-    if (!existing) {
-      return null;
-    }
+    const row = this.deleteSubscriptionStmt.get(guildId, leagueCode, externalTeamId) as
+      | SubscriptionRow
+      | undefined;
 
-    this.deleteSubscriptionStmt.run(guildId, leagueCode, externalTeamId);
-
-    return existing;
+    return row ? mapSubscriptionRow(row) : null;
   }
 
   listSubscriptions(guildId: string, leagueCode?: LeagueCode): TeamSubscription[] {
@@ -323,9 +338,7 @@ export class SubscriptionRepository {
       return subs.slice(0, cappedLimit);
     }
 
-    const catalogEntries = new Map(
-      this.listCatalogByLeague(leagueCode).map((entry) => [entry.externalTeamId, entry])
-    );
+    const aliasesByTeamId = this.getCatalogAliasesByLeague(leagueCode);
 
     const filtered = subs.filter((sub) => {
       if (
@@ -334,8 +347,8 @@ export class SubscriptionRepository {
       ) {
         return true;
       }
-      const catalog = catalogEntries.get(sub.externalTeamId);
-      return catalog ? catalog.aliases.some((alias) => alias.toLowerCase().includes(normalized)) : false;
+      const aliases = aliasesByTeamId.get(sub.externalTeamId);
+      return aliases ? aliases.some((alias) => alias.includes(normalized)) : false;
     });
 
     return filtered.slice(0, cappedLimit);
