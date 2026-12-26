@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { sortByPublishedAtDesc } from '../../core/newsBatch.js';
 import { deduplicateNbaTransactions } from '../../core/newsDedup.js';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
-import { extractXmlTag } from '../xml.js';
+import { extractXmlTag, hashShort, normalizeIsoTimestamp } from '../xml.js';
 
 const NBA_TRANSACTIONS_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/transactions';
@@ -91,15 +91,6 @@ export interface NbaRefereeRssItem {
   source: string | null;
   url: string | null;
   publishedAt: string;
-}
-
-function hashShort(input: string): string {
-  return createHash('sha256').update(input).digest('hex').slice(0, 16);
-}
-
-function normalizeIsoTimestamp(raw: string): string {
-  const parsed = Date.parse(raw);
-  return Number.isNaN(parsed) ? new Date(0).toISOString() : new Date(parsed).toISOString();
 }
 
 export function parseNbaTransactions(raw: unknown): NbaTransactionItem[] {
@@ -200,7 +191,7 @@ export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] 
     });
   }
 
-  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return sortByPublishedAtDesc(items);
 }
 
 export async function fetchNbaShamsBreakingNews(
@@ -238,7 +229,7 @@ export function parseRssItems(xml: string): NbaRefereeRssItem[] {
     });
   }
 
-  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return sortByPublishedAtDesc(items);
 }
 
 export async function fetchNbaRefereeRss(

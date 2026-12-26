@@ -1,8 +1,8 @@
-# Sport Reporter — Codebase Reference (`v2.3.1`)
+# Sport Reporter — Codebase Reference (`v2.4.0`)
 
 * **Author:** Justin_Lau
 * **Runtime:** TypeScript (ESM, Node `>=22.0.0`)
-* **Release:** `v2.3.1` (`main` / `uat`)
+* **Release:** `v2.4.0` (`main` / `uat`)
 
 This document summarizes the implemented codebase structure, module responsibilities, Discord commands, database schema, provider architecture, and verification commands.
 

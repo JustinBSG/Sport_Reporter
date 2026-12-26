@@ -60,6 +60,27 @@ export function fetchTeamBatch<T>(
 type Article = { itemKey: string; url: string | null; publishedAt: string }
   & ({ headline: string } | { title: string });
 
+export function sortByPublishedAtDesc<T extends { publishedAt: string }>(items: readonly T[]): T[] {
+  if (items.length === 0) {
+    return [];
+  }
+  if (items.length === 1) {
+    return [items[0]!];
+  }
+  const indexed = new Array<{ item: T; tsMs: number }>(items.length);
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    const ms = Date.parse(item.publishedAt);
+    indexed[i] = { item, tsMs: Number.isNaN(ms) ? 0 : ms };
+  }
+  indexed.sort((a, b) => b.tsMs - a.tsMs);
+  const result = new Array<T>(indexed.length);
+  for (let i = 0; i < indexed.length; i += 1) {
+    result[i] = indexed[i]!.item;
+  }
+  return result;
+}
+
 export function newsFilter(
   league: LeagueCode,
   repo: NewsRepository,

@@ -57,14 +57,16 @@ export function fitLinesWithinSingleField(
   return kept.join('\n');
 }
 
-function estimateBaseEmbedChars(embed: EmbedBuilder): number {
+function measureBaseEmbed(embed: EmbedBuilder): { chars: number; fieldCount: number } {
   const json = embed.toJSON();
-  return (
-    (json.title?.length ?? 0) +
-    (json.description?.length ?? 0) +
-    (json.author?.name?.length ?? 0) +
-    (json.footer?.text?.length ?? 0)
-  );
+  return {
+    chars:
+      (json.title?.length ?? 0) +
+      (json.description?.length ?? 0) +
+      (json.author?.name?.length ?? 0) +
+      (json.footer?.text?.length ?? 0),
+    fieldCount: json.fields?.length ?? 0,
+  };
 }
 
 export function paginateEmbedFields(
@@ -78,8 +80,7 @@ export function paginateEmbedFields(
   const embeds: EmbedBuilder[] = [];
   let pageIndex = 0;
   let currentEmbed = createBaseEmbed(pageIndex);
-  let currentChars = estimateBaseEmbedChars(currentEmbed);
-  let currentFieldCount = currentEmbed.toJSON().fields?.length ?? 0;
+  let { chars: currentChars, fieldCount: currentFieldCount } = measureBaseEmbed(currentEmbed);
 
   for (const field of fields) {
     const fieldChars = field.name.length + field.value.length;
@@ -92,8 +93,7 @@ export function paginateEmbedFields(
       embeds.push(currentEmbed);
       pageIndex += 1;
       currentEmbed = createBaseEmbed(pageIndex);
-      currentChars = estimateBaseEmbedChars(currentEmbed);
-      currentFieldCount = currentEmbed.toJSON().fields?.length ?? 0;
+      ({ chars: currentChars, fieldCount: currentFieldCount } = measureBaseEmbed(currentEmbed));
     }
 
     currentEmbed.addFields(field);

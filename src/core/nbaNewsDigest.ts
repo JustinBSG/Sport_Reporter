@@ -7,7 +7,7 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
 import {
   buildTransactionClauseKeys,
   deduplicateNbaTransactions,
@@ -75,6 +75,7 @@ export interface NbaTradeWatchPayload {
   windowStart?: Date;
   shamsDeals: NbaShamsBreakingItem[];
   teamTransactions: Array<{ teamName: string; transactions: NbaTransactionItem[] }>;
+  leagueTransactions?: NbaTransactionItem[];
 }
 
 export interface NbaTradeWatchDeps {
@@ -204,6 +205,26 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
     });
   }
 
+  const leagueTransactions = payload.leagueTransactions ?? [];
+  if (leagueTransactions.length > 0) {
+    const lines = leagueTransactions.map((tx) => {
+      const safeDesc = applyNewsSpoilerShield(tx.description, false);
+      const label =
+        tx.teamAbbrev && tx.teamAbbrev !== 'NBA'
+          ? tx.teamAbbrev
+          : tx.teamName && tx.teamName !== 'NBA'
+            ? tx.teamName
+            : null;
+      return label ? `• **${label}** — ${safeDesc}` : `• ${safeDesc}`;
+    });
+    chunkFieldLines(lines).forEach((value, idx) => {
+      fields.push({
+        name: idx === 0 ? 'League — Official Transactions' : 'League — Official Transactions (cont.)',
+        value,
+      });
+    });
+  }
+
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
   const windowLabel = payload.windowStart
     ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
@@ -291,9 +312,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   for (let i = 0; i < subs.length; i += 1) {
     const sub = subs[i]!;
     const recentMatch = recentMatchByTeamId.get(sub.externalTeamId) ?? false;
-    const teamNews = [...(teamNewsPerSub[i] ?? [])].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const teamNews = sortByPublishedAtDesc(teamNewsPerSub[i] ?? []);
     const unseenNews: NbaTeamNewsItem[] = [];
 
     for (const article of teamNews) {
@@ -394,7 +413,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     now
   );
   const fetchShams = deps.fetchShamsBreaking ?? (() => fetchNbaShamsBreakingNews(50));
-  const fetchTx = deps.fetchTransactions ?? (() => fetchNbaTransactions(30));
+  const fetchTx = deps.fetchTransactions ?? (() => fetchNbaTransactions(50));
   let fetchSucceeded = false;
 
   const [shamsItems, rawTransactions] = await Promise.all([
@@ -426,9 +445,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     publishedAt: string;
   }> = [];
 
-  const sortedShams = [...shamsItems].sort(
-    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-  );
+  const sortedShams = sortByPublishedAtDesc(shamsItems);
   const unseenShams: NbaShamsBreakingItem[] = [];
   for (const deal of sortedShams) {
     const keys = unseenKeys(deal);
@@ -446,33 +463,40 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     endMs: now.getTime(),
   };
   const transactions = deduplicateNbaTransactions(rawTransactions);
-  const teamTransactions: Array<{ teamName: string; transactions: NbaTransactionItem[] }> = [];
+  const trackedBuckets = new Map<string, { teamName: string; transactions: NbaTransactionItem[] }>();
   for (const sub of subs) {
-    const unseenTx: NbaTransactionItem[] = [];
-    for (const tx of transactions) {
-      if (tx.teamId !== sub.externalTeamId) continue;
-      if (!isWithinReportWindow(tx.publishedAt, txWindow)) continue;
-      if (seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey)) continue;
-      const clauseKeys = buildTransactionClauseKeys(tx.teamId, tx.description);
-      const allClausesSeen =
-        clauseKeys.length > 0 &&
-        clauseKeys.every((k) => seenInRun.has(k) || deps.newsRepo.hasSeen(k));
-      if (allClausesSeen) continue;
-
-      const allKeys = [tx.itemKey, ...clauseKeys];
-      for (const k of allKeys) seenInRun.add(k);
-      unseenTx.push(tx);
-      itemsToMark.push({
-        itemKeys: allKeys,
-        category: 'transaction',
-        publishedAt: tx.publishedAt,
-      });
-    }
-    if (unseenTx.length === 0) {
-      continue;
-    }
-    teamTransactions.push({ teamName: sub.canonicalName, transactions: unseenTx });
+    trackedBuckets.set(sub.externalTeamId, { teamName: sub.canonicalName, transactions: [] });
   }
+  const leagueTransactions: NbaTransactionItem[] = [];
+
+  for (const tx of transactions) {
+    if (!isWithinReportWindow(tx.publishedAt, txWindow)) continue;
+    if (seenInRun.has(tx.itemKey) || deps.newsRepo.hasSeen(tx.itemKey)) continue;
+    const clauseKeys = buildTransactionClauseKeys(tx.teamId, tx.description);
+    const allClausesSeen =
+      clauseKeys.length > 0 &&
+      clauseKeys.every((k) => seenInRun.has(k) || deps.newsRepo.hasSeen(k));
+    if (allClausesSeen) continue;
+
+    const allKeys = [tx.itemKey, ...clauseKeys];
+    for (const k of allKeys) seenInRun.add(k);
+    itemsToMark.push({
+      itemKeys: allKeys,
+      category: 'transaction',
+      publishedAt: tx.publishedAt,
+    });
+
+    const trackedBucket = tx.teamId ? trackedBuckets.get(tx.teamId) : undefined;
+    if (trackedBucket) {
+      trackedBucket.transactions.push(tx);
+    } else {
+      leagueTransactions.push(tx);
+    }
+  }
+
+  const teamTransactions = Array.from(trackedBuckets.values()).filter(
+    (group) => group.transactions.length > 0
+  );
 
   if (itemsToMark.length === 0) {
     if (fetchSucceeded) {
@@ -491,6 +515,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     windowStart: new Date(window.startMs),
     shamsDeals: unseenShams,
     teamTransactions,
+    leagueTransactions,
   });
 
   for (const embed of embeds) {
