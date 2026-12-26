@@ -8,13 +8,20 @@ import {
 import type { AppLogger } from '../../core/logger.js';
 import type { SettingsRepository } from '../../db/repositories.js';
 import { LEAGUE_CODES, LEAGUE_LABELS, type LeagueCode } from '../../domain/types.js';
-import { NEUTRAL_EMBED_COLOR } from '../onboarding.js';
+import {
+  DEFAULT_HEALTH_CHANNEL_NAME,
+  DEFAULT_NEWS_CHANNEL_NAME,
+  NEUTRAL_EMBED_COLOR,
+} from '../onboarding.js';
 
 export const REQUIRED_CHANNEL_PERMISSIONS = [
   { flag: PermissionFlagsBits.ViewChannel, label: 'View Channel' },
   { flag: PermissionFlagsBits.SendMessages, label: 'Send Messages' },
   { flag: PermissionFlagsBits.EmbedLinks, label: 'Embed Links' },
 ] as const;
+
+const REQUIRED_CHANNEL_PERMISSION_LABELS = REQUIRED_CHANNEL_PERMISSIONS.map((p) => p.label);
+const LEAGUE_CODE_SET = new Set<string>(LEAGUE_CODES);
 
 const LEAGUE_CHOICES = LEAGUE_CODES.map((code) => ({
   name: LEAGUE_LABELS[code],
@@ -67,7 +74,9 @@ export const channelCommandData = new SlashCommandBuilder()
       .addChannelOption((opt) =>
         opt
           .setName('channel')
-          .setDescription('Target text channel for silent feed health alerts (default: #health)')
+          .setDescription(
+            `Target text channel for silent feed health alerts (default: #${DEFAULT_HEALTH_CHANNEL_NAME})`
+          )
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )
@@ -79,7 +88,9 @@ export const channelCommandData = new SlashCommandBuilder()
       .addChannelOption((opt) =>
         opt
           .setName('channel')
-          .setDescription('Target text channel for scheduled sports news digests (default: #news)')
+          .setDescription(
+            `Target text channel for scheduled sports news digests (default: #${DEFAULT_NEWS_CHANNEL_NAME})`
+          )
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
       )
@@ -127,10 +138,16 @@ export function getMissingChannelPermissions(
 ): string[] {
   const perms = channel.permissionsFor(botMember);
   if (!perms) {
-    return REQUIRED_CHANNEL_PERMISSIONS.map((p) => p.label);
+    return [...REQUIRED_CHANNEL_PERMISSION_LABELS];
   }
 
-  return REQUIRED_CHANNEL_PERMISSIONS.filter((p) => !perms.has(p.flag)).map((p) => p.label);
+  const missing: string[] = [];
+  for (const perm of REQUIRED_CHANNEL_PERMISSIONS) {
+    if (!perms.has(perm.flag)) {
+      missing.push(perm.label);
+    }
+  }
+  return missing;
 }
 
 function getActorDisplayName(interaction: ChannelCommandInteraction): string {
@@ -139,7 +156,7 @@ function getActorDisplayName(interaction: ChannelCommandInteraction): string {
 }
 
 function isLeagueCode(value: string): value is LeagueCode {
-  return (LEAGUE_CODES as readonly string[]).includes(value);
+  return LEAGUE_CODE_SET.has(value);
 }
 
 async function validateTextChannelAndPermissions(

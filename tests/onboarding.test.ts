@@ -136,7 +136,7 @@ describe('ensureNewsChannel', () => {
     const repo = new SettingsRepository(db);
     repo.setDefaultChannel('guild-1', 'chan-default', 'Justin');
 
-    expect(DEFAULT_NEWS_CHANNEL_NAME).toBe('news');
+    expect(DEFAULT_NEWS_CHANNEL_NAME).toBe('sp-news');
     const existingNews: OnboardingTextChannel = {
       id: 'chan-news-1',
       name: DEFAULT_NEWS_CHANNEL_NAME,
@@ -170,7 +170,7 @@ describe('ensureHealthChannel', () => {
     const repo = new SettingsRepository(db);
     repo.setDefaultChannel('guild-1', 'chan-default', 'Justin');
 
-    expect(DEFAULT_HEALTH_CHANNEL_NAME).toBe('health');
+    expect(DEFAULT_HEALTH_CHANNEL_NAME).toBe('sp-health');
     const existingHealth: OnboardingTextChannel = {
       id: 'chan-health-1',
       name: DEFAULT_HEALTH_CHANNEL_NAME,
@@ -206,7 +206,7 @@ describe('ensureAllOnboardingChannels (category + #general, #news, #health)', ()
   it('creates Sport Reporter category and #general, #news, #health inside it without hijacking server top-level #general', async () => {
     const db = await initDatabase({ dbPath: ':memory:', migrationsDir: MIGRATIONS_DIR });
     const repo = new SettingsRepository(db);
-    expect(DEFAULT_CHANNEL_NAME).toBe('general');
+    expect(DEFAULT_CHANNEL_NAME).toBe('sp-general');
 
     const setParentTopGeneral = vi.fn(async () => undefined);
     const serverTopGeneral: OnboardingTextChannel = {
@@ -233,9 +233,9 @@ describe('ensureAllOnboardingChannels (category + #general, #news, #health)', ()
     expect(cat?.name).toBe(DEFAULT_CATEGORY_NAME);
     expect(cat?.type).toBe(ChannelType.GuildCategory);
     for (const [id, name] of [
-      ['chan-created-2', 'general'],
-      ['chan-created-3', 'news'],
-      ['chan-created-4', 'health'],
+      ['chan-created-2', DEFAULT_CHANNEL_NAME],
+      ['chan-created-3', DEFAULT_NEWS_CHANNEL_NAME],
+      ['chan-created-4', DEFAULT_HEALTH_CHANNEL_NAME],
     ] as const) {
       const ch = channels.find((c) => c.id === id);
       expect(ch?.name).toBe(name);

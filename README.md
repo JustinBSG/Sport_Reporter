@@ -6,12 +6,12 @@ Sport Reporter runs as a single outbound-only Node.js process with an embedded S
 
 ## Current release
 
-**Release 2.3 (`v2.3.0`)** promotes **Valorant Esports Deep Dive** (`features/valorant/*`: Riot + VLR hybrid provider, 48-team VCT catalog, VCT broadcast-style PNG charts, Living Match Cards, 25s fast live polling, `/valorant` commands, and news/roster watch), **CS2 Esports Deep Dive** (`features/cs2/*`: Dust2 + Liquipedia + Valve VRS hybrid provider, 40-team multi-circuit catalog, PGL broadcast-style PNG charts, Living Match Cards, 25s fast live polling, `/cs2` commands, and HLTV + Google News watch), and **News Report Time-Window Filtering & Feed Reliability** (`migrations/004_news_report_state.sql`, per-stream `last_reported_at` watermarks, chronological RSS sorting, EPL stale-ESPN fallback, empty-report suppression, and discontinued Reddit RSS removal) to `main`.
+**Release 2.3.1 (`v2.3.1`)** is a patch release renaming default Discord onboarding channels to `sp-general`, `sp-news`, and `sp-health` (keeping welcome copy and `/channel` option descriptions in sync with the channel constants), paired with minor behavior-preserving onboarding and permission-check optimizations.
 
 | Item | Value |
 |---|---|
-| Stable Release (`main`) | [`v2.3.0`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.3.0) |
-| Release Notes (`v2.3.0`) | [v2.3.0 Release Notes](docs/releases/v2.3.0.md) |
+| Stable Release (`main`) | [`v2.3.1`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.3.1) |
+| Release Notes (`v2.3.1`) | [v2.3.1 Release Notes](docs/releases/v2.3.1.md) |
 | Runtime | Node.js 22 LTS (TypeScript) |
 | Target host | Railway Hobby ($5/month) |
 
@@ -100,6 +100,7 @@ npm test
 
 | Document | Contents |
 |---|---|
+| [v2.3.1 Release Notes](docs/releases/v2.3.1.md) | Release 2.3.1 changelog (`sp-*` default onboarding channel names, onboarding/permission-check optimizations) |
 | [v2.3.0 Release Notes](docs/releases/v2.3.0.md) | Release 2.3 changelog (Valorant & CS2 esports deep dives, news time-window filtering) and verification summary |
 | [v2.2.0 Release Notes](docs/releases/v2.2.0.md) | Release 2.2 changelog (EPL deep dive, cup tracking, polling/memory refactor), optimization metrics, and verification summary |
 | [v2.1.0 Release Notes](docs/releases/v2.1.0.md) | Release 2.1 changelog (LoL Esports deep dive, hourly trade watch, news dedup) and optimization metrics |
@@ -119,4 +120,4 @@ npm test
 | [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
 | [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
 
-Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) added deep NBA analytics and category onboarding. Release 2.1 (`v2.1.0`) added LCK-style LoL charts, BO3/BO5 Living Match Cards, hourly trade watch, multi-key news dedup, and multi-region support. Release 2.2 (`v2.2.0`) delivers Premier League dark-plum Overview & Stats PNGs, EPL HT/FT Living Match Cards, 25s fast-closing polling, UCL/FA Cup/Carabao Cup club tracking, `/epl` commands, chunked EPL news & hourly transfer watch, and SQLite/polling optimizations. Release 2.3 (`v2.3.0`) adds Valorant VCT and CS2 multi-circuit esports coverage (broadcast-style PNG charts, Living Match Cards, 25s live polling, `/valorant` & `/cs2` commands, and RSS news/roster watch) plus strict per-stream news report time-window filtering.
+Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) added deep NBA analytics and category onboarding. Release 2.1 (`v2.1.0`) added LCK-style LoL charts, BO3/BO5 Living Match Cards, hourly trade watch, multi-key news dedup, and multi-region support. Release 2.2 (`v2.2.0`) delivers Premier League dark-plum Overview & Stats PNGs, EPL HT/FT Living Match Cards, 25s fast-closing polling, UCL/FA Cup/Carabao Cup club tracking, `/epl` commands, chunked EPL news & hourly transfer watch, and SQLite/polling optimizations. Release 2.3 (`v2.3.0`) adds Valorant VCT and CS2 multi-circuit esports coverage (broadcast-style PNG charts, Living Match Cards, 25s live polling, `/valorant` & `/cs2` commands, and RSS news/roster watch) plus strict per-stream news report time-window filtering. Release 2.3.1 (`v2.3.1`) updates default onboarding channel names to `sp-general`, `sp-news`, and `sp-health` and trims minor onboarding/permission-check allocations.
