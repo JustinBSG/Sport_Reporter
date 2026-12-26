@@ -5,7 +5,7 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
 import { isWithinReportWindow, SEEN_NEWS_RETENTION_DAYS } from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
@@ -246,9 +246,7 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
       now
     );
 
-    const sortedArticles = [...articles[i]!].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const sortedArticles = sortByPublishedAtDesc(articles[i]!);
     const unseen: EplNewsItem[] = [];
     for (const item of sortedArticles) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
@@ -388,9 +386,7 @@ export async function runEplTransferWatch(
   const unseenKeys = newsFilter('epl', deps.newsRepo, window);
   const itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }> = [];
 
-  const sortedEspnTransfers = [...espnTransfers].sort(
-    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-  );
+  const sortedEspnTransfers = sortByPublishedAtDesc(espnTransfers);
   const leagueTransfers: EplNewsItem[] = [];
   for (const item of sortedEspnTransfers) {
     const keys = unseenKeys(item);
@@ -402,9 +398,7 @@ export async function runEplTransferWatch(
   const teamSections: EplNewsDigestTeamSection[] = [];
 
   for (const [i, sub] of subs.entries()) {
-    const sortedMoves = [...teamMoves[i]!].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const sortedMoves = sortByPublishedAtDesc(teamMoves[i]!);
     const unseen: EplNewsItem[] = [];
     for (const item of sortedMoves) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
@@ -424,9 +418,7 @@ export async function runEplTransferWatch(
     }
   }
 
-  const sortedLeagueGoogle = [...leagueGoogleRaw].sort(
-    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-  );
+  const sortedLeagueGoogle = sortByPublishedAtDesc(leagueGoogleRaw);
   for (const item of sortedLeagueGoogle) {
     const keys = unseenKeys(item);
     if (!keys) continue;

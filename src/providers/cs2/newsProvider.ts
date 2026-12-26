@@ -1,6 +1,10 @@
-import { createHash } from 'node:crypto';
 import { fetchText, type TextFetcher } from '../http.js';
-import { parseRssOrAtomEntries } from '../xml.js';
+import {
+  buildGoogleNewsRssUrl,
+  hashShort,
+  normalizeIsoTimestamp,
+  parseRssOrAtomEntries,
+} from '../xml.js';
 import { resolveCs2Team } from './teamMapper.js';
 
 const HLTV_RSS_URL = 'https://www.hltv.org/rss/news';
@@ -67,18 +71,6 @@ export interface Cs2NewsItem {
   publishedAt: string;
 }
 
-function hashShort(input: string): string {
-  return createHash('sha256').update(input).digest('hex').slice(0, 16);
-}
-
-function normalizeIsoTimestamp(raw: string | null): string {
-  if (!raw) {
-    return new Date(0).toISOString();
-  }
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? new Date(0).toISOString() : new Date(ms).toISOString();
-}
-
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -120,9 +112,7 @@ export async function fetchCs2GoogleNewsRss(
   limit: number = 5,
   fetcher: TextFetcher = fetchText
 ): Promise<Cs2NewsItem[]> {
-  const query = encodeURIComponent(buildCs2GoogleNewsQuery(teamName));
-  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
-  const xml = await fetcher(url);
+  const xml = await fetcher(buildGoogleNewsRssUrl(buildCs2GoogleNewsQuery(teamName)));
   return parseCs2RssFeed(xml, 'google_news', limit);
 }
 
@@ -130,9 +120,7 @@ export async function fetchCs2LeagueRosterNewsRss(
   limit: number = 30,
   fetcher: TextFetcher = fetchText
 ): Promise<Cs2NewsItem[]> {
-  const query = encodeURIComponent(buildCs2LeagueRosterNewsQuery());
-  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
-  const xml = await fetcher(url);
+  const xml = await fetcher(buildGoogleNewsRssUrl(buildCs2LeagueRosterNewsQuery()));
   return parseCs2RssFeed(xml, 'google_news', limit);
 }
 

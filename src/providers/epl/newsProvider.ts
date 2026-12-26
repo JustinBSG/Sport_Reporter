@@ -1,7 +1,11 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
-import { parseRssOrAtomEntries } from '../xml.js';
+import {
+  buildGoogleNewsRssUrl,
+  hashShort,
+  normalizeIsoTimestamp,
+  parseRssOrAtomEntries,
+} from '../xml.js';
 
 const EPL_NEWS_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news';
 
@@ -41,18 +45,6 @@ export interface EplNewsItem {
   headline: string;
   url: string | null;
   publishedAt: string;
-}
-
-function hashShort(input: string): string {
-  return createHash('sha256').update(input).digest('hex').slice(0, 16);
-}
-
-function normalizeIsoTimestamp(raw: string | null | undefined): string {
-  if (!raw) {
-    return new Date(0).toISOString();
-  }
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? new Date(0).toISOString() : new Date(ms).toISOString();
 }
 
 export function isConfirmedEplTransferHeadline(headline: string): boolean {
@@ -155,9 +147,7 @@ export async function fetchEplGoogleNewsRss(
   limit: number = 5,
   fetcher: TextFetcher = fetchText
 ): Promise<EplNewsItem[]> {
-  const query = encodeURIComponent(buildEplGoogleNewsQuery(teamName));
-  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
-  const xml = await fetcher(url);
+  const xml = await fetcher(buildGoogleNewsRssUrl(buildEplGoogleNewsQuery(teamName)));
   return parseEplRssFeed(xml, limit);
 }
 
@@ -165,8 +155,6 @@ export async function fetchEplLeagueTransferNewsRss(
   limit: number = 30,
   fetcher: TextFetcher = fetchText
 ): Promise<EplNewsItem[]> {
-  const query = encodeURIComponent(buildEplLeagueTransferNewsQuery());
-  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
-  const xml = await fetcher(url);
+  const xml = await fetcher(buildGoogleNewsRssUrl(buildEplLeagueTransferNewsQuery()));
   return parseEplRssFeed(xml, limit);
 }

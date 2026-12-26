@@ -5,7 +5,7 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
 import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -235,9 +235,7 @@ async function collectCs2TeamSections(
       : deps.matchRepo.hasRecentMatchWithinHours('cs2', sub.externalTeamId, 24, now);
 
     const teamHltv = filterCs2NewsForTeam(hltvItems, sub.canonicalName);
-    const combinedRaw = [...teamHltv, ...(perSubGoogle[i] ?? [])].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const combinedRaw = sortByPublishedAtDesc([...teamHltv, ...(perSubGoogle[i] ?? [])]);
     const filtered = factsOnly
       ? combinedRaw.filter((item) => isConfirmedCs2RosterMove(item.headline))
       : combinedRaw;
@@ -263,9 +261,9 @@ async function collectCs2TeamSections(
 
   const leagueItems: Cs2NewsItem[] = [];
   if (factsOnly) {
-    const leagueCandidates = [...hltvItems, ...leagueGoogleRaw]
-      .filter((item) => isConfirmedCs2RosterMove(item.headline))
-      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    const leagueCandidates = sortByPublishedAtDesc(
+      [...hltvItems, ...leagueGoogleRaw].filter((item) => isConfirmedCs2RosterMove(item.headline))
+    );
     for (const item of leagueCandidates) {
       const keys = unseenKeys(item);
       if (!keys) continue;

@@ -7,7 +7,7 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
 import {
   buildTransactionClauseKeys,
   deduplicateNbaTransactions,
@@ -312,9 +312,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   for (let i = 0; i < subs.length; i += 1) {
     const sub = subs[i]!;
     const recentMatch = recentMatchByTeamId.get(sub.externalTeamId) ?? false;
-    const teamNews = [...(teamNewsPerSub[i] ?? [])].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const teamNews = sortByPublishedAtDesc(teamNewsPerSub[i] ?? []);
     const unseenNews: NbaTeamNewsItem[] = [];
 
     for (const article of teamNews) {
@@ -447,9 +445,7 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
     publishedAt: string;
   }> = [];
 
-  const sortedShams = [...shamsItems].sort(
-    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-  );
+  const sortedShams = sortByPublishedAtDesc(shamsItems);
   const unseenShams: NbaShamsBreakingItem[] = [];
   for (const deal of sortedShams) {
     const keys = unseenKeys(deal);

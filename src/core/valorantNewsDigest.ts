@@ -5,7 +5,7 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter } from './newsBatch.js';
+import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
 import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -223,9 +223,7 @@ async function collectValorantTeamSections(
       ? false
       : deps.matchRepo.hasRecentMatchWithinHours('valorant', sub.externalTeamId, 24, now);
 
-    const combined = [...(perSubCandidates[i] ?? [])].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const combined = sortByPublishedAtDesc(perSubCandidates[i] ?? []);
     const unseen: ValorantNewsItem[] = [];
     for (const item of combined) {
       if (unseen.length >= MAX_ITEMS_PER_TEAM) break;
@@ -247,9 +245,7 @@ async function collectValorantTeamSections(
 
   const leagueItems: ValorantNewsItem[] = [];
   if (factsOnly) {
-    const sortedLeague = [...leagueRaw].sort(
-      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    );
+    const sortedLeague = sortByPublishedAtDesc(leagueRaw);
     for (const item of sortedLeague) {
       const keys = unseenKeys(item);
       if (!keys) continue;

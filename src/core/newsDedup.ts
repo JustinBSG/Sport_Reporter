@@ -61,6 +61,16 @@ const LEADING_EDITORIAL_PREFIX_REGEX =
   /^\s*(?:\[(?:official|rumor|rumours?|breaking|sources?|report|update)\]\s*:?\s*|(?:sources?|report|breaking|official|update)\s*:\s*)/i;
 
 const TRAILING_PUBLISHER_REGEX = /^(.*)\s+(?:-|—|\|)\s+[^-|—]+$/;
+const SPOILER_PIPES_RE = /\|\|/g;
+const CURLY_SINGLE_QUOTES_RE = /[\u2018\u2019]/g;
+const CURLY_DOUBLE_QUOTES_RE = /[\u201C\u201D]/g;
+const APOSTROPHE_RE = /'/g;
+const NON_ALNUM_RE = /[^a-z0-9]+/g;
+const ESPN_KEY_ID_RE = /^(?:news:\d+|shams|epl_news:\d+|epl_transfer):(\d+)$/;
+const ESPN_URL_ID_RE = /espn\.com\/[^\s?#]*\/id\/(\d+)\b/i;
+const ESPN_URL_GAME_ID_RE = /espn\.com\/[^\s?#]*[?&]gameId=(\d+)\b/i;
+const TX_CLAUSE_SPLIT_RE = /\s*\.\s+|\s*;\s*/;
+const TX_TRAILING_PUNCT_RE = /[.!?;,:\s]+$/;
 
 function hashShort(input: string): string {
   return createHash('sha256').update(input).digest('hex').slice(0, 16);
@@ -120,40 +130,48 @@ export function normalizeNewsUrl(rawUrl: string | null | undefined): string | nu
 }
 
 export function normalizeNewsHeadline(rawTitle: string): string {
-  let text = rawTitle
-    .replace(/\|\|/g, '')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .trim();
+  let text = rawTitle;
+  if (text.includes('||')) {
+    text = text.replace(SPOILER_PIPES_RE, '');
+  }
+  if (text.includes('\u2018') || text.includes('\u2019')) {
+    text = text.replace(CURLY_SINGLE_QUOTES_RE, "'");
+  }
+  if (text.includes('\u201C') || text.includes('\u201D')) {
+    text = text.replace(CURLY_DOUBLE_QUOTES_RE, '"');
+  }
+  text = text.trim();
 
-  while (LEADING_EDITORIAL_PREFIX_REGEX.test(text)) {
-    text = text.replace(LEADING_EDITORIAL_PREFIX_REGEX, '').trim();
+  if (text.startsWith('[') || text.includes(':')) {
+    while (LEADING_EDITORIAL_PREFIX_REGEX.test(text)) {
+      text = text.replace(LEADING_EDITORIAL_PREFIX_REGEX, '').trim();
+    }
   }
 
-  const publisherMatch = TRAILING_PUBLISHER_REGEX.exec(text);
-  if (publisherMatch?.[1] && publisherMatch[1].trim().length >= 20) {
-    text = publisherMatch[1].trim();
+  if (text.length >= 23) {
+    const publisherMatch = TRAILING_PUBLISHER_REGEX.exec(text);
+    if (publisherMatch?.[1] && publisherMatch[1].trim().length >= 20) {
+      text = publisherMatch[1].trim();
+    }
   }
 
-  return text
-    .toLowerCase()
-    .replace(/'/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+  const lower = text.toLowerCase();
+  const noApostrophes = lower.includes("'") ? lower.replace(APOSTROPHE_RE, '') : lower;
+  return noApostrophes.replace(NON_ALNUM_RE, ' ').trim();
 }
 
 export function extractEspnArticleId(itemKey: string, url?: string | null): string | null {
-  const keyMatch = /^(?:news:\d+|shams|epl_news:\d+|epl_transfer):(\d+)$/.exec(itemKey.trim());
+  const keyMatch = ESPN_KEY_ID_RE.exec(itemKey.trim());
   if (keyMatch?.[1]) {
     return keyMatch[1];
   }
 
   if (url) {
-    const pathMatch = /espn\.com\/[^\s?#]*\/id\/(\d+)\b/i.exec(url);
+    const pathMatch = ESPN_URL_ID_RE.exec(url);
     if (pathMatch?.[1]) {
       return pathMatch[1];
     }
-    const queryMatch = /espn\.com\/[^\s?#]*[?&]gameId=(\d+)\b/i.exec(url);
+    const queryMatch = ESPN_URL_GAME_ID_RE.exec(url);
     if (queryMatch?.[1]) {
       return queryMatch[1];
     }
@@ -192,13 +210,13 @@ export function buildNewsFingerprintKeys(params: {
 }
 
 export function extractTransactionClauses(description: string): string[] {
-  const parts = description.split(/\s*\.\s+|\s*;\s*/);
+  const parts = description.split(TX_CLAUSE_SPLIT_RE);
   const clauses: string[] = [];
   for (const part of parts) {
     const normalized = part
-      .replace(/[.!?;,:\s]+$/g, '')
+      .replace(TX_TRAILING_PUNCT_RE, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(NON_ALNUM_RE, ' ')
       .trim();
     if (normalized.length >= 4) {
       clauses.push(normalized);
