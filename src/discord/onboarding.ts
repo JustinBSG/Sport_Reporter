@@ -3,9 +3,10 @@ import type { AppLogger } from '../core/logger.js';
 import type { SettingsRepository } from '../db/repositories.js';
 
 export const DEFAULT_CATEGORY_NAME = 'Sport Reporter';
-export const DEFAULT_CHANNEL_NAME = 'general';
-export const DEFAULT_NEWS_CHANNEL_NAME = 'news';
-export const DEFAULT_HEALTH_CHANNEL_NAME = 'health';
+// Discord text channels reject spaces and capitals. "SP - " is stored as the "sp-" prefix.
+export const DEFAULT_CHANNEL_NAME = 'sp-general';
+export const DEFAULT_NEWS_CHANNEL_NAME = 'sp-news';
+export const DEFAULT_HEALTH_CHANNEL_NAME = 'sp-health';
 export const NEUTRAL_EMBED_COLOR = 0x4f545c;
 
 export interface OnboardingTextChannel {
@@ -56,58 +57,58 @@ export type OnboardingResult =
   | { status: 'created'; channelId: string }
   | { status: 'missing_permission' };
 
+const WELCOME_EMBED_DESCRIPTION = [
+  'This channel receives pre-game rosters, live quarter updates, and spoiler-hidden results across **🏀 NBA**, **⚽ English Premier League**, **🎮 LoL Esports**, and **🎯 Valorant Esports**.',
+  'Each post shows its sport badge, league header, and league accent color so you can tell every sport apart at a glance.',
+  '',
+  '**Available commands right now:**',
+  '• `/team add` — follow a team (NBA, Premier League, LoL, or Valorant VCT)',
+  '• `/team list` — see all followed teams and update channels',
+  '• `/team remove` — unfollow a team',
+  '• `/nba` — NBA standings, schedules, and last-game graphs',
+  '• `/epl` — EPL standings, schedules, and match stats graphs',
+  '• `/lol` — LoL standings, schedules, per-game data cards & Series MVP',
+  '• `/valorant` — Valorant VCT standings, schedules, per-map cards & Series MVP',
+  '• `/channel show` — see where updates currently go',
+  '• `/channel set` — change default or per-league channels',
+  `• \`/channel news\` — move scheduled news digests (default: \`#${DEFAULT_NEWS_CHANNEL_NAME}\`)`,
+  `• \`/channel health\` — move silent feed health alerts (default: \`#${DEFAULT_HEALTH_CHANNEL_NAME}\`)`,
+  '• `/help` — show all available commands and options',
+].join('\n');
+
+const NEWS_WELCOME_EMBED_DESCRIPTION = [
+  'This shared channel receives scheduled news digests, trades/transfers, and official reports across all followed sports, clearly tagged by sport and league.',
+  '',
+  'Headlines posted within 24 hours of a match are wrapped in spoiler bars (`||...||`) to protect results.',
+  'Use `/channel news` anytime to route news digests elsewhere.',
+].join('\n');
+
+const HEALTH_WELCOME_EMBED_DESCRIPTION = [
+  'This channel receives diagnostic feed warnings (for example, consecutive API errors or rate limits).',
+  '',
+  'All messages here are sent silently (`MessageFlags.SuppressNotifications`) so nobody receives push or ping notifications by default.',
+  'Use `/channel health` anytime to route health alerts elsewhere.',
+].join('\n');
+
 export function buildWelcomeEmbed(): EmbedBuilder {
   return new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
     .setTitle('Sport Reporter is ready')
-    .setDescription(
-      [
-        'This channel receives pre-game rosters, live quarter updates, and spoiler-hidden results across **🏀 NBA**, **⚽ English Premier League**, **🎮 LoL Esports**, and **🎯 Valorant Esports**.',
-        'Each post shows its sport badge, league header, and league accent color so you can tell every sport apart at a glance.',
-        '',
-        '**Available commands right now:**',
-        '• `/team add` — follow a team (NBA, Premier League, LoL, or Valorant VCT)',
-        '• `/team list` — see all followed teams and update channels',
-        '• `/team remove` — unfollow a team',
-        '• `/nba` — NBA standings, schedules, and last-game graphs',
-        '• `/epl` — EPL standings, schedules, and match stats graphs',
-        '• `/lol` — LoL standings, schedules, per-game data cards & Series MVP',
-        '• `/valorant` — Valorant VCT standings, schedules, per-map cards & Series MVP',
-        '• `/channel show` — see where updates currently go',
-        '• `/channel set` — change default or per-league channels',
-        '• `/channel news` — move scheduled news digests (default: `#news`)',
-        '• `/channel health` — move silent feed health alerts (default: `#health`)',
-        '• `/help` — show all available commands and options',
-      ].join('\n')
-    );
+    .setDescription(WELCOME_EMBED_DESCRIPTION);
 }
 
 export function buildNewsWelcomeEmbed(): EmbedBuilder {
   return new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
     .setTitle('Sport Reporter — News Channel Ready')
-    .setDescription(
-      [
-        'This shared channel receives scheduled news digests, trades/transfers, and official reports across all followed sports, clearly tagged by sport and league.',
-        '',
-        'Headlines posted within 24 hours of a match are wrapped in spoiler bars (`||...||`) to protect results.',
-        'Use `/channel news` anytime to route news digests elsewhere.',
-      ].join('\n')
-    );
+    .setDescription(NEWS_WELCOME_EMBED_DESCRIPTION);
 }
 
 export function buildHealthWelcomeEmbed(): EmbedBuilder {
   return new EmbedBuilder()
     .setColor(NEUTRAL_EMBED_COLOR)
     .setTitle('Sport Reporter Health Channel Ready')
-    .setDescription(
-      [
-        'This channel receives diagnostic feed warnings (for example, consecutive API errors or rate limits).',
-        '',
-        'All messages here are sent silently (`MessageFlags.SuppressNotifications`) so nobody receives push or ping notifications by default.',
-        'Use `/channel health` anytime to route health alerts elsewhere.',
-      ].join('\n')
-    );
+    .setDescription(HEALTH_WELCOME_EMBED_DESCRIPTION);
 }
 
 interface OnboardingChannelOptions {
@@ -175,11 +176,11 @@ export async function ensureSportReporterCategory(
     });
   }
 
-  const existingCategory = guild.channels.cache.find(
-    (ch) =>
-      ch.type === ChannelType.GuildCategory &&
-      (ch.name.toLowerCase() === 'sport reporter' || ch.name.toLowerCase() === 'sport report')
-  );
+  const existingCategory = guild.channels.cache.find((ch) => {
+    if (ch.type !== ChannelType.GuildCategory) return false;
+    const name = ch.name.toLowerCase();
+    return name === 'sport reporter' || name === 'sport report';
+  });
   if (existingCategory) {
     return existingCategory.id;
   }
