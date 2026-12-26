@@ -32,6 +32,10 @@ export function buildLolGoogleNewsQuery(teamName: string): string {
   return `"${clean}" ("League of Legends" OR LCK OR LPL OR LEC OR LCS OR Worlds OR MSI)`;
 }
 
+export function buildLolLeagueRosterNewsQuery(): string {
+  return `("League of Legends" OR LCK OR LPL OR LEC OR LCS OR LTA OR LCP) (official OR signs OR signed OR "re-signs" OR "re-signed" OR joins OR joined OR "parts ways" OR "contract extension" OR "roster move" OR transfer)`;
+}
+
 export function parseLolRssFeed(
   xml: string,
   limit: number = 5
@@ -51,6 +55,16 @@ export async function fetchLolGoogleNewsRss(
   fetcher: TextFetcher = fetchText
 ): Promise<LolNewsItem[]> {
   const query = encodeURIComponent(buildLolGoogleNewsQuery(teamName));
+  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
+  const xml = await fetcher(url);
+  return parseLolRssFeed(xml, limit);
+}
+
+export async function fetchLolLeagueRosterNewsRss(
+  limit: number = 30,
+  fetcher: TextFetcher = fetchText
+): Promise<LolNewsItem[]> {
+  const query = encodeURIComponent(buildLolLeagueRosterNewsQuery());
   const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
   const xml = await fetcher(url);
   return parseLolRssFeed(xml, limit);

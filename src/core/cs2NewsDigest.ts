@@ -15,6 +15,7 @@ import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   fetchCs2GoogleNewsRss,
   fetchCs2HltvRss,
+  fetchCs2LeagueRosterNewsRss,
   filterCs2NewsForTeam,
   isConfirmedCs2RosterMove,
   type Cs2NewsItem,
@@ -36,6 +37,7 @@ export interface Cs2NewsDigestPayload {
   generatedAt: Date;
   windowStart?: Date;
   sections: Cs2NewsDigestTeamSection[];
+  leagueItems?: Cs2NewsItem[];
 }
 
 export interface Cs2NewsDigestDeps {
@@ -49,6 +51,7 @@ export interface Cs2NewsDigestDeps {
   watchdog?: HealthWatchdog;
   fetchHltvRss?: () => Promise<Cs2NewsItem[]>;
   fetchGoogleNews?: (teamName: string) => Promise<Cs2NewsItem[]>;
+  fetchLeagueRosterNews?: () => Promise<Cs2NewsItem[]>;
   nowProvider?: () => Date;
 }
 
@@ -120,6 +123,22 @@ export function buildCs2NewsDigestEmbeds(payload: Cs2NewsDigestPayload): EmbedBu
 export function buildCs2RosterWatchEmbeds(payload: Cs2NewsDigestPayload): EmbedBuilder[] {
   const branding = LEAGUE_BRANDING.cs2;
   const fields = buildSectionFields(payload.sections);
+  const leagueItems = payload.leagueItems ?? [];
+  if (leagueItems.length > 0) {
+    const lines = leagueItems.map((item) => {
+      const tag = item.source === 'hltv_rss' ? '[HLTV]' : '[News]';
+      const safeHeadline = applyCs2NewsSpoilerShield(item.headline, false);
+      return item.url
+        ? `• **${tag}** ${safeHeadline} ([link](${item.url}))`
+        : `• **${tag}** ${safeHeadline}`;
+    });
+    chunkFieldLines(lines).forEach((value, idx) => {
+      fields.push({
+        name: idx === 0 ? 'CS2 — Confirmed Moves' : 'CS2 — Confirmed Moves (cont.)',
+        value,
+      });
+    });
+  }
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
   const windowLabel = payload.windowStart
     ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
@@ -144,41 +163,59 @@ async function collectCs2TeamSections(
   window: NewsReportWindow
 ): Promise<{
   sections: Cs2NewsDigestTeamSection[];
+  leagueItems: Cs2NewsItem[];
   itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
   fetchSucceeded: boolean;
 }> {
   const fetchHltv = deps.fetchHltvRss ?? (() => fetchCs2HltvRss(30));
   const fetchGoogle =
     deps.fetchGoogleNews ?? ((teamName: string) => fetchCs2GoogleNewsRss(teamName, 20));
+  const shouldFetchLeague = factsOnly && (Boolean(deps.fetchLeagueRosterNews) || !deps.fetchGoogleNews);
+  const fetchLeague = deps.fetchLeagueRosterNews ?? (() => fetchCs2LeagueRosterNewsRss(30));
 
   let hltvSuccess = false;
-  let hltvItems: Cs2NewsItem[] = [];
-  try {
-    hltvItems = await fetchHltv();
-    hltvSuccess = true;
-    deps.watchdog?.recordSuccess('cs2-hltv-rss');
-  } catch (err: unknown) {
-    deps.logger.warn({ err }, 'Failed fetching HLTV RSS feed');
-    await deps.watchdog?.recordFailure('cs2-hltv-rss', err);
-  }
-
   let gnewsSuccessCount = 0;
   let gnewsLastErr: unknown;
 
-  const perSubGoogle = await fetchTeamBatch(subs, async (sub) => {
-    try {
-      const raw = await fetchGoogle(sub.canonicalName);
-      gnewsSuccessCount += 1;
-      return raw;
-    } catch (err: unknown) {
-      gnewsLastErr = err;
-      deps.logger.warn(
-        { err, teamId: sub.externalTeamId },
-        'Failed fetching CS2 Google News RSS'
-      );
-      return [];
-    }
-  });
+  const [hltvItems, perSubGoogle, leagueGoogleRaw] = await Promise.all([
+    fetchHltv()
+      .then((items) => {
+        hltvSuccess = true;
+        deps.watchdog?.recordSuccess('cs2-hltv-rss');
+        return items;
+      })
+      .catch(async (err: unknown): Promise<Cs2NewsItem[]> => {
+        deps.logger.warn({ err }, 'Failed fetching HLTV RSS feed');
+        await deps.watchdog?.recordFailure('cs2-hltv-rss', err);
+        return [];
+      }),
+    fetchTeamBatch(subs, async (sub) => {
+      try {
+        const raw = await fetchGoogle(sub.canonicalName);
+        gnewsSuccessCount += 1;
+        return raw;
+      } catch (err: unknown) {
+        gnewsLastErr = err;
+        deps.logger.warn(
+          { err, teamId: sub.externalTeamId },
+          'Failed fetching CS2 Google News RSS'
+        );
+        return [];
+      }
+    }),
+    shouldFetchLeague
+      ? fetchLeague()
+          .then((items) => {
+            gnewsSuccessCount += 1;
+            return items;
+          })
+          .catch((err: unknown): Cs2NewsItem[] => {
+            gnewsLastErr = err;
+            deps.logger.warn({ err }, 'Failed fetching league-wide CS2 roster Google News RSS');
+            return [];
+          })
+      : Promise.resolve<Cs2NewsItem[]>([]),
+  ]);
 
   if (gnewsSuccessCount > 0) {
     deps.watchdog?.recordSuccess('cs2-google-news-rss');
@@ -224,7 +261,20 @@ async function collectCs2TeamSections(
     }
   }
 
-  return { sections, itemsToMark, fetchSucceeded: hltvSuccess || gnewsSuccessCount > 0 };
+  const leagueItems: Cs2NewsItem[] = [];
+  if (factsOnly) {
+    const leagueCandidates = [...hltvItems, ...leagueGoogleRaw]
+      .filter((item) => isConfirmedCs2RosterMove(item.headline))
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    for (const item of leagueCandidates) {
+      const keys = unseenKeys(item);
+      if (!keys) continue;
+      leagueItems.push(item);
+      itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
+    }
+  }
+
+  return { sections, leagueItems, itemsToMark, fetchSucceeded: hltvSuccess || gnewsSuccessCount > 0 };
 }
 
 export function runCs2NewsDigest(deps: Cs2NewsDigestDeps) {
@@ -257,7 +307,7 @@ async function runCs2Batch(
   const streamKey = factsOnly ? 'cs2:roster_watch' : 'cs2:digest';
   const mode = factsOnly ? 'hourly_watch' : 'digest';
   const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
-  const { sections, itemsToMark, fetchSucceeded } = await collectCs2TeamSections(
+  const { sections, leagueItems, itemsToMark, fetchSucceeded } = await collectCs2TeamSections(
     deps,
     subs,
     factsOnly,
@@ -277,7 +327,12 @@ async function runCs2Batch(
   }
 
   const buildEmbeds = factsOnly ? buildCs2RosterWatchEmbeds : buildCs2NewsDigestEmbeds;
-  const embeds = buildEmbeds({ generatedAt: now, windowStart: new Date(window.startMs), sections });
+  const embeds = buildEmbeds({
+    generatedAt: now,
+    windowStart: new Date(window.startMs),
+    sections,
+    ...(factsOnly ? { leagueItems } : {}),
+  });
   for (const embed of embeds) {
     await deps.dispatcher.sendEmbed(channelId, embed);
   }

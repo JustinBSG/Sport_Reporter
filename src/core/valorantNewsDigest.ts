@@ -14,6 +14,7 @@ import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   fetchValorantGoogleNewsRss,
+  fetchValorantLeagueRosterNewsRss,
   isConfirmedValorantRosterMove,
   type ValorantNewsItem,
 } from '../providers/valorant/newsProvider.js';
@@ -34,6 +35,7 @@ export interface ValorantNewsDigestPayload {
   generatedAt: Date;
   windowStart?: Date;
   sections: ValorantNewsDigestTeamSection[];
+  leagueItems?: ValorantNewsItem[];
 }
 
 export interface ValorantNewsDigestDeps {
@@ -46,6 +48,7 @@ export interface ValorantNewsDigestDeps {
   logger: AppLogger;
   watchdog?: HealthWatchdog;
   fetchGoogleNews?: (teamName: string) => Promise<ValorantNewsItem[]>;
+  fetchLeagueRosterNews?: () => Promise<ValorantNewsItem[]>;
   nowProvider?: () => Date;
 }
 
@@ -116,6 +119,24 @@ export function buildValorantNewsDigestEmbeds(payload: ValorantNewsDigestPayload
 export function buildValorantRosterWatchEmbeds(payload: ValorantNewsDigestPayload): EmbedBuilder[] {
   const branding = LEAGUE_BRANDING.valorant;
   const fields = buildSectionFields(payload.sections);
+  const leagueItems = payload.leagueItems ?? [];
+  if (leagueItems.length > 0) {
+    const lines = leagueItems.map((item) => {
+      const safeHeadline = applyValorantNewsSpoilerShield(item.headline, false);
+      return item.url
+        ? `• **[News]** ${safeHeadline} ([link](${item.url}))`
+        : `• **[News]** ${safeHeadline}`;
+    });
+    chunkFieldLines(lines).forEach((value, idx) => {
+      fields.push({
+        name:
+          idx === 0
+            ? 'Valorant Esports — Confirmed Moves'
+            : 'Valorant Esports — Confirmed Moves (cont.)',
+        value,
+      });
+    });
+  }
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
   const windowLabel = payload.windowStart
     ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
@@ -140,30 +161,50 @@ async function collectValorantTeamSections(
   window: NewsReportWindow
 ): Promise<{
   sections: ValorantNewsDigestTeamSection[];
+  leagueItems: ValorantNewsItem[];
   itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
   fetchSucceeded: boolean;
 }> {
   const fetchGoogle =
     deps.fetchGoogleNews ?? ((teamName: string) => fetchValorantGoogleNewsRss(teamName, 20));
+  const shouldFetchLeague = factsOnly && (Boolean(deps.fetchLeagueRosterNews) || !deps.fetchGoogleNews);
+  const fetchLeague = deps.fetchLeagueRosterNews ?? (() => fetchValorantLeagueRosterNewsRss(30));
   let successCount = 0;
   let lastErr: unknown;
 
-  const perSubCandidates = await fetchTeamBatch(subs, async (sub) => {
-    try {
-      const raw = await fetchGoogle(sub.canonicalName);
-      successCount += 1;
-      return factsOnly
-        ? raw.filter((item) => isConfirmedValorantRosterMove(item.headline))
-        : raw;
-    } catch (err: unknown) {
-      lastErr = err;
-      deps.logger.warn(
-        { err, teamId: sub.externalTeamId },
-        'Failed fetching Valorant Google News RSS'
-      );
-      return [];
-    }
-  });
+  const [perSubCandidates, leagueRaw] = await Promise.all([
+    fetchTeamBatch(subs, async (sub) => {
+      try {
+        const raw = await fetchGoogle(sub.canonicalName);
+        successCount += 1;
+        return factsOnly
+          ? raw.filter((item) => isConfirmedValorantRosterMove(item.headline))
+          : raw;
+      } catch (err: unknown) {
+        lastErr = err;
+        deps.logger.warn(
+          { err, teamId: sub.externalTeamId },
+          'Failed fetching Valorant Google News RSS'
+        );
+        return [];
+      }
+    }),
+    shouldFetchLeague
+      ? fetchLeague()
+          .then((items) => {
+            successCount += 1;
+            return items.filter((item) => isConfirmedValorantRosterMove(item.headline));
+          })
+          .catch((err: unknown): ValorantNewsItem[] => {
+            lastErr = err;
+            deps.logger.warn(
+              { err },
+              'Failed fetching league-wide Valorant roster Google News RSS'
+            );
+            return [];
+          })
+      : Promise.resolve<ValorantNewsItem[]>([]),
+  ]);
 
   if (successCount > 0) {
     deps.watchdog?.recordSuccess('valorant-google-news-rss');
@@ -204,7 +245,20 @@ async function collectValorantTeamSections(
     }
   }
 
-  return { sections, itemsToMark, fetchSucceeded: successCount > 0 };
+  const leagueItems: ValorantNewsItem[] = [];
+  if (factsOnly) {
+    const sortedLeague = [...leagueRaw].sort(
+      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+    );
+    for (const item of sortedLeague) {
+      const keys = unseenKeys(item);
+      if (!keys) continue;
+      leagueItems.push(item);
+      itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
+    }
+  }
+
+  return { sections, leagueItems, itemsToMark, fetchSucceeded: successCount > 0 };
 }
 
 export function runValorantNewsDigest(deps: ValorantNewsDigestDeps) {
@@ -237,7 +291,7 @@ async function runValorantBatch(
   const streamKey = factsOnly ? 'valorant:roster_watch' : 'valorant:digest';
   const mode = factsOnly ? 'hourly_watch' : 'digest';
   const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
-  const { sections, itemsToMark, fetchSucceeded } = await collectValorantTeamSections(
+  const { sections, leagueItems, itemsToMark, fetchSucceeded } = await collectValorantTeamSections(
     deps,
     subs,
     factsOnly,
@@ -257,7 +311,12 @@ async function runValorantBatch(
   }
 
   const buildEmbeds = factsOnly ? buildValorantRosterWatchEmbeds : buildValorantNewsDigestEmbeds;
-  const embeds = buildEmbeds({ generatedAt: now, windowStart: new Date(window.startMs), sections });
+  const embeds = buildEmbeds({
+    generatedAt: now,
+    windowStart: new Date(window.startMs),
+    sections,
+    ...(factsOnly ? { leagueItems } : {}),
+  });
   for (const embed of embeds) {
     await deps.dispatcher.sendEmbed(channelId, embed);
   }

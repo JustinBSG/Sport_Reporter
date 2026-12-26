@@ -146,12 +146,26 @@ export function buildEplGoogleNewsQuery(teamName: string): string {
   return `"${clean}" ("Premier League" OR "Champions League" OR "FA Cup" OR "Carabao Cup")`;
 }
 
+export function buildEplLeagueTransferNewsQuery(): string {
+  return `"Premier League" (transfer OR signing OR signed OR "signs" OR "joins" OR "loan deal" OR "contract extension" OR "official")`;
+}
+
 export async function fetchEplGoogleNewsRss(
   teamName: string,
   limit: number = 5,
   fetcher: TextFetcher = fetchText
 ): Promise<EplNewsItem[]> {
   const query = encodeURIComponent(buildEplGoogleNewsQuery(teamName));
+  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
+  const xml = await fetcher(url);
+  return parseEplRssFeed(xml, limit);
+}
+
+export async function fetchEplLeagueTransferNewsRss(
+  limit: number = 30,
+  fetcher: TextFetcher = fetchText
+): Promise<EplNewsItem[]> {
+  const query = encodeURIComponent(buildEplLeagueTransferNewsQuery());
   const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
   const xml = await fetcher(url);
   return parseEplRssFeed(xml, limit);

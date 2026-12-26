@@ -14,6 +14,7 @@ import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   fetchEplConfirmedTransfers,
   fetchEplGoogleNewsRss,
+  fetchEplLeagueTransferNewsRss,
   fetchEplTeamNews,
   isConfirmedEplTransferHeadline,
   type EplNewsItem,
@@ -57,6 +58,7 @@ export interface EplNewsDigestDeps {
   fetchTeamNews?: (teamId: string) => Promise<EplNewsItem[]>;
   fetchConfirmedTransfers?: () => Promise<EplNewsItem[]>;
   fetchGoogleNews?: (teamName: string) => Promise<EplNewsItem[]>;
+  fetchLeagueTransferNews?: () => Promise<EplNewsItem[]>;
   nowProvider?: () => Date;
 }
 
@@ -123,11 +125,14 @@ export function buildEplTransferWatchEmbeds(payload: EplTransferWatchPayload): E
   const fields: Array<{ name: string; value: string }> = [];
 
   if (payload.leagueTransfers.length > 0) {
+    const onlyEspn = payload.leagueTransfers.every((item) => item.source === 'espn_transfer');
+    const baseName = onlyEspn
+      ? 'Premier League — Confirmed Moves (ESPN)'
+      : 'Premier League — Confirmed Moves';
     const lines = payload.leagueTransfers.map((item) => formatNewsLine(item, false));
     chunkFieldLines(lines).forEach((value, idx) => {
       fields.push({
-        name:
-          idx === 0 ? 'Premier League — Confirmed Moves (ESPN)' : 'Premier League — Confirmed Moves (cont.)',
+        name: idx === 0 ? baseName : `${baseName} (cont.)`,
         value,
       });
     });
@@ -330,11 +335,14 @@ export async function runEplTransferWatch(
   );
   const fetchTransfers = deps.fetchConfirmedTransfers ?? (() => fetchEplConfirmedTransfers(50));
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchEplGoogleNewsRss(teamName, 20));
+  const fetchLeagueTransfers =
+    deps.fetchLeagueTransferNews ??
+    (deps.fetchGoogleNews ? async (): Promise<EplNewsItem[]> => [] : () => fetchEplLeagueTransferNewsRss(30));
 
   let espnSuccess = 0;
   let googleSuccess = 0;
   let googleErr: unknown;
-  const [espnTransfers, teamMoves] = await Promise.all([
+  const [espnTransfers, leagueGoogleRaw, teamMoves] = await Promise.all([
     fetchTransfers()
       .then((items) => {
         espnSuccess += 1;
@@ -344,6 +352,18 @@ export async function runEplTransferWatch(
       .catch(async (err: unknown): Promise<EplNewsItem[]> => {
         deps.logger.warn({ err }, 'Failed fetching ESPN EPL confirmed transfers');
         await deps.watchdog?.recordFailure('espn-epl-news', err);
+        return [];
+      }),
+    fetchLeagueTransfers()
+      .then((items) => {
+        if (!deps.fetchGoogleNews || deps.fetchLeagueTransferNews) {
+          googleSuccess += 1;
+        }
+        return items.filter((item) => isConfirmedEplTransferHeadline(item.headline));
+      })
+      .catch((err: unknown): EplNewsItem[] => {
+        googleErr = err;
+        deps.logger.warn({ err }, 'Failed fetching league-wide EPL transfer Google News RSS');
         return [];
       }),
     fetchTeamBatch(subs, async (sub) => {
@@ -402,6 +422,16 @@ export async function runEplTransferWatch(
         items: unseen,
       });
     }
+  }
+
+  const sortedLeagueGoogle = [...leagueGoogleRaw].sort(
+    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+  );
+  for (const item of sortedLeagueGoogle) {
+    const keys = unseenKeys(item);
+    if (!keys) continue;
+    leagueTransfers.push(item);
+    itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
   }
 
   if (itemsToMark.length === 0) {

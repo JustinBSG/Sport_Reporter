@@ -14,6 +14,7 @@ import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
 import {
   fetchLolGoogleNewsRss,
+  fetchLolLeagueRosterNewsRss,
   isConfirmedLolRosterMove,
   type LolNewsItem,
 } from '../providers/lol/newsProvider.js';
@@ -34,6 +35,7 @@ export interface LolNewsDigestPayload {
   generatedAt: Date;
   windowStart?: Date;
   sections: LolNewsDigestTeamSection[];
+  leagueItems?: LolNewsItem[];
 }
 
 export interface LolNewsDigestDeps {
@@ -46,6 +48,7 @@ export interface LolNewsDigestDeps {
   logger: AppLogger;
   watchdog?: HealthWatchdog;
   fetchGoogleNews?: (teamName: string) => Promise<LolNewsItem[]>;
+  fetchLeagueRosterNews?: () => Promise<LolNewsItem[]>;
   nowProvider?: () => Date;
 }
 
@@ -125,6 +128,22 @@ export function buildLolNewsDigestEmbed(payload: LolNewsDigestPayload): EmbedBui
 export function buildLolTradeWatchEmbeds(payload: LolNewsDigestPayload): EmbedBuilder[] {
   const branding = LEAGUE_BRANDING.lol;
   const fields = buildSectionFields(payload.sections);
+  const leagueItems = payload.leagueItems ?? [];
+  if (leagueItems.length > 0) {
+    const lines = leagueItems.map((item) => {
+      const safeHeadline = applyLolNewsSpoilerShield(item.headline, false);
+      return item.url
+        ? `• **[News]** ${safeHeadline} ([link](${item.url}))`
+        : `• **[News]** ${safeHeadline}`;
+    });
+    chunkFieldLines(lines).forEach((value, idx) => {
+      fields.push({
+        name:
+          idx === 0 ? 'LoL Esports — Confirmed Moves' : 'LoL Esports — Confirmed Moves (cont.)',
+        value,
+      });
+    });
+  }
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
   const windowLabel = payload.windowStart
     ? `${formatHktTimestampLabel(payload.windowStart)} → ${tsLabel}`
@@ -149,26 +168,43 @@ async function collectLolTeamSections(
   window: NewsReportWindow
 ): Promise<{
   sections: LolNewsDigestTeamSection[];
+  leagueItems: LolNewsItem[];
   itemsToMark: Array<{ itemKeys: string[]; publishedAt: string }>;
   fetchSucceeded: boolean;
 }> {
   const fetchGoogle = deps.fetchGoogleNews ?? ((teamName: string) => fetchLolGoogleNewsRss(teamName, 20));
+  const shouldFetchLeague = factsOnly && (Boolean(deps.fetchLeagueRosterNews) || !deps.fetchGoogleNews);
+  const fetchLeague = deps.fetchLeagueRosterNews ?? (() => fetchLolLeagueRosterNewsRss(30));
   let successCount = 0;
   let lastErr: unknown;
 
-  const perSubCandidates = await fetchTeamBatch(subs, async (sub) => {
-    try {
-      const rawGoogle = await fetchGoogle(sub.canonicalName);
-      successCount += 1;
-      return factsOnly
-        ? rawGoogle.filter((item) => isConfirmedLolRosterMove(item.headline))
-        : rawGoogle;
-    } catch (err: unknown) {
-      lastErr = err;
-      deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching LoL Google News RSS');
-      return [];
-    }
-  });
+  const [perSubCandidates, leagueRaw] = await Promise.all([
+    fetchTeamBatch(subs, async (sub) => {
+      try {
+        const rawGoogle = await fetchGoogle(sub.canonicalName);
+        successCount += 1;
+        return factsOnly
+          ? rawGoogle.filter((item) => isConfirmedLolRosterMove(item.headline))
+          : rawGoogle;
+      } catch (err: unknown) {
+        lastErr = err;
+        deps.logger.warn({ err, teamId: sub.externalTeamId }, 'Failed fetching LoL Google News RSS');
+        return [];
+      }
+    }),
+    shouldFetchLeague
+      ? fetchLeague()
+          .then((items) => {
+            successCount += 1;
+            return items.filter((item) => isConfirmedLolRosterMove(item.headline));
+          })
+          .catch((err: unknown): LolNewsItem[] => {
+            lastErr = err;
+            deps.logger.warn({ err }, 'Failed fetching league-wide LoL roster Google News RSS');
+            return [];
+          })
+      : Promise.resolve<LolNewsItem[]>([]),
+  ]);
 
   if (successCount > 0) {
     deps.watchdog?.recordSuccess('lol-google-news-rss');
@@ -209,7 +245,20 @@ async function collectLolTeamSections(
     }
   }
 
-  return { sections, itemsToMark, fetchSucceeded: successCount > 0 };
+  const leagueItems: LolNewsItem[] = [];
+  if (factsOnly) {
+    const sortedLeague = [...leagueRaw].sort(
+      (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+    );
+    for (const item of sortedLeague) {
+      const keys = unseenKeys(item);
+      if (!keys) continue;
+      leagueItems.push(item);
+      itemsToMark.push({ itemKeys: keys, publishedAt: item.publishedAt });
+    }
+  }
+
+  return { sections, leagueItems, itemsToMark, fetchSucceeded: successCount > 0 };
 }
 
 export function runLolNewsDigest(deps: LolNewsDigestDeps) {
@@ -236,7 +285,7 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
   const streamKey = factsOnly ? 'lol:trade_watch' : 'lol:digest';
   const mode = factsOnly ? 'hourly_watch' : 'digest';
   const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
-  const { sections, itemsToMark, fetchSucceeded } = await collectLolTeamSections(
+  const { sections, leagueItems, itemsToMark, fetchSucceeded } = await collectLolTeamSections(
     deps,
     subs,
     factsOnly,
@@ -256,7 +305,12 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
   }
 
   const buildEmbeds = factsOnly ? buildLolTradeWatchEmbeds : buildLolNewsDigestEmbeds;
-  const embeds = buildEmbeds({ generatedAt: now, windowStart: new Date(window.startMs), sections });
+  const embeds = buildEmbeds({
+    generatedAt: now,
+    windowStart: new Date(window.startMs),
+    sections,
+    ...(factsOnly ? { leagueItems } : {}),
+  });
   for (const embed of embeds) {
     await deps.dispatcher.sendEmbed(channelId, embed);
   }

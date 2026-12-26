@@ -32,6 +32,10 @@ export function buildValorantGoogleNewsQuery(teamName: string): string {
   return `"${clean}" ("VALORANT" OR VCT OR "Masters" OR "Champions")`;
 }
 
+export function buildValorantLeagueRosterNewsQuery(): string {
+  return `(VALORANT OR VCT) (official OR signs OR signed OR "re-signs" OR "re-signed" OR joins OR joined OR "parts ways" OR benched OR released OR "roster move" OR transfer)`;
+}
+
 export function parseValorantRssFeed(
   xml: string,
   limit: number = 5
@@ -51,6 +55,16 @@ export async function fetchValorantGoogleNewsRss(
   fetcher: TextFetcher = fetchText
 ): Promise<ValorantNewsItem[]> {
   const query = encodeURIComponent(buildValorantGoogleNewsQuery(teamName));
+  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
+  const xml = await fetcher(url);
+  return parseValorantRssFeed(xml, limit);
+}
+
+export async function fetchValorantLeagueRosterNewsRss(
+  limit: number = 30,
+  fetcher: TextFetcher = fetchText
+): Promise<ValorantNewsItem[]> {
+  const query = encodeURIComponent(buildValorantLeagueRosterNewsQuery());
   const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
   const xml = await fetcher(url);
   return parseValorantRssFeed(xml, limit);

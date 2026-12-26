@@ -88,6 +88,10 @@ export function buildCs2GoogleNewsQuery(teamName: string): string {
   return `"${clean}" ("CS2" OR "Counter-Strike 2" OR "Counter-Strike" OR HLTV)`;
 }
 
+export function buildCs2LeagueRosterNewsQuery(): string {
+  return `(CS2 OR "Counter-Strike 2" OR HLTV) (official OR signs OR signed OR "re-signs" OR "re-signed" OR joins OR joined OR "parts ways" OR bench OR benched OR released OR "roster move" OR transfer)`;
+}
+
 export function parseCs2RssFeed(
   xml: string,
   source: Cs2NewsItem['source'],
@@ -117,6 +121,16 @@ export async function fetchCs2GoogleNewsRss(
   fetcher: TextFetcher = fetchText
 ): Promise<Cs2NewsItem[]> {
   const query = encodeURIComponent(buildCs2GoogleNewsQuery(teamName));
+  const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
+  const xml = await fetcher(url);
+  return parseCs2RssFeed(xml, 'google_news', limit);
+}
+
+export async function fetchCs2LeagueRosterNewsRss(
+  limit: number = 30,
+  fetcher: TextFetcher = fetchText
+): Promise<Cs2NewsItem[]> {
+  const query = encodeURIComponent(buildCs2LeagueRosterNewsQuery());
   const url = `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`;
   const xml = await fetcher(url);
   return parseCs2RssFeed(xml, 'google_news', limit);
