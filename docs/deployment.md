@@ -121,7 +121,7 @@ Add these under your service's **Variables** tab:
 | `DISCORD_CLIENT_ID` | **Yes** | Application ID |
 | `DISCORD_GUILD_ID` | **Yes** | Target private Discord server ID |
 | `OWNER_DISCORD_ID` | Recommended | Your Discord User ID for health alert DM fallback |
-| `DATA_DIR` | Recommended | Set to `/data` *(automatic when `NODE_ENV=production`)* |
+| `DATA_DIR` | Recommended | Set to `/data` (or leave unset — auto-uses `RAILWAY_VOLUME_MOUNT_PATH` when a Railway volume is mounted; never set `./data` on Railway) |
 | `LOG_LEVEL` | Optional | `info` |
 | `LOL_ESPORTS_API_KEY` | Leave blank | Built-in Riot web key works automatically |
 | `LEAGUEPEDIA_BOT_USER` | Leave blank | Optional; only if rate-limited on Leaguepedia |

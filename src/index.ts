@@ -44,6 +44,17 @@ export async function main(): Promise<void> {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const migrationsDir = path.resolve(currentDir, '..', 'migrations');
 
+  if (config.dataDirWarning) {
+    logger.warn(
+      {
+        dataDir: config.dataDir,
+        dbPath: config.dbPath,
+        railwayVolumeMountPath: config.railwayVolumeMountPath,
+      },
+      config.dataDirWarning
+    );
+  }
+
   const db = await initDatabase({
     dbPath: config.dbPath,
     migrationsDir,
@@ -57,6 +68,16 @@ export async function main(): Promise<void> {
   const healthRepo = new HealthRepository(db);
   const newsRepo = new NewsRepository(db);
   const startedAtMs = Date.now();
+  const persistedSubscriptions = subRepo.listSubscriptions(config.discordGuildId).length;
+  logger.info(
+    {
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      railwayVolumeMountPath: config.railwayVolumeMountPath ?? null,
+      persistedSubscriptions,
+    },
+    'Initialized SQLite storage'
+  );
   const seededCount = subRepo.seedTeamCatalog(DEFAULT_TEAM_CATALOG);
   logger.info({ seededCount }, 'Synced default team catalog');
 
@@ -213,6 +234,11 @@ export async function main(): Promise<void> {
     logger.info({ signal }, 'Shutting down Sport Reporter');
     scheduler.stop();
     await bot.stop();
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch (err) {
+      logger.warn({ err }, 'Failed SQLite WAL checkpoint during shutdown');
+    }
     db.close();
     process.exit(0);
   };

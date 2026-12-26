@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 import { initDatabase } from '../src/db/database.js';
 import { SettingsRepository } from '../src/db/repositories.js';
+import { SubscriptionRepository } from '../src/db/subscriptions.js';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
 
@@ -25,6 +26,50 @@ describe('env config loader', () => {
 
   it('throws a clear message when required variables are missing', () => {
     expect(() => loadEnv({})).toThrow(/DISCORD_BOT_TOKEN/);
+  });
+
+  it('defaults DATA_DIR to RAILWAY_VOLUME_MOUNT_PATH when unset even without NODE_ENV=production', () => {
+    const config = loadEnv({
+      DISCORD_BOT_TOKEN: 'token-123',
+      DISCORD_CLIENT_ID: '111111',
+      DISCORD_GUILD_ID: '222222',
+      RAILWAY_VOLUME_MOUNT_PATH: '/data',
+    });
+
+    expect(config.dataDir).toBe(path.resolve('/data'));
+    expect(config.dbPath).toBe(path.join(path.resolve('/data'), 'sport_reporter.db'));
+    expect(config.backupsDir).toBe(path.join(path.resolve('/data'), 'backups'));
+    expect(config.dataDirWarning).toBeUndefined();
+  });
+
+  it('overrides out-of-volume DATA_DIR values on Railway (including prefix collisions) with a warning', () => {
+    for (const badDataDir of ['./data', '/app/data', '/data2']) {
+      const config = loadEnv({
+        DISCORD_BOT_TOKEN: 'token-123',
+        DISCORD_CLIENT_ID: '111111',
+        DISCORD_GUILD_ID: '222222',
+        RAILWAY_VOLUME_MOUNT_PATH: '/data',
+        DATA_DIR: badDataDir,
+      });
+
+      expect(config.dataDir).toBe(path.resolve('/data'));
+      expect(config.dataDirWarning).toContain('RAILWAY_VOLUME_MOUNT_PATH');
+    }
+  });
+
+  it('keeps DATA_DIR values inside RAILWAY_VOLUME_MOUNT_PATH without warning', () => {
+    for (const validDataDir of ['/data', '/data/custom']) {
+      const config = loadEnv({
+        DISCORD_BOT_TOKEN: 'token-123',
+        DISCORD_CLIENT_ID: '111111',
+        DISCORD_GUILD_ID: '222222',
+        RAILWAY_VOLUME_MOUNT_PATH: '/data',
+        DATA_DIR: validDataDir,
+      });
+
+      expect(config.dataDir).toBe(path.resolve(validDataDir));
+      expect(config.dataDirWarning).toBeUndefined();
+    }
   });
 });
 
@@ -100,5 +145,32 @@ describe('SQLite migrations and SettingsRepository', () => {
 
     const backupFiles = fs.readdirSync(backupsDir);
     expect(backupFiles.some((f) => f.startsWith('pre_migration_002_noop_'))).toBe(true);
+  });
+
+  it('persists tracked team subscriptions across WAL checkpoint, close, and reopen', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sport-reporter-subs-'));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, 'sport_reporter.db');
+    const backupsDir = path.join(tmpDir, 'backups');
+
+    const db1 = await initDatabase({ dbPath, migrationsDir: MIGRATIONS_DIR, backupsDir });
+    const subRepo1 = new SubscriptionRepository(db1);
+    subRepo1.addSubscription({
+      guildId: 'guild-1',
+      leagueCode: 'nba',
+      externalTeamId: '13',
+      canonicalName: 'Los Angeles Lakers',
+      addedById: 'u1',
+      addedByName: 'Justin',
+    });
+    db1.pragma('wal_checkpoint(TRUNCATE)');
+    db1.close();
+
+    const db2 = await initDatabase({ dbPath, migrationsDir: MIGRATIONS_DIR, backupsDir });
+    const subRepo2 = new SubscriptionRepository(db2);
+    const subs = subRepo2.listSubscriptions('guild-1');
+    expect(subs).toHaveLength(1);
+    expect(subs[0]?.canonicalName).toBe('Los Angeles Lakers');
+    db2.close();
   });
 });
