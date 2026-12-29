@@ -19,31 +19,11 @@ import type { HealthRepository } from '../db/health.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { SettingsRepository } from '../db/repositories.js';
 import type { SubscriptionRepository } from '../db/subscriptions.js';
-import {
-  CS2_REVEAL_BUTTON_PREFIX,
-  handleCs2RevealButton,
-  type Cs2RevealButtonInteraction,
-} from './interactions/cs2Reveal.js';
-import {
-  EPL_REVEAL_BUTTON_PREFIX,
-  handleEplRevealButton,
-  type EplRevealButtonInteraction,
-} from './interactions/eplReveal.js';
-import {
-  handleLolRevealButton,
-  LOL_REVEAL_BUTTON_PREFIX,
-  type LolRevealButtonInteraction,
-} from './interactions/lolReveal.js';
-import {
-  handleNbaRevealButton,
-  NBA_REVEAL_BUTTON_PREFIX,
-  type NbaRevealButtonInteraction,
-} from './interactions/nbaReveal.js';
-import {
-  handleValorantRevealButton,
-  VALORANT_REVEAL_BUTTON_PREFIX,
-  type ValorantRevealButtonInteraction,
-} from './interactions/valorantReveal.js';
+import type { Cs2RevealButtonInteraction } from './interactions/cs2Reveal.js';
+import type { EplRevealButtonInteraction } from './interactions/eplReveal.js';
+import type { LolRevealButtonInteraction } from './interactions/lolReveal.js';
+import type { NbaRevealButtonInteraction } from './interactions/nbaReveal.js';
+import type { ValorantRevealButtonInteraction } from './interactions/valorantReveal.js';
 import {
   channelCommandData,
   handleChannelCommand,
@@ -115,6 +95,12 @@ import {
   type OnboardingGuild,
 } from './onboarding.js';
 
+const NBA_REVEAL_BUTTON_PREFIX = 'nba_reveal:';
+const EPL_REVEAL_BUTTON_PREFIX = 'epl_reveal:';
+const LOL_REVEAL_BUTTON_PREFIX = 'lol_reveal:';
+const VALORANT_REVEAL_BUTTON_PREFIX = 'valorant_reveal:';
+const CS2_REVEAL_BUTTON_PREFIX = 'cs2_reveal:';
+
 export interface DiscordBotOptions {
   config: AppConfig;
   db: Database.Database;
@@ -141,7 +127,23 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
   const startedAtMs = options.startedAtMs ?? Date.now();
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
-    makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
+    makeCache: Options.cacheWithLimits({
+      ...Options.DefaultMakeCacheSettings,
+      MessageManager: 0,
+      GuildEmojiManager: 0,
+      GuildStickerManager: 0,
+      GuildInviteManager: 0,
+      GuildBanManager: 0,
+      PresenceManager: 0,
+      ReactionManager: 0,
+      ReactionUserManager: 0,
+      VoiceStateManager: 0,
+      StageInstanceManager: 0,
+      ThreadManager: 0,
+      GuildScheduledEventManager: 0,
+      AutoModerationRuleManager: 0,
+      BaseGuildEmojiManager: 0,
+    }),
   });
 
   const commandPayload = [
@@ -257,30 +259,35 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
           );
         } else if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
           handled = true;
+          const { handleNbaRevealButton } = await import('./interactions/nbaReveal.js');
           await handleNbaRevealButton(
             interaction as unknown as NbaRevealButtonInteraction,
             { logger }
           );
         } else if (interaction.customId.startsWith(EPL_REVEAL_BUTTON_PREFIX)) {
           handled = true;
+          const { handleEplRevealButton } = await import('./interactions/eplReveal.js');
           await handleEplRevealButton(
             interaction as unknown as EplRevealButtonInteraction,
             { logger }
           );
         } else if (interaction.customId.startsWith(LOL_REVEAL_BUTTON_PREFIX)) {
           handled = true;
+          const { handleLolRevealButton } = await import('./interactions/lolReveal.js');
           await handleLolRevealButton(
             interaction as unknown as LolRevealButtonInteraction,
             { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
           );
         } else if (interaction.customId.startsWith(VALORANT_REVEAL_BUTTON_PREFIX)) {
           handled = true;
+          const { handleValorantRevealButton } = await import('./interactions/valorantReveal.js');
           await handleValorantRevealButton(
             interaction as unknown as ValorantRevealButtonInteraction,
             { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
           );
         } else if (interaction.customId.startsWith(CS2_REVEAL_BUTTON_PREFIX)) {
           handled = true;
+          const { handleCs2RevealButton } = await import('./interactions/cs2Reveal.js');
           await handleCs2RevealButton(
             interaction as unknown as Cs2RevealButtonInteraction,
             { logger, matchRepo }

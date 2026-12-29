@@ -347,20 +347,28 @@ export class AdaptiveScheduler {
           await this.options.watchdog?.recordFailure(provider.name, err);
         }
       }
-      this.options.logger.info(
-        {
-          guildId: this.options.guildId,
-          operation: 'active_poll',
-          status: summarizeBatchStatus(succeededCount, failedCount),
-          pollingMode: this.getPollingMode(),
-          providersSucceeded: succeededCount,
-          providersFailed: failedCount,
-          preGameSent,
-          finalSent,
-          durationMs: Date.now() - startedAt,
-        },
-        'Completed active match poll'
-      );
+      const pollingMode = this.getPollingMode();
+      const isIdle =
+        failedCount === 0 &&
+        preGameSent === 0 &&
+        finalSent === 0 &&
+        pollingMode === 'normal';
+      const pollLog = {
+        guildId: this.options.guildId,
+        operation: 'active_poll',
+        status: summarizeBatchStatus(succeededCount, failedCount),
+        pollingMode,
+        providersSucceeded: succeededCount,
+        providersFailed: failedCount,
+        preGameSent,
+        finalSent,
+        durationMs: Date.now() - startedAt,
+      };
+      if (isIdle) {
+        this.options.logger.debug(pollLog, 'Completed active match poll');
+      } else {
+        this.options.logger.info(pollLog, 'Completed active match poll');
+      }
     } finally {
       this.polling = false;
     }
