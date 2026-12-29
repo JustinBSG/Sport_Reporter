@@ -39,6 +39,7 @@ import {
 const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const EXPLICIT_SCORE_PATTERN = /\b\d{2,3}\s*[-–:]\s*\d{2,3}\b/;
 const SHAMS_BYLINE_PATTERN = /shams\s+charania/i;
+const SPOILER_PIPES_RE = /\|\|/g;
 const MAX_ITEMS_PER_TEAM = 5;
 const MAX_L2M_ITEMS = 3;
 
@@ -98,7 +99,7 @@ export interface NbaTradeWatchDeps {
 }
 
 export function applyNewsSpoilerShield(headline: string, hasRecentMatch: boolean): string {
-  const clean = headline.replace(/\|\|/g, '').trim();
+  const clean = headline.includes('||') ? headline.replace(SPOILER_PIPES_RE, '').trim() : headline.trim();
   if (!clean) {
     return clean;
   }
@@ -138,19 +139,21 @@ export function buildNbaNewsDigestEmbeds(payload: NbaNewsDigestPayload): EmbedBu
       ? `${section.teamName} (24h Spoiler Shield)`
       : section.teamName;
     const chunks = chunkFieldLines(lines);
-    chunks.forEach((value, idx) => {
+    for (let idx = 0; idx < chunks.length; idx += 1) {
       fields.push({
         name: idx === 0 ? baseName : `${section.teamName} (cont.)`,
-        value,
+        value: chunks[idx]!,
       });
-    });
+    }
   }
 
   if (payload.refereeReports.length > 0) {
-    const refLines = payload.refereeReports.map(({ item, spoilerShieldActive }) => {
+    const refLines = new Array<string>(payload.refereeReports.length);
+    for (let i = 0; i < payload.refereeReports.length; i += 1) {
+      const { item, spoilerShieldActive } = payload.refereeReports[i]!;
       const safeTitle = applyNewsSpoilerShield(item.title, spoilerShieldActive);
-      return item.url ? `• ${safeTitle} ([link](${item.url}))` : `• ${safeTitle}`;
-    });
+      refLines[i] = item.url ? `• ${safeTitle} ([link](${item.url}))` : `• ${safeTitle}`;
+    }
     const fitted = fitLinesWithinSingleField(refLines);
     if (fitted) {
       fields.push({
@@ -189,34 +192,43 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
   if (payload.shamsDeals.length > 0) {
     const onlyShams = payload.shamsDeals.every((deal) => SHAMS_BYLINE_PATTERN.test(deal.byline));
     const baseName = onlyShams ? 'Shams Charania (ESPN)' : 'Breaking News (ESPN)';
-    const lines = payload.shamsDeals.map((deal) => {
+    const lines = new Array<string>(payload.shamsDeals.length);
+    for (let i = 0; i < payload.shamsDeals.length; i += 1) {
+      const deal = payload.shamsDeals[i]!;
       const safeHeadline = applyNewsSpoilerShield(deal.headline, false);
-      return deal.url ? `• ${safeHeadline} ([link](${deal.url}))` : `• ${safeHeadline}`;
-    });
-    chunkFieldLines(lines).forEach((value, idx) => {
+      lines[i] = deal.url ? `• ${safeHeadline} ([link](${deal.url}))` : `• ${safeHeadline}`;
+    }
+    const chunks = chunkFieldLines(lines);
+    for (let idx = 0; idx < chunks.length; idx += 1) {
       fields.push({
         name: idx === 0 ? baseName : `${baseName} (cont.)`,
-        value,
+        value: chunks[idx]!,
       });
-    });
+    }
   }
 
   for (const group of payload.teamTransactions) {
     if (group.transactions.length === 0) {
       continue;
     }
-    const lines = group.transactions.map((tx) => `• ${applyNewsSpoilerShield(tx.description, false)}`);
-    chunkFieldLines(lines).forEach((value, idx) => {
+    const lines = new Array<string>(group.transactions.length);
+    for (let i = 0; i < group.transactions.length; i += 1) {
+      lines[i] = `• ${applyNewsSpoilerShield(group.transactions[i]!.description, false)}`;
+    }
+    const chunks = chunkFieldLines(lines);
+    for (let idx = 0; idx < chunks.length; idx += 1) {
       fields.push({
         name: idx === 0 ? `${group.teamName} — Official Transactions` : `${group.teamName} (cont.)`,
-        value,
+        value: chunks[idx]!,
       });
-    });
+    }
   }
 
   const leagueTransactions = payload.leagueTransactions ?? [];
   if (leagueTransactions.length > 0) {
-    const lines = leagueTransactions.map((tx) => {
+    const lines = new Array<string>(leagueTransactions.length);
+    for (let i = 0; i < leagueTransactions.length; i += 1) {
+      const tx = leagueTransactions[i]!;
       const safeDesc = applyNewsSpoilerShield(tx.description, false);
       const label =
         tx.teamAbbrev && tx.teamAbbrev !== 'NBA'
@@ -224,14 +236,15 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
           : tx.teamName && tx.teamName !== 'NBA'
             ? tx.teamName
             : null;
-      return label ? `• **${label}** — ${safeDesc}` : `• ${safeDesc}`;
-    });
-    chunkFieldLines(lines).forEach((value, idx) => {
+      lines[i] = label ? `• **${label}** — ${safeDesc}` : `• ${safeDesc}`;
+    }
+    const chunks = chunkFieldLines(lines);
+    for (let idx = 0; idx < chunks.length; idx += 1) {
       fields.push({
         name: idx === 0 ? 'League — Official Transactions' : 'League — Official Transactions (cont.)',
-        value,
+        value: chunks[idx]!,
       });
-    });
+    }
   }
 
   const tsLabel = formatHktTimestampLabel(payload.generatedAt);
@@ -250,16 +263,33 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
   }, fields);
 }
 
+interface SubscribedTeamTerms {
+  fullName: string;
+  shortName: string;
+}
+
+function buildSubscribedTeamTerms(subs: ReadonlyArray<{ canonicalName: string }>): SubscribedTeamTerms[] {
+  const terms = new Array<SubscribedTeamTerms>(subs.length);
+  for (let i = 0; i < subs.length; i += 1) {
+    const fullName = subs[i]!.canonicalName.toLowerCase();
+    const parts = fullName.split(/\s+/);
+    terms[i] = { fullName, shortName: parts[parts.length - 1] ?? fullName };
+  }
+  return terms;
+}
+
 function matchesAnySubscribedTeam(
   title: string,
-  subscribedTeamNames: string[]
+  teamTerms: readonly SubscribedTeamTerms[]
 ): boolean {
   const lowerTitle = title.toLowerCase();
-  return subscribedTeamNames.some((name) => {
-    const parts = name.toLowerCase().split(/\s+/);
-    const shortName = parts[parts.length - 1] ?? name.toLowerCase();
-    return lowerTitle.includes(name.toLowerCase()) || lowerTitle.includes(shortName);
-  });
+  for (let i = 0; i < teamTerms.length; i += 1) {
+    const { fullName, shortName } = teamTerms[i]!;
+    if (lowerTitle.includes(fullName) || lowerTitle.includes(shortName)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNewsDigestRunResult> {
@@ -357,7 +387,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     });
   }
 
-  const subscribedNames = subs.map((s) => s.canonicalName);
+  const subscribedTerms = buildSubscribedTeamTerms(subs);
   const recentAnySubscribed = Array.from(recentMatchByTeamId.values()).some(Boolean);
   const refereeReports: Array<{ item: NbaRefereeRssItem; spoilerShieldActive: boolean }> = [];
 
@@ -365,7 +395,7 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
     if (refereeReports.length >= MAX_L2M_ITEMS) break;
     const keys = unseenKeys(item);
     if (!keys) continue;
-    const spoilerShieldActive = recentAnySubscribed || matchesAnySubscribedTeam(item.title, subscribedNames);
+    const spoilerShieldActive = recentAnySubscribed || matchesAnySubscribedTeam(item.title, subscribedTerms);
     itemsToMark.push({
       itemKeys: keys,
       category: 'referee_l2m',

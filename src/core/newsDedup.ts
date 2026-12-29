@@ -237,6 +237,12 @@ export function buildTransactionClauseKeys(
 export function deduplicateNbaTransactions<
   T extends { teamId: string | null; description: string; publishedAt: string },
 >(transactions: readonly T[], windowDays: number = MAX_NEWS_AGE_DAYS): T[] {
+  if (transactions.length === 0) {
+    return [];
+  }
+  if (transactions.length === 1) {
+    return [transactions[0]!];
+  }
   const windowMs = windowDays * MS_PER_DAY;
   const indexed = transactions.map((tx, index) => {
     const parsedMs = Date.parse(tx.publishedAt);
