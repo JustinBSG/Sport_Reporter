@@ -1773,7 +1773,17 @@ dependencies = [
 name = "sr-cs2"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "chrono",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-db",
+ "sr-render",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1799,21 +1809,50 @@ dependencies = [
 name = "sr-epl"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-db",
+ "sr-render",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
 name = "sr-lol"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "percent-encoding",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-db",
+ "sr-render",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]
 name = "sr-nba"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-db",
+ "sr-render",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1829,7 +1868,17 @@ dependencies = [
 name = "sr-valorant"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "chrono",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-db",
+ "sr-render",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
