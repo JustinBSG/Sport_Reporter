@@ -6,6 +6,7 @@ import { configCommandData } from '../src/discord/commands/config.js';
 import { helpCommandData } from '../src/discord/commands/help.js';
 import { lolCommandData } from '../src/discord/commands/lol.js';
 import { nbaCommandData } from '../src/discord/commands/nba.js';
+import { newsCommandData } from '../src/discord/commands/news.js';
 import { statusCommandData } from '../src/discord/commands/status.js';
 import { teamCommandData } from '../src/discord/commands/team.js';
 import { valorantCommandData } from '../src/discord/commands/valorant.js';
@@ -65,6 +66,10 @@ describe('Sport Reporter framework and slash command smoke check', () => {
       'schedule',
       'last',
     ]);
+
+    const newsJson = newsCommandData.toJSON();
+    expect(newsJson.name).toBe('news');
+    expect((newsJson.options ?? []).map((opt) => opt.name)).toEqual(['trades', 'digest']);
 
     const helpJson = helpCommandData.toJSON();
     expect(helpJson.name).toBe('help');

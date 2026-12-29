@@ -90,6 +90,12 @@ import {
   type NbaCommandInteraction,
 } from './commands/nba.js';
 import {
+  handleNewsCommand,
+  newsCommandData,
+  type NewsCheckExecutor,
+  type NewsCommandInteraction,
+} from './commands/news.js';
+import {
   handleStatusCommand,
   statusCommandData,
   type StatusCommandInteraction,
@@ -120,6 +126,7 @@ export interface DiscordBotOptions {
   startedAtMs?: number;
   providerNames?: readonly string[];
   getPollingMode?: () => PollingMode;
+  executeNewsCheck?: NewsCheckExecutor;
   onReady?: () => void;
 }
 
@@ -147,6 +154,7 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     lolCommandData.toJSON(),
     valorantCommandData.toJSON(),
     cs2CommandData.toJSON(),
+    newsCommandData.toJSON(),
     helpCommandData.toJSON(),
   ];
 
@@ -395,6 +403,12 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
         case 'cs2':
           await handleCs2Command(interaction as unknown as Cs2CommandInteraction, {
             subRepo,
+            logger,
+          });
+          break;
+        case 'news':
+          await handleNewsCommand(interaction as unknown as NewsCommandInteraction, {
+            executeNewsCheck: options.executeNewsCheck,
             logger,
           });
           break;
