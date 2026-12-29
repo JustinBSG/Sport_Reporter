@@ -38,10 +38,10 @@ export async function buildValorantRevealPayload(
   options: { mapNumber?: number; assets?: ValorantChartAssetBundle } = {}
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
   const {
-    renderValorantMapDataChartPng,
-    renderValorantMapMvpCardPng,
-    renderValorantMapStatsChartPng,
-    renderValorantSeriesMvpCardPng,
+    renderValorantMapDataChartPngAsync,
+    renderValorantMapMvpCardPngAsync,
+    renderValorantMapStatsChartPngAsync,
+    renderValorantSeriesMvpCardPngAsync,
   } = await import('../../core/valorantCharts.js');
   const assets = options.assets ?? createEmptyValorantChartAssets();
   const embed = formatValorantSeriesStatsEmbed(series, options.mapNumber);
@@ -54,17 +54,17 @@ export async function buildValorantRevealPayload(
   const mapFiles: AttachmentBuilder[] = [];
   for (const map of targetMaps) {
     mapFiles.push(
-      new AttachmentBuilder(renderValorantMapStatsChartPng(series, map.mapNumber, assets), {
+      new AttachmentBuilder(await renderValorantMapStatsChartPngAsync(series, map.mapNumber, assets), {
         name: `valorant-map-${map.mapNumber}-stats.png`,
       }),
-      new AttachmentBuilder(renderValorantMapDataChartPng(series, map.mapNumber, assets), {
+      new AttachmentBuilder(await renderValorantMapDataChartPngAsync(series, map.mapNumber, assets), {
         name: `valorant-map-${map.mapNumber}-players.png`,
       })
     );
   }
 
   if (options.mapNumber !== undefined) {
-    const mapMvpPng = renderValorantMapMvpCardPng(series, options.mapNumber, assets);
+    const mapMvpPng = await renderValorantMapMvpCardPngAsync(series, options.mapNumber, assets);
     if (mapMvpPng) {
       mapFiles.push(
         new AttachmentBuilder(mapMvpPng, { name: `valorant-map-${options.mapNumber}-mvp.png` })
@@ -75,7 +75,7 @@ export async function buildValorantRevealPayload(
 
   // Strict rule: Series MVP card is ONLY generated after the whole BO3/BO5 series ends.
   if (series.completed) {
-    const mvpPng = renderValorantSeriesMvpCardPng(series, assets);
+    const mvpPng = await renderValorantSeriesMvpCardPngAsync(series, assets);
     if (mvpPng) {
       return {
         embeds: [embed],

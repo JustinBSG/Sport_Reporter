@@ -1,4 +1,4 @@
-import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer, svgToPngBufferAsync } from './svgRenderer.js';
 import type { EplKeyEvent, EplMatchSummary, EplTeamSummary } from '../providers/espn/eplSummary.js';
 
 const FONT_STACK = 'DejaVu Sans, Arial, Helvetica, sans-serif';
@@ -143,7 +143,7 @@ function renderTeamMonogramSvg(
   ].join('\n');
 }
 
-export function renderEplMatchOverviewPng(summary: EplMatchSummary): Buffer {
+function buildEplMatchOverviewSvg(summary: EplMatchSummary): string {
   const WIDTH = 1000;
   const HEIGHT = 720;
   const colors = resolveContrastPair(summary.home.color, summary.away.color);
@@ -341,10 +341,18 @@ export function renderEplMatchOverviewPng(summary: EplMatchSummary): Buffer {
     `</svg>`,
   ].join('\n');
 
-  return svgToPngBuffer(svg);
+  return svg;
 }
 
-export function renderEplMatchStatsPng(summary: EplMatchSummary): Buffer {
+export function renderEplMatchOverviewPng(summary: EplMatchSummary): Buffer {
+  return svgToPngBuffer(buildEplMatchOverviewSvg(summary));
+}
+
+export async function renderEplMatchOverviewPngAsync(summary: EplMatchSummary): Promise<Buffer> {
+  return svgToPngBufferAsync(buildEplMatchOverviewSvg(summary));
+}
+
+function buildEplMatchStatsSvg(summary: EplMatchSummary): string {
   const WIDTH = 1000;
   const HEIGHT = 640;
   const colors = resolveContrastPair(summary.home.color, summary.away.color);
@@ -526,5 +534,13 @@ export function renderEplMatchStatsPng(summary: EplMatchSummary): Buffer {
     `</svg>`,
   ].join('\n');
 
-  return svgToPngBuffer(svg);
+  return svg;
+}
+
+export function renderEplMatchStatsPng(summary: EplMatchSummary): Buffer {
+  return svgToPngBuffer(buildEplMatchStatsSvg(summary));
+}
+
+export async function renderEplMatchStatsPngAsync(summary: EplMatchSummary): Promise<Buffer> {
+  return svgToPngBufferAsync(buildEplMatchStatsSvg(summary));
 }

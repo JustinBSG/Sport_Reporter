@@ -36,7 +36,7 @@ export async function buildCs2RevealPayload(
   series: Cs2SeriesSummary,
   options: { mapNumber?: number; assets?: Cs2ChartAssetBundle } = {}
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
-  const { renderCs2MapDataChartPng, renderCs2SeriesMvpCardPng } =
+  const { renderCs2MapDataChartPngAsync, renderCs2SeriesMvpCardPngAsync } =
     await import('../../core/cs2Charts.js');
   const assets = options.assets ?? createEmptyCs2ChartAssets();
   const embed = formatCs2SeriesStatsEmbed(series, options.mapNumber);
@@ -46,16 +46,18 @@ export async function buildCs2RevealPayload(
       ? series.maps.filter((m) => m.mapNumber === options.mapNumber)
       : series.maps.slice(0, 5);
 
-  const files: AttachmentBuilder[] = targetMaps.map(
-    (map) =>
-      new AttachmentBuilder(renderCs2MapDataChartPng(series, map.mapNumber, assets), {
+  const files: AttachmentBuilder[] = [];
+  for (const map of targetMaps) {
+    files.push(
+      new AttachmentBuilder(await renderCs2MapDataChartPngAsync(series, map.mapNumber, assets), {
         name: `cs2-map-${map.mapNumber}.png`,
       })
-  );
+    );
+  }
 
   // Strict rule: Series MVP card is ONLY generated after the whole BO1/BO3/BO5 series ends.
   if (series.completed && options.mapNumber === undefined) {
-    const mvpPng = renderCs2SeriesMvpCardPng(series, assets);
+    const mvpPng = await renderCs2SeriesMvpCardPngAsync(series, assets);
     if (mvpPng) {
       files.push(new AttachmentBuilder(mvpPng, { name: 'cs2-series-mvp.png' }));
     }

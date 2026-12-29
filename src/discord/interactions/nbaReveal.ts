@@ -23,16 +23,19 @@ export async function buildNbaRevealPayload(
   summary: NbaGameSummary,
   playerFilter?: string
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
-  const { renderNbaComparisonChartPng, renderNbaLeadChartPng, renderNbaShotChartPng } =
-    await import('../../core/nbaCharts.js');
+  const {
+    renderNbaComparisonChartPngAsync,
+    renderNbaLeadChartPngAsync,
+    renderNbaShotChartPngAsync,
+  } = await import('../../core/nbaCharts.js');
   const embed = formatNbaBoxScoreEmbed(summary, playerFilter ? { playerFilter } : undefined);
   const files = [
     new AttachmentBuilder(
-      renderNbaShotChartPng(summary, playerFilter ? { playerName: playerFilter } : undefined),
+      await renderNbaShotChartPngAsync(summary, playerFilter ? { playerName: playerFilter } : undefined),
       { name: 'nba-shot-chart.png' }
     ),
-    new AttachmentBuilder(renderNbaLeadChartPng(summary), { name: 'nba-lead-chart.png' }),
-    new AttachmentBuilder(renderNbaComparisonChartPng(summary), {
+    new AttachmentBuilder(await renderNbaLeadChartPngAsync(summary), { name: 'nba-lead-chart.png' }),
+    new AttachmentBuilder(await renderNbaComparisonChartPngAsync(summary), {
       name: 'nba-comparison-chart.png',
     }),
   ];

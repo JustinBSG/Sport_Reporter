@@ -11,6 +11,7 @@ import { runCs2NewsDigest, runCs2RosterWatch } from './core/cs2NewsDigest.js';
 import { MatchEvaluator } from './core/matchEvaluator.js';
 import { runNbaNewsDigest, runNbaTradeWatch } from './core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from './core/scheduler.js';
+import { shutdownSvgWorker } from './core/svgRenderer.js';
 import { DEFAULT_TEAM_CATALOG } from './data/seedCatalog.js';
 import { runDailyBackup } from './db/backup.js';
 import { initDatabase } from './db/database.js';
@@ -291,6 +292,7 @@ export async function main(): Promise<void> {
     logger.info({ signal }, 'Shutting down Sport Reporter');
     scheduler.stop();
     await bot.stop();
+    await shutdownSvgWorker();
     try {
       db.pragma('wal_checkpoint(TRUNCATE)');
     } catch (err) {

@@ -1,4 +1,4 @@
-import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer, svgToPngBufferAsync } from './svgRenderer.js';
 import {
   createEmptyCs2ChartAssets,
   normalizeCs2MapKey,
@@ -586,11 +586,11 @@ function renderCompactMapTimelineSvg(
 /**
  * Page 1 — PGL Broadcast Per-Map Scoreboard Card (1200x675)
  */
-export function renderCs2MapDataChartPng(
+function buildCs2MapDataChartSvg(
   series: Cs2SeriesSummary,
   mapNumber: number,
   assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
-): Buffer {
+): string {
   const map = series.maps.find((m) => m.mapNumber === mapNumber) ?? series.maps[0];
   if (!map) {
     throw new Error(`CS2 map ${mapNumber} not found in series ${series.matchId}`);
@@ -695,7 +695,23 @@ export function renderCs2MapDataChartPng(
     `</svg>`
   );
 
-  return svgToPngBuffer(svgParts.join('\n'));
+  return svgParts.join('\n');
+}
+
+export function renderCs2MapDataChartPng(
+  series: Cs2SeriesSummary,
+  mapNumber: number,
+  assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
+): Buffer {
+  return svgToPngBuffer(buildCs2MapDataChartSvg(series, mapNumber, assets));
+}
+
+export async function renderCs2MapDataChartPngAsync(
+  series: Cs2SeriesSummary,
+  mapNumber: number,
+  assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
+): Promise<Buffer> {
+  return svgToPngBufferAsync(buildCs2MapDataChartSvg(series, mapNumber, assets));
 }
 
 function selectStandoutMapForMvp(series: Cs2SeriesSummary): {
@@ -976,10 +992,10 @@ function renderStandoutRoundTimelineSvg(
  * Page 2 — PGL Broadcast Post-Series MVP / Standout Player Card (1200x675).
  * Strict rule: ONLY generated after the entire BO1/BO3/BO5 series completes.
  */
-export function renderCs2SeriesMvpCardPng(
+function buildCs2SeriesMvpCardSvg(
   series: Cs2SeriesSummary,
   assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
-): Buffer | null {
+): string | null {
   if (!series.completed || !series.mvp) {
     return null;
   }
@@ -1105,5 +1121,21 @@ export function renderCs2SeriesMvpCardPng(
     `</svg>`
   );
 
-  return svgToPngBuffer(nodes.join('\n'));
+  return nodes.join('\n');
+}
+
+export function renderCs2SeriesMvpCardPng(
+  series: Cs2SeriesSummary,
+  assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
+): Buffer | null {
+  const svg = buildCs2SeriesMvpCardSvg(series, assets);
+  return svg === null ? null : svgToPngBuffer(svg);
+}
+
+export async function renderCs2SeriesMvpCardPngAsync(
+  series: Cs2SeriesSummary,
+  assets: Cs2ChartAssetBundle = createEmptyCs2ChartAssets()
+): Promise<Buffer | null> {
+  const svg = buildCs2SeriesMvpCardSvg(series, assets);
+  return svg === null ? null : svgToPngBufferAsync(svg);
 }

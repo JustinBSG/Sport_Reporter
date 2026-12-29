@@ -8,7 +8,7 @@ import type {
   LolPlayerGameStats,
   LolSeriesSummary,
 } from '../providers/lol/lolSeriesSummary.js';
-import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer, svgToPngBufferAsync } from './svgRenderer.js';
 
 const WIDTH = 1200;
 const HEIGHT = 675;
@@ -460,11 +460,11 @@ function renderGoldDifferencePanel(game: LolGameSummary): string {
   return lines.join('\n');
 }
 
-export function renderLolGameDataChartPng(
+function buildLolGameDataChartSvg(
   series: LolSeriesSummary,
   gameNumber: number,
   assets: LolChartAssetBundle = createEmptyLolChartAssets()
-): Buffer {
+): string {
   const game = series.games.find((g) => g.gameNumber === gameNumber) ?? series.games[0];
   if (!game) {
     throw new Error(`No game data found for game ${gameNumber}`);
@@ -521,13 +521,29 @@ export function renderLolGameDataChartPng(
     `</svg>`,
   ].join('\n');
 
-  return svgToPngBuffer(svg);
+  return svg;
 }
 
-export function renderLolSeriesMvpCardPng(
+export function renderLolGameDataChartPng(
+  series: LolSeriesSummary,
+  gameNumber: number,
+  assets: LolChartAssetBundle = createEmptyLolChartAssets()
+): Buffer {
+  return svgToPngBuffer(buildLolGameDataChartSvg(series, gameNumber, assets));
+}
+
+export async function renderLolGameDataChartPngAsync(
+  series: LolSeriesSummary,
+  gameNumber: number,
+  assets: LolChartAssetBundle = createEmptyLolChartAssets()
+): Promise<Buffer> {
+  return svgToPngBufferAsync(buildLolGameDataChartSvg(series, gameNumber, assets));
+}
+
+function buildLolSeriesMvpCardSvg(
   series: LolSeriesSummary,
   assets: LolChartAssetBundle = createEmptyLolChartAssets()
-): Buffer | null {
+): string | null {
   if (!series.completed || !series.mvp) {
     return null;
   }
@@ -641,5 +657,21 @@ export function renderLolSeriesMvpCardPng(
     `</svg>`,
   ].join('\n');
 
-  return svgToPngBuffer(svg);
+  return svg;
+}
+
+export function renderLolSeriesMvpCardPng(
+  series: LolSeriesSummary,
+  assets: LolChartAssetBundle = createEmptyLolChartAssets()
+): Buffer | null {
+  const svg = buildLolSeriesMvpCardSvg(series, assets);
+  return svg === null ? null : svgToPngBuffer(svg);
+}
+
+export async function renderLolSeriesMvpCardPngAsync(
+  series: LolSeriesSummary,
+  assets: LolChartAssetBundle = createEmptyLolChartAssets()
+): Promise<Buffer | null> {
+  const svg = buildLolSeriesMvpCardSvg(series, assets);
+  return svg === null ? null : svgToPngBufferAsync(svg);
 }

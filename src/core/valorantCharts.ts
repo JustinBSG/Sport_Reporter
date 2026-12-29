@@ -1,4 +1,4 @@
-import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer, svgToPngBufferAsync } from './svgRenderer.js';
 import {
   createEmptyValorantChartAssets,
   type ValorantChartAssetBundle,
@@ -283,11 +283,11 @@ function renderHorizontalRoundStripSvg(
 /**
  * Image #2 — Map Team Stats & Horizontal Round Timeline Card (1200x675)
  */
-export function renderValorantMapStatsChartPng(
+function buildValorantMapStatsChartSvg(
   series: ValorantSeriesSummary,
   mapNumber: number,
   assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
-): Buffer {
+): string {
   const WIDTH = 1200;
   const HEIGHT = 675;
   const map = series.maps.find((m) => m.mapNumber === mapNumber) ?? series.maps[0];
@@ -377,17 +377,33 @@ export function renderValorantMapStatsChartPng(
     `</svg>`
   );
 
-  return svgToPngBuffer(nodes.join('\n'));
+  return nodes.join('\n');
+}
+
+export function renderValorantMapStatsChartPng(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer {
+  return svgToPngBuffer(buildValorantMapStatsChartSvg(series, mapNumber, assets));
+}
+
+export async function renderValorantMapStatsChartPngAsync(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Promise<Buffer> {
+  return svgToPngBufferAsync(buildValorantMapStatsChartSvg(series, mapNumber, assets));
 }
 
 /**
  * Image #3 — Map Player Scoreboard Comparison Card (1200x675)
  */
-export function renderValorantMapDataChartPng(
+function buildValorantMapDataChartSvg(
   series: ValorantSeriesSummary,
   mapNumber: number,
   assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
-): Buffer {
+): string {
   const WIDTH = 1200;
   const HEIGHT = 675;
   const map = series.maps.find((m) => m.mapNumber === mapNumber) ?? series.maps[0];
@@ -571,7 +587,23 @@ export function renderValorantMapDataChartPng(
   }
 
   nodes.push(`</svg>`);
-  return svgToPngBuffer(nodes.join('\n'));
+  return nodes.join('\n');
+}
+
+export function renderValorantMapDataChartPng(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer {
+  return svgToPngBuffer(buildValorantMapDataChartSvg(series, mapNumber, assets));
+}
+
+export async function renderValorantMapDataChartPngAsync(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Promise<Buffer> {
+  return svgToPngBufferAsync(buildValorantMapDataChartSvg(series, mapNumber, assets));
 }
 
 interface VctMvpCardData {
@@ -585,10 +617,10 @@ interface VctMvpCardData {
   stats: Array<{ label: string; value: string }>;
 }
 
-function renderVctMvpCardPng(
+function buildVctMvpCardSvg(
   data: VctMvpCardData,
   assets: ValorantChartAssetBundle
-): Buffer {
+): string {
   const WIDTH = 1200;
   const HEIGHT = 675;
   const cardX = 76;
@@ -701,51 +733,41 @@ function renderVctMvpCardPng(
   });
 
   nodes.push(`</svg>`);
-  return svgToPngBuffer(nodes.join('\n'));
+  return nodes.join('\n');
 }
 
-/**
- * Image #1 — Post-Series MVP Card (1200x675).
- * Strict rule: ONLY generated after the entire BO3/BO5 series completes.
- */
-export function renderValorantSeriesMvpCardPng(
+function buildValorantSeriesMvpCardData(
   series: ValorantSeriesSummary,
-  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
-): Buffer | null {
+  assets: ValorantChartAssetBundle
+): VctMvpCardData | null {
   if (!series.completed || !series.mvp) {
     return null;
   }
   const mvp = series.mvp;
-  return renderVctMvpCardPng(
-    {
-      ign: mvp.ign,
-      teamId: mvp.teamId,
-      teamName: mvp.teamName,
-      teamCode: mvp.teamCode,
-      agent: mvp.primaryAgent,
-      subtitle: `MVP OF THE SERIES  •  ${series.teamA.code.toUpperCase()} ${series.teamA.mapWins}-${series.teamB.mapWins} ${series.teamB.code.toUpperCase()}`,
-      portraitUri: assets.mvpPortrait,
-      stats: [
-        { label: 'ACS', value: String(mvp.avgAcs) },
-        { label: 'KILLS', value: String(mvp.totalKills) },
-        { label: 'DEATHS', value: String(mvp.totalDeaths) },
-        { label: 'HS%', value: formatDecimalOneOrDash(mvp.avgHsPct) },
-        { label: 'DMG/RND', value: String(mvp.avgAdr) },
-        { label: 'KAST %', value: formatDecimalOneOrDash(mvp.avgKastPct) },
-      ],
-    },
-    assets
-  );
+  return {
+    ign: mvp.ign,
+    teamId: mvp.teamId,
+    teamName: mvp.teamName,
+    teamCode: mvp.teamCode,
+    agent: mvp.primaryAgent,
+    subtitle: `MVP OF THE SERIES  •  ${series.teamA.code.toUpperCase()} ${series.teamA.mapWins}-${series.teamB.mapWins} ${series.teamB.code.toUpperCase()}`,
+    portraitUri: assets.mvpPortrait,
+    stats: [
+      { label: 'ACS', value: String(mvp.avgAcs) },
+      { label: 'KILLS', value: String(mvp.totalKills) },
+      { label: 'DEATHS', value: String(mvp.totalDeaths) },
+      { label: 'HS%', value: formatDecimalOneOrDash(mvp.avgHsPct) },
+      { label: 'DMG/RND', value: String(mvp.avgAdr) },
+      { label: 'KAST %', value: formatDecimalOneOrDash(mvp.avgKastPct) },
+    ],
+  };
 }
 
-/**
- * Image #1 — Per-Map MVP Card (1200x675).
- */
-export function renderValorantMapMvpCardPng(
+function buildValorantMapMvpCardData(
   series: ValorantSeriesSummary,
   mapNumber: number,
-  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
-): Buffer | null {
+  assets: ValorantChartAssetBundle
+): VctMvpCardData | null {
   const map = series.maps.find((m) => m.mapNumber === mapNumber);
   if (!map) {
     return null;
@@ -758,24 +780,62 @@ export function renderValorantMapMvpCardPng(
     series.mvp && series.mvp.ign.toLowerCase() === mapMvp.ign.toLowerCase()
       ? assets.mvpPortrait
       : null;
-  return renderVctMvpCardPng(
-    {
-      ign: mapMvp.ign,
-      teamId: mapMvp.teamId,
-      teamName: mapMvp.teamName,
-      teamCode: mapMvp.teamCode,
-      agent: mapMvp.agent,
-      subtitle: `MVP OF THE MAP  •  ${map.mapName.toUpperCase()}`,
-      portraitUri: assets.mapMvpPortraits[mapNumber] ?? fallbackSeriesPortrait,
-      stats: [
-        { label: 'ACS', value: String(mapMvp.acs) },
-        { label: 'KILLS', value: String(mapMvp.kills) },
-        { label: 'DEATHS', value: String(mapMvp.deaths) },
-        { label: 'HS%', value: formatDecimalOneOrDash(mapMvp.hsPct) },
-        { label: 'DMG/RND', value: String(mapMvp.adr) },
-        { label: 'KAST %', value: formatDecimalOneOrDash(mapMvp.kastPct) },
-      ],
-    },
-    assets
-  );
+  return {
+    ign: mapMvp.ign,
+    teamId: mapMvp.teamId,
+    teamName: mapMvp.teamName,
+    teamCode: mapMvp.teamCode,
+    agent: mapMvp.agent,
+    subtitle: `MVP OF THE MAP  •  ${map.mapName.toUpperCase()}`,
+    portraitUri: assets.mapMvpPortraits[mapNumber] ?? fallbackSeriesPortrait,
+    stats: [
+      { label: 'ACS', value: String(mapMvp.acs) },
+      { label: 'KILLS', value: String(mapMvp.kills) },
+      { label: 'DEATHS', value: String(mapMvp.deaths) },
+      { label: 'HS%', value: formatDecimalOneOrDash(mapMvp.hsPct) },
+      { label: 'DMG/RND', value: String(mapMvp.adr) },
+      { label: 'KAST %', value: formatDecimalOneOrDash(mapMvp.kastPct) },
+    ],
+  };
+}
+
+/**
+ * Image #1 — Post-Series MVP Card (1200x675).
+ * Strict rule: ONLY generated after the entire BO3/BO5 series completes.
+ */
+export function renderValorantSeriesMvpCardPng(
+  series: ValorantSeriesSummary,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer | null {
+  const data = buildValorantSeriesMvpCardData(series, assets);
+  return data === null ? null : svgToPngBuffer(buildVctMvpCardSvg(data, assets));
+}
+
+export async function renderValorantSeriesMvpCardPngAsync(
+  series: ValorantSeriesSummary,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Promise<Buffer | null> {
+  const data = buildValorantSeriesMvpCardData(series, assets);
+  return data === null ? null : svgToPngBufferAsync(buildVctMvpCardSvg(data, assets));
+}
+
+/**
+ * Image #1 — Per-Map MVP Card (1200x675).
+ */
+export function renderValorantMapMvpCardPng(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Buffer | null {
+  const data = buildValorantMapMvpCardData(series, mapNumber, assets);
+  return data === null ? null : svgToPngBuffer(buildVctMvpCardSvg(data, assets));
+}
+
+export async function renderValorantMapMvpCardPngAsync(
+  series: ValorantSeriesSummary,
+  mapNumber: number,
+  assets: ValorantChartAssetBundle = createEmptyValorantChartAssets()
+): Promise<Buffer | null> {
+  const data = buildValorantMapMvpCardData(series, mapNumber, assets);
+  return data === null ? null : svgToPngBufferAsync(buildVctMvpCardSvg(data, assets));
 }

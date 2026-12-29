@@ -4,8 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { REST, Routes, type EmbedBuilder } from 'discord.js';
 import { loadEnv } from '../config/env.js';
 import {
-  renderEplMatchOverviewPng,
-  renderEplMatchStatsPng,
+  renderEplMatchOverviewPngAsync,
+  renderEplMatchStatsPngAsync,
 } from '../core/eplCharts.js';
 import {
   buildEplNewsDigestEmbeds,
@@ -25,16 +25,16 @@ import {
 import { formatValorantLivingCardEmbed } from '../core/spoilerFormatter.js';
 import { buildValorantRevealActionRow } from '../discord/interactions/valorantReveal.js';
 import {
-  renderValorantMapDataChartPng,
-  renderValorantMapStatsChartPng,
-  renderValorantSeriesMvpCardPng,
+  renderValorantMapDataChartPngAsync,
+  renderValorantMapStatsChartPngAsync,
+  renderValorantSeriesMvpCardPngAsync,
 } from '../core/valorantCharts.js';
 import { formatValorantSeriesStatsEmbed } from '../core/valorantSeriesFormatter.js';
 import { loadValorantChartAssets } from '../providers/valorant/valorantAssets.js';
 import { fetchValorantSeriesSummary } from '../providers/valorant/valorantSeriesSummary.js';
 import {
-  renderCs2MapDataChartPng,
-  renderCs2SeriesMvpCardPng,
+  renderCs2MapDataChartPngAsync,
+  renderCs2SeriesMvpCardPngAsync,
 } from '../core/cs2Charts.js';
 import { formatCs2SeriesStatsEmbed } from '../core/cs2SeriesFormatter.js';
 import { loadCs2ChartAssets } from '../providers/cs2/cs2Assets.js';
@@ -53,7 +53,7 @@ import {
   isConfirmedCs2RosterMove,
 } from '../providers/cs2/newsProvider.js';
 import { formatLolSeriesStatsEmbed } from '../core/lolSeriesFormatter.js';
-import { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } from '../core/lolCharts.js';
+import { renderLolGameDataChartPngAsync, renderLolSeriesMvpCardPngAsync } from '../core/lolCharts.js';
 import {
   buildLolNewsDigestEmbed,
   type LolNewsDigestTeamSection,
@@ -71,9 +71,9 @@ import {
   NBA_TRANSACTION_WINDOW_HOURS,
 } from '../core/newsDedup.js';
 import {
-  renderNbaComparisonChartPng,
-  renderNbaLeadChartPng,
-  renderNbaShotChartPng,
+  renderNbaComparisonChartPngAsync,
+  renderNbaLeadChartPngAsync,
+  renderNbaShotChartPngAsync,
 } from '../core/nbaCharts.js';
 import {
   assertNoSpoilerLeak,
@@ -565,12 +565,15 @@ export async function buildLolGraphsPreview(
     leaguepediaPacingMs: options.minIntervalMs ?? 1550,
   });
   const assets = await loadLolChartAssets(series, { includeMvp: series.completed });
-  const files: PreviewFileAttachment[] = series.games.map((g) => ({
-    name: `lol-game-${g.gameNumber}.png`,
-    data: renderLolGameDataChartPng(series, g.gameNumber, assets),
-    contentType: 'image/png',
-  }));
-  const mvpPng = renderLolSeriesMvpCardPng(series, assets);
+  const files: PreviewFileAttachment[] = [];
+  for (const g of series.games) {
+    files.push({
+      name: `lol-game-${g.gameNumber}.png`,
+      data: await renderLolGameDataChartPngAsync(series, g.gameNumber, assets),
+      contentType: 'image/png',
+    });
+  }
+  const mvpPng = await renderLolSeriesMvpCardPngAsync(series, assets);
   if (mvpPng) {
     files.push({
       name: 'lol-series-mvp.png',
@@ -594,17 +597,17 @@ export async function buildNbaGraphsPreview(options: BuildSampleEmbedsOptions = 
   const files: PreviewFileAttachment[] = [
     {
       name: 'nba-shot-chart.png',
-      data: renderNbaShotChartPng(summary),
+      data: await renderNbaShotChartPngAsync(summary),
       contentType: 'image/png',
     },
     {
       name: 'nba-lead-chart.png',
-      data: renderNbaLeadChartPng(summary),
+      data: await renderNbaLeadChartPngAsync(summary),
       contentType: 'image/png',
     },
     {
       name: 'nba-comparison-chart.png',
-      data: renderNbaComparisonChartPng(summary),
+      data: await renderNbaComparisonChartPngAsync(summary),
       contentType: 'image/png',
     },
   ];
@@ -776,12 +779,12 @@ export async function buildEplGraphsPreview(options: BuildSampleEmbedsOptions = 
   const files: PreviewFileAttachment[] = [
     {
       name: 'epl-match-overview.png',
-      data: renderEplMatchOverviewPng(summary),
+      data: await renderEplMatchOverviewPngAsync(summary),
       contentType: 'image/png',
     },
     {
       name: 'epl-match-stats.png',
-      data: renderEplMatchStatsPng(summary),
+      data: await renderEplMatchStatsPngAsync(summary),
       contentType: 'image/png',
     },
   ];
@@ -1128,19 +1131,19 @@ async function run(): Promise<void> {
       mapFiles.push(
         {
           name: `valorant-map-${m.mapNumber}-stats.png`,
-          data: renderValorantMapStatsChartPng(series, m.mapNumber, assets),
+          data: await renderValorantMapStatsChartPngAsync(series, m.mapNumber, assets),
           contentType: 'image/png',
         },
         {
           name: `valorant-map-${m.mapNumber}-players.png`,
-          data: renderValorantMapDataChartPng(series, m.mapNumber, assets),
+          data: await renderValorantMapDataChartPngAsync(series, m.mapNumber, assets),
           contentType: 'image/png',
         }
       );
     }
     let files: PreviewFileAttachment[] = mapFiles.slice(0, 10);
     if (series.completed) {
-      const mvpPng = renderValorantSeriesMvpCardPng(series, assets);
+      const mvpPng = await renderValorantSeriesMvpCardPngAsync(series, assets);
       if (mvpPng) {
         files = [
           ...mapFiles.slice(0, 9),
@@ -1333,13 +1336,16 @@ async function run(): Promise<void> {
     });
     const assets = await loadCs2ChartAssets(series, { includeMvp: series.completed });
     const statsEmbed = formatCs2SeriesStatsEmbed(series);
-    const files: PreviewFileAttachment[] = series.maps.slice(0, 5).map((m) => ({
-      name: `cs2-map-${m.mapNumber}.png`,
-      data: renderCs2MapDataChartPng(series, m.mapNumber, assets),
-      contentType: 'image/png',
-    }));
+    const files: PreviewFileAttachment[] = [];
+    for (const m of series.maps.slice(0, 5)) {
+      files.push({
+        name: `cs2-map-${m.mapNumber}.png`,
+        data: await renderCs2MapDataChartPngAsync(series, m.mapNumber, assets),
+        contentType: 'image/png',
+      });
+    }
     if (series.completed) {
-      const mvpPng = renderCs2SeriesMvpCardPng(series, assets);
+      const mvpPng = await renderCs2SeriesMvpCardPngAsync(series, assets);
       if (mvpPng) files.push({ name: 'cs2-series-mvp.png', data: mvpPng, contentType: 'image/png' });
     }
     graphsBundle = { boxScoreEmbed: statsEmbed, files };

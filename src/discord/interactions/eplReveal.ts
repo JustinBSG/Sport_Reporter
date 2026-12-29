@@ -52,14 +52,14 @@ export interface EplRevealDeps {
 export async function buildEplRevealPayload(
   summary: EplMatchSummary
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
-  const { renderEplMatchOverviewPng, renderEplMatchStatsPng } =
+  const { renderEplMatchOverviewPngAsync, renderEplMatchStatsPngAsync } =
     await import('../../core/eplCharts.js');
   const embed = formatEplMatchStatsEmbed(summary);
   const files = [
-    new AttachmentBuilder(renderEplMatchOverviewPng(summary), {
+    new AttachmentBuilder(await renderEplMatchOverviewPngAsync(summary), {
       name: 'epl-match-overview.png',
     }),
-    new AttachmentBuilder(renderEplMatchStatsPng(summary), {
+    new AttachmentBuilder(await renderEplMatchStatsPngAsync(summary), {
       name: 'epl-match-stats.png',
     }),
   ];

@@ -37,7 +37,7 @@ export async function buildLolRevealPayload(
   series: LolSeriesSummary,
   options: { gameNumber?: number; assets?: LolChartAssetBundle } = {}
 ): Promise<{ embeds: [EmbedBuilder]; files: AttachmentBuilder[] }> {
-  const { renderLolGameDataChartPng, renderLolSeriesMvpCardPng } =
+  const { renderLolGameDataChartPngAsync, renderLolSeriesMvpCardPngAsync } =
     await import('../../core/lolCharts.js');
   const assets = options.assets ?? createEmptyLolChartAssets();
   const embed = formatLolSeriesStatsEmbed(series, options.gameNumber);
@@ -47,16 +47,18 @@ export async function buildLolRevealPayload(
       ? series.games.filter((g) => g.gameNumber === options.gameNumber)
       : series.games.slice(0, 5);
 
-  const files: AttachmentBuilder[] = targetGames.map(
-    (game) =>
-      new AttachmentBuilder(renderLolGameDataChartPng(series, game.gameNumber, assets), {
+  const files: AttachmentBuilder[] = [];
+  for (const game of targetGames) {
+    files.push(
+      new AttachmentBuilder(await renderLolGameDataChartPngAsync(series, game.gameNumber, assets), {
         name: `lol-game-${game.gameNumber}.png`,
       })
-  );
+    );
+  }
 
   // Strict user rule: MVP card is ONLY generated after the whole BO3/BO5 series ends, never per mid-series game.
   if (series.completed && options.gameNumber === undefined) {
-    const mvpPng = renderLolSeriesMvpCardPng(series, assets);
+    const mvpPng = await renderLolSeriesMvpCardPngAsync(series, assets);
     if (mvpPng) {
       files.push(new AttachmentBuilder(mvpPng, { name: 'lol-series-mvp.png' }));
     }

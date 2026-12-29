@@ -1,4 +1,4 @@
-import { escapeXml, svgToPngBuffer } from './svgRenderer.js';
+import { escapeXml, svgToPngBuffer, svgToPngBufferAsync } from './svgRenderer.js';
 import {
   ESPN_BASELINE_Y,
   ESPN_CORNER_BREAK_Y,
@@ -177,10 +177,10 @@ function renderHalfCourtGroup(
   return { svg, panelH };
 }
 
-export function renderNbaShotChartPng(
+function buildNbaShotChartSvg(
   summary: NbaGameSummary,
   options: { playerName?: string } = {}
-): Buffer {
+): string {
   const homeColor = brightenIfDark(summary.home.colorHex, '#a78bfa');
   const awayColor = brightenIfDark(summary.away.colorHex, '#60a5fa');
   const playerQuery = options.playerName?.trim().toLowerCase();
@@ -221,7 +221,7 @@ export function renderNbaShotChartPng(
       <text x="494" y="28" font-family="${FONT_STACK}" font-size="11.5" fill="${TEXT_MUTED}">Missed</text>
       ${courtSvg}
     </svg>`;
-    return svgToPngBuffer(svg);
+    return svg;
   }
 
   const width = 960;
@@ -259,10 +259,24 @@ export function renderNbaShotChartPng(
     ${rightCourt}
   </svg>`;
 
-  return svgToPngBuffer(svg);
+  return svg;
 }
 
-export function renderNbaLeadChartPng(summary: NbaGameSummary): Buffer {
+export function renderNbaShotChartPng(
+  summary: NbaGameSummary,
+  options: { playerName?: string } = {}
+): Buffer {
+  return svgToPngBuffer(buildNbaShotChartSvg(summary, options));
+}
+
+export async function renderNbaShotChartPngAsync(
+  summary: NbaGameSummary,
+  options: { playerName?: string } = {}
+): Promise<Buffer> {
+  return svgToPngBufferAsync(buildNbaShotChartSvg(summary, options));
+}
+
+function buildNbaLeadChartSvg(summary: NbaGameSummary): string {
   const width = 900;
   const height = 410;
   const padLeft = 64;
@@ -354,10 +368,18 @@ export function renderNbaLeadChartPng(summary: NbaGameSummary): Buffer {
     <path d="${pathCoords}" fill="none" stroke="${TEXT_PRIMARY}" stroke-width="2.2" stroke-linejoin="round"/>
   </svg>`;
 
-  return svgToPngBuffer(svg);
+  return svg;
 }
 
-export function renderNbaComparisonChartPng(summary: NbaGameSummary): Buffer {
+export function renderNbaLeadChartPng(summary: NbaGameSummary): Buffer {
+  return svgToPngBuffer(buildNbaLeadChartSvg(summary));
+}
+
+export async function renderNbaLeadChartPngAsync(summary: NbaGameSummary): Promise<Buffer> {
+  return svgToPngBufferAsync(buildNbaLeadChartSvg(summary));
+}
+
+function buildNbaComparisonChartSvg(summary: NbaGameSummary): string {
   const width = 900;
   const height = 470;
   const homeColor = brightenIfDark(summary.home.colorHex, '#a78bfa');
@@ -436,5 +458,13 @@ export function renderNbaComparisonChartPng(summary: NbaGameSummary): Buffer {
     ${statRows}
   </svg>`;
 
-  return svgToPngBuffer(svg);
+  return svg;
+}
+
+export function renderNbaComparisonChartPng(summary: NbaGameSummary): Buffer {
+  return svgToPngBuffer(buildNbaComparisonChartSvg(summary));
+}
+
+export async function renderNbaComparisonChartPngAsync(summary: NbaGameSummary): Promise<Buffer> {
+  return svgToPngBufferAsync(buildNbaComparisonChartSvg(summary));
 }
