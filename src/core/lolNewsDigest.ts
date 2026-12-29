@@ -5,7 +5,13 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
+import {
+  createNewsStreamLogger,
+  fetchTeamBatch,
+  getStreamReportWindow,
+  newsFilter,
+  sortByPublishedAtDesc,
+} from './newsBatch.js';
 import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -267,18 +273,27 @@ export function runLolTradeWatch(deps: LolNewsDigestDeps) {
 
 async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise<LolNewsDigestRunResult> {
   const now = (deps.nowProvider ?? (() => new Date()))();
+  const streamKey = factsOnly ? 'lol:trade_watch' : 'lol:digest';
+  const label = factsOnly ? 'hourly LoL confirmed roster watch' : 'scheduled LoL news digest';
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'lol',
+    streamKey,
+    label,
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'lol');
   if (subs.length === 0) {
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'lol');
   if (!channelId) {
-    deps.logger.warn({ guildId: deps.guildId }, 'Skipping LoL news digest: no target channel configured');
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
-  const streamKey = factsOnly ? 'lol:trade_watch' : 'lol:digest';
   const mode = factsOnly ? 'hourly_watch' : 'digest';
   const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
   const { sections, leagueItems, itemsToMark, fetchSucceeded } = await collectLolTeamSections(
@@ -293,10 +308,14 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
       deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, streamKey, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping LoL news report: no new items in report window'
-    );
+    logResult.completed({
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -322,10 +341,14 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
   deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    factsOnly ? 'Dispatched hourly LoL confirmed roster update' : 'Dispatched scheduled LoL news digest'
-  );
+  logResult.completed({
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }

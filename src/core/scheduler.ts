@@ -32,15 +32,24 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export function getHktDigestSlotKey(now: Date): string | null {
-  const hkt = new Date(now.getTime() + HKT_OFFSET_MS);
-  const hour = hkt.getUTCHours();
-  const minute = hkt.getUTCMinutes();
+  const hktMs = now.getTime() + HKT_OFFSET_MS;
+  const totalMinutes = Math.floor(hktMs / SIXTY_SECONDS_MS);
+  const minuteOfDay = ((totalMinutes % 1440) + 1440) % 1440;
+  const hour = Math.floor(minuteOfDay / 60);
+  const minute = minuteOfDay % 60;
   if ((hour !== 9 && hour !== 21) || minute >= 15) {
     return null;
   }
-  const ymd = hkt.toISOString().slice(0, 10);
-  const hh = String(hour).padStart(2, '0');
-  return `${ymd}@${hh}:00-HKT`;
+  const ymd = new Date(hktMs).toISOString().slice(0, 10);
+  return `${ymd}@${hour === 9 ? '09' : '21'}:00-HKT`;
+}
+
+function summarizeBatchStatus(
+  succeeded: number,
+  failed: number
+): 'ok' | 'partial_failure' | 'failed' {
+  if (failed === 0) return 'ok';
+  return succeeded === 0 ? 'failed' : 'partial_failure';
 }
 
 export class AdaptiveScheduler {
@@ -168,11 +177,30 @@ export class AdaptiveScheduler {
     }
     const now = nowInput ?? (this.options.nowProvider ?? (() => new Date()))();
     this.tradeWatching = true;
+    const startedAt = Date.now();
     try {
       await this.runSerializedNewsTask(() => onHourlyTradeWatch(now));
+      this.options.logger.info(
+        {
+          guildId: this.options.guildId,
+          operation: 'hourly_trade_watch',
+          status: 'ok',
+          durationMs: Date.now() - startedAt,
+        },
+        'Completed hourly confirmed trade & signing watch'
+      );
       return true;
     } catch (err) {
-      this.options.logger.error({ err }, 'Failed hourly confirmed trade & signing watch task');
+      this.options.logger.error(
+        {
+          err,
+          guildId: this.options.guildId,
+          operation: 'hourly_trade_watch',
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+        },
+        'Failed hourly confirmed trade & signing watch task'
+      );
       return false;
     } finally {
       this.tradeWatching = false;
@@ -191,11 +219,32 @@ export class AdaptiveScheduler {
     }
     this.digesting = true;
     this.lastDigestSlotKey = slotKey;
+    const startedAt = Date.now();
     try {
       await this.runSerializedNewsTask(() => onNewsDigest(now));
+      this.options.logger.info(
+        {
+          guildId: this.options.guildId,
+          operation: 'news_digest',
+          slotKey,
+          status: 'ok',
+          durationMs: Date.now() - startedAt,
+        },
+        'Completed scheduled news digest'
+      );
       return true;
     } catch (err) {
-      this.options.logger.error({ err, slotKey }, 'Failed scheduled NBA news digest task');
+      this.options.logger.error(
+        {
+          err,
+          guildId: this.options.guildId,
+          operation: 'news_digest',
+          slotKey,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+        },
+        'Failed scheduled news digest task'
+      );
       return false;
     } finally {
       this.digesting = false;
@@ -210,7 +259,10 @@ export class AdaptiveScheduler {
     try {
       await this.options.onDailyBackup();
     } catch (err) {
-      this.options.logger.error({ err }, 'Failed daily SQLite backup task');
+      this.options.logger.error(
+        { err, guildId: this.options.guildId, operation: 'daily_backup', status: 'failed' },
+        'Failed daily SQLite backup task'
+      );
     } finally {
       this.backingUp = false;
     }
@@ -221,23 +273,42 @@ export class AdaptiveScheduler {
       return;
     }
     this.syncing = true;
+    const startedAt = Date.now();
+    let succeededCount = 0;
+    let failedCount = 0;
+    let totalSynced = 0;
     try {
       for (const provider of this.options.providers) {
         try {
           const syncedCount = await this.options.evaluator.syncSchedule(provider);
+          succeededCount += 1;
+          totalSynced += syncedCount;
           this.options.watchdog?.recordSuccess(provider.name);
           this.options.logger.info(
-            { provider: provider.name, league: provider.leagueCode, syncedCount },
+            { provider: provider.name, league: provider.leagueCode, syncedCount, status: 'ok' },
             'Synced upcoming league schedule'
           );
         } catch (err) {
+          failedCount += 1;
           this.options.logger.error(
-            { err, provider: provider.name, league: provider.leagueCode },
+            { err, provider: provider.name, league: provider.leagueCode, status: 'failed' },
             'Failed to sync league schedule'
           );
           await this.options.watchdog?.recordFailure(provider.name, err);
         }
       }
+      this.options.logger.info(
+        {
+          guildId: this.options.guildId,
+          operation: 'schedule_sync',
+          status: summarizeBatchStatus(succeededCount, failedCount),
+          providersSucceeded: succeededCount,
+          providersFailed: failedCount,
+          totalSynced,
+          durationMs: Date.now() - startedAt,
+        },
+        'Completed league schedule sync'
+      );
     } finally {
       this.syncing = false;
     }
@@ -248,19 +319,45 @@ export class AdaptiveScheduler {
       return;
     }
     this.polling = true;
+    const startedAt = Date.now();
+    let succeededCount = 0;
+    let failedCount = 0;
+    let preGameSent = 0;
+    let finalSent = 0;
     try {
       for (const provider of this.options.providers) {
         try {
-          await this.options.evaluator.evaluateActiveMatches(this.options.guildId, provider);
+          const res = await this.options.evaluator.evaluateActiveMatches(
+            this.options.guildId,
+            provider
+          );
+          succeededCount += 1;
+          preGameSent += res?.preGameSent ?? 0;
+          finalSent += res?.finalSent ?? 0;
           this.options.watchdog?.recordSuccess(provider.name);
         } catch (err) {
+          failedCount += 1;
           this.options.logger.error(
-            { err, provider: provider.name, league: provider.leagueCode },
+            { err, provider: provider.name, league: provider.leagueCode, status: 'failed' },
             'Failed active match poll'
           );
           await this.options.watchdog?.recordFailure(provider.name, err);
         }
       }
+      this.options.logger.info(
+        {
+          guildId: this.options.guildId,
+          operation: 'active_poll',
+          status: summarizeBatchStatus(succeededCount, failedCount),
+          pollingMode: this.getPollingMode(),
+          providersSucceeded: succeededCount,
+          providersFailed: failedCount,
+          preGameSent,
+          finalSent,
+          durationMs: Date.now() - startedAt,
+        },
+        'Completed active match poll'
+      );
     } finally {
       this.polling = false;
     }

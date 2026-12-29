@@ -5,7 +5,13 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
+import {
+  createNewsStreamLogger,
+  fetchTeamBatch,
+  getStreamReportWindow,
+  newsFilter,
+  sortByPublishedAtDesc,
+} from './newsBatch.js';
 import { SEEN_NEWS_RETENTION_DAYS, type NewsReportWindow } from './newsDedup.js';
 import type { TeamSubscription } from '../domain/types.js';
 import type { MatchRepository } from '../db/matches.js';
@@ -270,21 +276,29 @@ async function runValorantBatch(
   factsOnly: boolean
 ): Promise<ValorantNewsDigestRunResult> {
   const now = (deps.nowProvider ?? (() => new Date()))();
+  const streamKey = factsOnly ? 'valorant:roster_watch' : 'valorant:digest';
+  const label = factsOnly
+    ? 'hourly Valorant confirmed roster watch'
+    : 'scheduled Valorant news digest';
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'valorant',
+    streamKey,
+    label,
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'valorant');
   if (subs.length === 0) {
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'valorant');
   if (!channelId) {
-    deps.logger.warn(
-      { guildId: deps.guildId },
-      'Skipping Valorant news digest: no target channel configured'
-    );
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
-  const streamKey = factsOnly ? 'valorant:roster_watch' : 'valorant:digest';
   const mode = factsOnly ? 'hourly_watch' : 'digest';
   const window = getStreamReportWindow(deps.newsRepo, deps.guildId, streamKey, mode, now);
   const { sections, leagueItems, itemsToMark, fetchSucceeded } = await collectValorantTeamSections(
@@ -299,10 +313,14 @@ async function runValorantBatch(
       deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, streamKey, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping Valorant news report: no new items in report window'
-    );
+    logResult.completed({
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -328,12 +346,14 @@ async function runValorantBatch(
   deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    factsOnly
-      ? 'Dispatched hourly Valorant confirmed roster update'
-      : 'Dispatched scheduled Valorant news digest'
-  );
+  logResult.completed({
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }

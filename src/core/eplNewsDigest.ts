@@ -5,7 +5,13 @@ import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
+import {
+  createNewsStreamLogger,
+  fetchTeamBatch,
+  getStreamReportWindow,
+  newsFilter,
+  sortByPublishedAtDesc,
+} from './newsBatch.js';
 import { isWithinReportWindow, SEEN_NEWS_RETENTION_DAYS } from './newsDedup.js';
 import type { MatchRepository } from '../db/matches.js';
 import type { NewsRepository } from '../db/news.js';
@@ -167,14 +173,22 @@ export function buildEplTransferWatchEmbeds(payload: EplTransferWatchPayload): E
 
 export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNewsDigestRunResult> {
   const now = (deps.nowProvider ?? (() => new Date()))();
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'epl',
+    streamKey: 'epl:digest',
+    label: 'scheduled EPL news digest',
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'epl');
   if (subs.length === 0) {
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'epl');
   if (!channelId) {
-    deps.logger.warn({ guildId: deps.guildId }, 'Skipping EPL news digest: no target channel configured');
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -267,14 +281,19 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
   }
 
   if (itemsToMark.length === 0) {
-    if (espnSuccess > 0 || googleSuccess > 0) {
+    const fetchSucceeded = espnSuccess > 0 || googleSuccess > 0;
+    if (fetchSucceeded) {
       deps.newsRepo.recordReportRun(deps.guildId, 'epl:digest', now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping EPL news digest: no new items in report window'
-    );
+    logResult.completed({
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -298,10 +317,14 @@ export async function runEplNewsDigest(deps: EplNewsDigestDeps): Promise<EplNews
   deps.newsRepo.recordReportRun(deps.guildId, 'epl:digest', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    'Dispatched scheduled EPL news digest'
-  );
+  logResult.completed({
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }
@@ -310,17 +333,22 @@ export async function runEplTransferWatch(
   deps: Omit<EplNewsDigestDeps, 'matchRepo'> & { matchRepo?: MatchRepository }
 ): Promise<EplNewsDigestRunResult> {
   const now = (deps.nowProvider ?? (() => new Date()))();
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'epl',
+    streamKey: 'epl:transfer_watch',
+    label: 'hourly EPL confirmed transfer & signing watch',
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'epl');
   if (subs.length === 0) {
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'epl');
   if (!channelId) {
-    deps.logger.warn(
-      { guildId: deps.guildId },
-      'Skipping EPL transfer watch: no target channel configured'
-    );
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -427,14 +455,19 @@ export async function runEplTransferWatch(
   }
 
   if (itemsToMark.length === 0) {
-    if (espnSuccess > 0 || googleSuccess > 0) {
+    const fetchSucceeded = espnSuccess > 0 || googleSuccess > 0;
+    if (fetchSucceeded) {
       deps.newsRepo.recordReportRun(deps.guildId, 'epl:transfer_watch', now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping EPL transfer watch: no new items in report window'
-    );
+    logResult.completed({
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -459,10 +492,14 @@ export async function runEplTransferWatch(
   deps.newsRepo.recordReportRun(deps.guildId, 'epl:transfer_watch', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    'Dispatched hourly EPL confirmed transfer & signing update'
-  );
+  logResult.completed({
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }
