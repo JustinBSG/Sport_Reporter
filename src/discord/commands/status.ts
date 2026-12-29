@@ -103,22 +103,38 @@ export async function handleStatusCommand(
   const uptimeText = formatUptime(now.getTime() - deps.startedAtMs);
 
   const records = deps.healthRepo.listProviderHealth();
-  const recordByName = new Map(records.map((r) => [r.providerName, r]));
-  const orderedNames = Array.from(
-    new Set([...(deps.providerNames ?? DEFAULT_PROVIDER_NAMES), ...records.map((r) => r.providerName)])
-  );
-  const providerLines = orderedNames.map((name) =>
-    formatProviderLine(name, recordByName.get(name))
-  );
+  const recordByName = new Map<string, ProviderHealthRecord>();
+  const baseNames = deps.providerNames ?? DEFAULT_PROVIDER_NAMES;
+  const seenNames = new Set<string>();
+  for (let i = 0; i < records.length; i += 1) {
+    const rec = records[i]!;
+    recordByName.set(rec.providerName, rec);
+  }
+  const providerLines: string[] = [];
+  for (let i = 0; i < baseNames.length; i += 1) {
+    const name = baseNames[i]!;
+    if (seenNames.has(name)) continue;
+    seenNames.add(name);
+    providerLines.push(formatProviderLine(name, recordByName.get(name)));
+  }
+  for (let i = 0; i < records.length; i += 1) {
+    const name = records[i]!.providerName;
+    if (seenNames.has(name)) continue;
+    seenNames.add(name);
+    providerLines.push(formatProviderLine(name, recordByName.get(name)));
+  }
 
   const subscriptions = deps.subRepo.listSubscriptions(guildId);
   const countsByLeague: Record<LeagueCode, number> = { nba: 0, epl: 0, lol: 0, valorant: 0, cs2: 0 };
-  for (const sub of subscriptions) {
-    countsByLeague[sub.leagueCode] += 1;
+  for (let i = 0; i < subscriptions.length; i += 1) {
+    countsByLeague[subscriptions[i]!.leagueCode] += 1;
   }
-  const subSummary = LEAGUE_CODES.map(
-    (code) => `${LEAGUE_LABELS[code]}: **${countsByLeague[code]}**`
-  ).join(' | ');
+  let subSummary = '';
+  for (let i = 0; i < LEAGUE_CODES.length; i += 1) {
+    const code = LEAGUE_CODES[i]!;
+    if (i > 0) subSummary += ' | ';
+    subSummary += `${LEAGUE_LABELS[code]}: **${countsByLeague[code]}**`;
+  }
 
   const settings = deps.settingsRepo.getServerSettings(guildId);
   const defaultChannelText = settings?.defaultChannelId

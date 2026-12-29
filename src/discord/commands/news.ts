@@ -47,8 +47,10 @@ const LEAGUE_CHOICES = LEAGUE_CODES.map((code) => ({
   value: code,
 }));
 
+const LEAGUE_CODE_SET = new Set<string>(LEAGUE_CODES);
+
 function isLeagueCode(value: string): value is LeagueCode {
-  return (LEAGUE_CODES as readonly string[]).includes(value);
+  return LEAGUE_CODE_SET.has(value);
 }
 
 export const newsCommandData = new SlashCommandBuilder()
@@ -98,26 +100,28 @@ export function buildNewsCheckSummaryEmbed(params: {
     : `Manual Check — ${kindTitle}`;
   const color = requestedLeague ? LEAGUE_BRANDING[requestedLeague].color : NEUTRAL_EMBED_COLOR;
 
-  const lines = outcomes.map((outcome) => {
+  const lines: string[] = new Array<string>(outcomes.length);
+  let sentLeagues = 0;
+  let totalItems = 0;
+  let failedLeagues = 0;
+  for (let i = 0; i < outcomes.length; i += 1) {
+    const outcome = outcomes[i]!;
     const label = LEAGUE_LABELS[outcome.league];
     if (outcome.error) {
-      return `❌ **${label}** — Failed: ${outcome.error.slice(0, 160)}`;
+      failedLeagues += 1;
+      lines[i] = `❌ **${label}** — Failed: ${outcome.error.slice(0, 160)}`;
+    } else if (outcome.sent) {
+      sentLeagues += 1;
+      totalItems += outcome.itemCount;
+      lines[i] = `✅ **${label}** — Sent **${outcome.itemCount}** new item(s) to <#${outcome.channelId}>`;
+    } else if (outcome.trackedTeams === 0) {
+      lines[i] = `⏭️ **${label}** — Skipped (no tracked teams in this league)`;
+    } else if (!outcome.channelId) {
+      lines[i] = `⚠️ **${label}** — Skipped (no target news channel configured; run \`/channel news\`)`;
+    } else {
+      lines[i] = `ℹ️ **${label}** — Checked (${outcome.trackedTeams} tracked team(s)); no new items in report window`;
     }
-    if (outcome.sent) {
-      return `✅ **${label}** — Sent **${outcome.itemCount}** new item(s) to <#${outcome.channelId}>`;
-    }
-    if (outcome.trackedTeams === 0) {
-      return `⏭️ **${label}** — Skipped (no tracked teams in this league)`;
-    }
-    if (!outcome.channelId) {
-      return `⚠️ **${label}** — Skipped (no target news channel configured; run \`/channel news\`)`;
-    }
-    return `ℹ️ **${label}** — Checked (${outcome.trackedTeams} tracked team(s)); no new items in report window`;
-  });
-
-  const sentLeagues = outcomes.filter((o) => o.sent).length;
-  const totalItems = outcomes.reduce((sum, o) => sum + (o.sent ? o.itemCount : 0), 0);
-  const failedLeagues = outcomes.filter((o) => Boolean(o.error)).length;
+  }
 
   const summaryParts = [
     `Triggered by **${actorName}**`,

@@ -27,8 +27,12 @@ function formatBasicOptions(
     return '';
   }
 
-  const formatted = options.map((opt) => (opt.required ? `<${opt.name}>` : `[${opt.name}]`));
-  return ` ${formatted.join(' ')}`;
+  let out = '';
+  for (let i = 0; i < options.length; i += 1) {
+    const opt = options[i]!;
+    out += opt.required ? ` <${opt.name}>` : ` [${opt.name}]`;
+  }
+  return out;
 }
 
 function isBasicOption(opt: APIApplicationCommandOption): opt is APIApplicationCommandBasicOption {
@@ -68,8 +72,13 @@ export function buildHelpEmbed(
         value: subLines.join('\n').slice(0, 1024),
       });
     } else {
-      const basicOptions = options.filter(isBasicOption);
-      const argSuffix = formatBasicOptions(basicOptions);
+      let argSuffix = '';
+      for (let i = 0; i < options.length; i += 1) {
+        const opt = options[i]!;
+        if (isBasicOption(opt)) {
+          argSuffix += opt.required ? ` <${opt.name}>` : ` [${opt.name}]`;
+        }
+      }
       generalLines.push(`• \`/${cmd.name}${argSuffix}\` — ${cmd.description}`);
     }
   }
