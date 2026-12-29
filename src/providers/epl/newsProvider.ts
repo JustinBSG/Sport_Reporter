@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
 import {
   buildGoogleNewsRssUrl,
@@ -14,30 +13,46 @@ const EPL_RUMOR_OR_NON_FACT_PATTERN =
 const EPL_CONFIRMED_TRANSFER_PATTERN =
   /\b(official|officially|signs?|signed|signing|re-signs?|re-signed|joins?|joined|completes?\s+(?:move|signing|transfer|loan)|loan\s+deal|contract\s+extension|extends?|extended|agrees?\s+to|agreed\s+to|appointed|named\s+manager|sacked|departs?|released|unveiled|welcome)\b/i;
 
-const espnEplNewsSchema = z.object({
-  articles: z
-    .array(
-      z.object({
-        id: z.union([z.string(), z.number()]).optional(),
-        dataSourceIdentifier: z.string().optional(),
-        byline: z.string().nullable().optional(),
-        type: z.string().optional(),
-        headline: z.string(),
-        description: z.string().optional(),
-        published: z.string(),
-        links: z
-          .object({
-            web: z
-              .object({
-                href: z.string().optional(),
-              })
-              .optional(),
-          })
-          .optional(),
-      })
-    )
-    .default([]),
-});
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readEspnArticles(raw: unknown): Record<string, unknown>[] {
+  if (!isRecord(raw)) {
+    throw new Error('Invalid ESPN EPL payload: expected object containing "articles"');
+  }
+  const list = raw.articles;
+  if (list === undefined) {
+    return [];
+  }
+  if (!Array.isArray(list)) {
+    throw new Error('Invalid ESPN EPL payload: expected "articles" to be an array');
+  }
+  return list as Record<string, unknown>[];
+}
+
+function readWebHref(article: Record<string, unknown>): string | null {
+  const links = article.links;
+  if (!isRecord(links)) {
+    return null;
+  }
+  const web = links.web;
+  if (!isRecord(web)) {
+    return null;
+  }
+  return typeof web.href === 'string' ? web.href : null;
+}
+
+function readStableId(article: Record<string, unknown>, fallbackText: string): string {
+  const { id, dataSourceIdentifier } = article;
+  if (typeof id === 'string' || typeof id === 'number') {
+    return String(id);
+  }
+  if (typeof dataSourceIdentifier === 'string') {
+    return dataSourceIdentifier;
+  }
+  return hashShort(fallbackText);
+}
 
 export interface EplNewsItem {
   itemKey: string;
@@ -56,20 +71,27 @@ export function isConfirmedEplTransferHeadline(headline: string): boolean {
 }
 
 export function parseEplTeamNews(teamId: string, raw: unknown): EplNewsItem[] {
-  const parsed = espnEplNewsSchema.parse(raw);
-  return parsed.articles.map((article) => {
-    const stableId =
-      article.id !== undefined
-        ? String(article.id)
-        : (article.dataSourceIdentifier ?? hashShort(article.headline));
-    return {
+  const articles = readEspnArticles(raw);
+  const items = new Array<EplNewsItem>(articles.length);
+  for (let i = 0; i < articles.length; i += 1) {
+    const article = articles[i];
+    if (
+      !isRecord(article) ||
+      typeof article.headline !== 'string' ||
+      typeof article.published !== 'string'
+    ) {
+      throw new Error('Invalid ESPN EPL article entry');
+    }
+    const stableId = readStableId(article, article.headline);
+    items[i] = {
       itemKey: `epl_news:${teamId}:${stableId}`,
       source: 'espn',
       headline: article.headline.trim(),
-      url: article.links?.web?.href ?? null,
+      url: readWebHref(article),
       publishedAt: normalizeIsoTimestamp(article.published),
     };
-  });
+  }
+  return items;
 }
 
 export async function fetchEplTeamNews(
@@ -83,11 +105,19 @@ export async function fetchEplTeamNews(
 }
 
 export function parseEplConfirmedTransfers(raw: unknown): EplNewsItem[] {
-  const parsed = espnEplNewsSchema.parse(raw);
+  const articles = readEspnArticles(raw);
   const items: EplNewsItem[] = [];
 
-  for (const article of parsed.articles) {
-    const articleType = article.type?.trim();
+  for (let i = 0; i < articles.length; i += 1) {
+    const article = articles[i];
+    if (
+      !isRecord(article) ||
+      typeof article.headline !== 'string' ||
+      typeof article.published !== 'string'
+    ) {
+      throw new Error('Invalid ESPN EPL article entry');
+    }
+    const articleType = typeof article.type === 'string' ? article.type.trim() : '';
     if (articleType && articleType !== 'HeadlineNews' && articleType !== 'Story') {
       continue;
     }
@@ -95,15 +125,12 @@ export function parseEplConfirmedTransfers(raw: unknown): EplNewsItem[] {
     if (!isConfirmedEplTransferHeadline(headline)) {
       continue;
     }
-    const stableId =
-      article.id !== undefined
-        ? String(article.id)
-        : (article.dataSourceIdentifier ?? hashShort(headline));
+    const stableId = readStableId(article, headline);
     items.push({
       itemKey: `epl_transfer:${stableId}`,
       source: 'espn_transfer',
       headline,
-      url: article.links?.web?.href ?? null,
+      url: readWebHref(article),
       publishedAt: normalizeIsoTimestamp(article.published),
     });
   }

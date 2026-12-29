@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { sortByPublishedAtDesc } from '../../core/newsBatch.js';
 import { deduplicateNbaTransactions } from '../../core/newsDedup.js';
 import { fetchJson, fetchText, type JsonFetcher, type TextFetcher } from '../http.js';
@@ -10,54 +9,53 @@ const NBA_NEWS_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/n
 const NBA_L2M_RSS_URL =
   'https://news.google.com/rss/search?q=NBA+%22Last+Two+Minute%22+OR+%22L2M%22&hl=en-US&gl=US&ceid=US:en';
 
-const SHAMS_BYLINE_PATTERN = /shams\s+charania/i;
 const NBA_RUMOR_OR_NON_FACT_PATTERN =
-  /\?|(\b(rumors?|rumours?|linked\s+to|interested\s+in|exploring|targeting|eyeing|considering|could|might|may|mock\s+trade|trade\s+ideas?|trade\s+proposals?|trade\s+grades?|wishlist|buzz|power\s+rankings|expansion|franchises?)\b)/i;
+  /\?|(\b(rumors?|rumours?|linked\s+to|interested\s+in|exploring|targeting|eyeing|considering|could|might|may|mock\s+trade|trade\s+ideas?|trade\s+proposals?|trade\s+grades?|trade\s+tracker|trade\s+guide|wishlist|buzz|power\s+rankings|expansion|award(?:s|ed|ing)?\b[^.?!]*\bfranchises?)\b)/i;
 const NBA_CONFIRMED_MOVE_PATTERN =
-  /\b(trading|traded|trade|acquires?|acquired|signs?|signed|signing|re-signs?|re-signed|agrees?\s+to|agreed\s+to|waives?|waived|extension|extends?|contract|finalizes?|finalized|claimed\s+off\s+waivers|two-way|buyout)\b/i;
+  /\b(trading|traded|trade|acquires?|acquired|signs?|signed|signing|re-signs?|re-signed|agrees?\s+(?:to|on)|agreed\s+(?:to|on)|waives?|waived|extension|extends?|contract|finalizes?|finalized|claimed\s+off\s+waivers|two-way|buyout|lands?(?!\s+(?:hard|awkwardly|on)\b)|landed(?!\s+(?:hard|awkwardly|on)\b)|ships?|shipped|dealt|deals?\s+(?!with\b)(?:[a-z0-9'.-]+\s+){1,4}to\b|(?:sends?|sent)\b(?![^,.;]*\b(?:message|warning|locker\s+room|overtime|ot|home|shockwaves|game)\b)[^,.;]*\bto\b|releases?|released)\b/i;
 
-const espnTransactionsSchema = z.object({
-  transactions: z
-    .array(
-      z.object({
-        date: z.string(),
-        description: z.string(),
-        team: z
-          .object({
-            id: z.union([z.string(), z.number()]).optional(),
-            displayName: z.string().optional(),
-            abbreviation: z.string().optional(),
-          })
-          .optional(),
-      })
-    )
-    .default([]),
-});
+const NBA_L2M_ITEM_REGEX = /<item>([\s\S]*?)<\/item>/gi;
 
-const espnTeamNewsSchema = z.object({
-  articles: z
-    .array(
-      z.object({
-        id: z.union([z.string(), z.number()]).optional(),
-        dataSourceIdentifier: z.string().optional(),
-        byline: z.string().nullable().optional(),
-        type: z.string().optional(),
-        headline: z.string(),
-        description: z.string().optional(),
-        published: z.string(),
-        links: z
-          .object({
-            web: z
-              .object({
-                href: z.string().optional(),
-              })
-              .optional(),
-          })
-          .optional(),
-      })
-    )
-    .default([]),
-});
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readEspnRecordArray(raw: unknown, key: 'articles' | 'transactions'): Record<string, unknown>[] {
+  if (!isRecord(raw)) {
+    throw new Error(`Invalid ESPN NBA payload: expected object containing "${key}"`);
+  }
+  const list = raw[key];
+  if (list === undefined) {
+    return [];
+  }
+  if (!Array.isArray(list)) {
+    throw new Error(`Invalid ESPN NBA payload: expected "${key}" to be an array`);
+  }
+  return list as Record<string, unknown>[];
+}
+
+function readWebHref(article: Record<string, unknown>): string | null {
+  const links = article.links;
+  if (!isRecord(links)) {
+    return null;
+  }
+  const web = links.web;
+  if (!isRecord(web)) {
+    return null;
+  }
+  return typeof web.href === 'string' ? web.href : null;
+}
+
+function readStableId(article: Record<string, unknown>, fallbackText: string): string {
+  const { id, dataSourceIdentifier } = article;
+  if (typeof id === 'string' || typeof id === 'number') {
+    return String(id);
+  }
+  if (typeof dataSourceIdentifier === 'string') {
+    return dataSourceIdentifier;
+  }
+  return hashShort(fallbackText);
+}
 
 export interface NbaShamsBreakingItem {
   itemKey: string;
@@ -94,23 +92,31 @@ export interface NbaRefereeRssItem {
 }
 
 export function parseNbaTransactions(raw: unknown): NbaTransactionItem[] {
-  const parsed = espnTransactionsSchema.parse(raw);
-  const items = parsed.transactions.map((tx) => {
-    const teamId = tx.team?.id !== undefined ? String(tx.team.id) : null;
-    const teamName = tx.team?.displayName ?? 'NBA';
-    const teamAbbrev = tx.team?.abbreviation ?? 'NBA';
+  const rows = readEspnRecordArray(raw, 'transactions');
+  const items: NbaTransactionItem[] = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const tx = rows[i];
+    if (!isRecord(tx) || typeof tx.date !== 'string' || typeof tx.description !== 'string') {
+      throw new Error('Invalid ESPN NBA transaction entry');
+    }
+    const team = isRecord(tx.team) ? tx.team : undefined;
+    const rawTeamId = team?.id;
+    const teamId =
+      typeof rawTeamId === 'string' || typeof rawTeamId === 'number' ? String(rawTeamId) : null;
+    const teamName = typeof team?.displayName === 'string' ? team.displayName : 'NBA';
+    const teamAbbrev = typeof team?.abbreviation === 'string' ? team.abbreviation : 'NBA';
     const publishedAt = normalizeIsoTimestamp(tx.date);
     const description = tx.description.trim();
     const itemKey = `tx:${teamId ?? 'nba'}:${publishedAt}:${hashShort(description)}`;
-    return {
+    items.push({
       itemKey,
       teamId,
       teamName,
       teamAbbrev,
       description,
       publishedAt,
-    };
-  });
+    });
+  }
   return deduplicateNbaTransactions(items);
 }
 
@@ -123,22 +129,29 @@ export async function fetchNbaTransactions(
 }
 
 export function parseNbaTeamNews(teamId: string, raw: unknown): NbaTeamNewsItem[] {
-  const parsed = espnTeamNewsSchema.parse(raw);
-  return parsed.articles.map((article) => {
+  const articles = readEspnRecordArray(raw, 'articles');
+  const items = new Array<NbaTeamNewsItem>(articles.length);
+  for (let i = 0; i < articles.length; i += 1) {
+    const article = articles[i];
+    if (
+      !isRecord(article) ||
+      typeof article.headline !== 'string' ||
+      typeof article.published !== 'string'
+    ) {
+      throw new Error('Invalid ESPN NBA article entry');
+    }
     const publishedAt = normalizeIsoTimestamp(article.published);
-    const stableId =
-      article.id !== undefined
-        ? String(article.id)
-        : (article.dataSourceIdentifier ?? hashShort(article.headline));
-    return {
+    const stableId = readStableId(article, article.headline);
+    items[i] = {
       itemKey: `news:${teamId}:${stableId}`,
       teamId,
       headline: article.headline.trim(),
-      description: article.description?.trim() ?? null,
-      url: article.links?.web?.href ?? null,
+      description: typeof article.description === 'string' ? article.description.trim() : null,
+      url: readWebHref(article),
       publishedAt,
     };
-  });
+  }
+  return items;
 }
 
 export async function fetchNbaTeamNews(
@@ -160,16 +173,20 @@ export function isConfirmedNbaTradeOrSigningHeadline(headline: string): boolean 
 }
 
 export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] {
-  const parsed = espnTeamNewsSchema.parse(raw);
+  const articles = readEspnRecordArray(raw, 'articles');
   const items: NbaShamsBreakingItem[] = [];
 
-  for (const article of parsed.articles) {
-    const byline = article.byline?.trim() ?? '';
-    if (!SHAMS_BYLINE_PATTERN.test(byline)) {
-      continue;
+  for (let i = 0; i < articles.length; i += 1) {
+    const article = articles[i];
+    if (
+      !isRecord(article) ||
+      typeof article.headline !== 'string' ||
+      typeof article.published !== 'string'
+    ) {
+      throw new Error('Invalid ESPN NBA article entry');
     }
-    const articleType = article.type?.trim();
-    if (articleType && articleType !== 'HeadlineNews' && articleType !== 'Story') {
+    const articleType = typeof article.type === 'string' ? article.type.trim().toLowerCase() : '';
+    if (articleType !== 'headlinenews') {
       continue;
     }
     const headline = article.headline.trim();
@@ -177,16 +194,14 @@ export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] 
       continue;
     }
 
+    const byline = (typeof article.byline === 'string' ? article.byline.trim() : '') || 'ESPN';
     const publishedAt = normalizeIsoTimestamp(article.published);
-    const stableId =
-      article.id !== undefined
-        ? String(article.id)
-        : (article.dataSourceIdentifier ?? hashShort(headline));
+    const stableId = readStableId(article, headline);
     items.push({
       itemKey: `shams:${stableId}`,
       headline,
       byline,
-      url: article.links?.web?.href ?? null,
+      url: readWebHref(article),
       publishedAt,
     });
   }
@@ -205,10 +220,8 @@ export async function fetchNbaShamsBreakingNews(
 
 export function parseRssItems(xml: string): NbaRefereeRssItem[] {
   const items: NbaRefereeRssItem[] = [];
-  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
-  let match: RegExpExecArray | null;
 
-  while ((match = itemRegex.exec(xml)) !== null) {
+  for (const match of xml.matchAll(NBA_L2M_ITEM_REGEX)) {
     const block = match[1] ?? '';
     const title = extractXmlTag(block, 'title');
     if (!title) {
@@ -218,7 +231,7 @@ export function parseRssItems(xml: string): NbaRefereeRssItem[] {
     const link = extractXmlTag(block, 'link');
     const pubDate = extractXmlTag(block, 'pubDate');
     const source = extractXmlTag(block, 'source');
-    const publishedAt = pubDate ? normalizeIsoTimestamp(pubDate) : new Date(0).toISOString();
+    const publishedAt = pubDate ? normalizeIsoTimestamp(pubDate) : normalizeIsoTimestamp(null);
     const itemKey = `l2m:${hashShort(guid ?? link ?? `${publishedAt}:${title}`)}`;
     items.push({
       itemKey,

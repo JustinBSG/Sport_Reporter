@@ -5,7 +5,11 @@ import { HealthWatchdog, type AlertDispatcher } from '../src/core/healthWatchdog
 import { createLogger } from '../src/core/logger.js';
 import { runLolNewsDigest, runLolTradeWatch } from '../src/core/lolNewsDigest.js';
 import { MatchEvaluator } from '../src/core/matchEvaluator.js';
-import { buildNbaNewsDigestEmbeds, runNbaTradeWatch } from '../src/core/nbaNewsDigest.js';
+import {
+  buildNbaNewsDigestEmbeds,
+  buildNbaTradeWatchEmbeds,
+  runNbaTradeWatch,
+} from '../src/core/nbaNewsDigest.js';
 import { AdaptiveScheduler } from '../src/core/scheduler.js';
 import { DEFAULT_TEAM_CATALOG } from '../src/data/seedCatalog.js';
 import { initDatabase } from '../src/db/database.js';
@@ -30,7 +34,7 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Watchdog 404 & Chunke
     vi.useRealTimers();
   });
 
-  it('filters ESPN news strictly to confirmed Shams Charania trades/signings (zero rumors or grades)', () => {
+  it('filters ESPN news strictly to confirmed HeadlineNews trades/signings across all bylines (zero rumors, trackers, or Story columns)', () => {
     const parsed = parseNbaShamsBreakingNews({
       articles: [
         {
@@ -75,6 +79,163 @@ describe('Hourly Confirmed Trade Watch, Shams ESPN Parser, Watchdog 404 & Chunke
     );
     expect(isConfirmedLolRosterMove('[Official] T1 re-signs Faker through 2029')).toBe(true);
     expect(isConfirmedLolRosterMove('Rumor: BLG in talks with LCK jungler?')).toBe(false);
+  });
+
+  it('accepts non-Shams HeadlineNews trades/releases and wire copy while rejecting Story/Media/Preview/Recap and non-move verb phrases', () => {
+    const parsed = parseNbaShamsBreakingNews({
+      articles: [
+        {
+          id: 50911368,
+          byline: 'Anthony Slater',
+          type: 'HeadlineNews',
+          headline: 'Sources: Warriors land Anthony Davis, ship Draymond Green to Wizards',
+          published: '2026-12-29T19:39:00Z',
+          links: {
+            web: {
+              href: 'https://www.espn.com/nba/story/_/id/50911368/sources-anthony-davis-warriors-wiz-get-draymond-green',
+            },
+          },
+        },
+        {
+          id: 50902680,
+          byline: 'Anthony Slater',
+          type: 'headlinenews',
+          headline: 'Nuggets grant veteran DeMar DeRozan his release',
+          published: '2026-12-29T02:45:00Z',
+        },
+        {
+          id: 999001,
+          byline: null,
+          type: 'HeadlineNews',
+          headline: 'Bulls finalize two-way signing with guard',
+          published: '2026-12-29T01:00:00Z',
+        },
+        {
+          id: 43671482,
+          byline: 'ESPN staff',
+          type: 'Story',
+          headline: 'Anthony Davis-Draymond Green trade leads list of surprising NBA deals',
+          published: '2026-12-29T19:35:24Z',
+        },
+        {
+          id: 50433531,
+          byline: 'ESPN',
+          type: 'Story',
+          headline: 'NBA trade tracker: Every deal of the 2026-27 season',
+          published: '2026-12-29T18:38:49Z',
+        },
+        {
+          id: 50860930,
+          byline: 'NBA Insiders',
+          type: 'Story',
+          headline: 'Anthony Davis trade guide: 76ers, Warriors, Hawks, Blazers, Raptors proposals',
+          published: '2026-12-28T15:43:59Z',
+        },
+        {
+          id: 508999,
+          byline: 'Shams Charania',
+          type: 'Story',
+          headline: 'Sources: Celtics sign veteran forward to contract',
+          published: '2026-12-29T15:00:00Z',
+        },
+        {
+          id: 50911526,
+          byline: null,
+          type: 'Media',
+          headline: 'Shams breaks down massive blockbuster that sends AD to Warriors',
+          published: '2026-12-29T18:56:01Z',
+        },
+        {
+          id: 50907430,
+          byline: null,
+          type: 'Preview',
+          headline: 'Lakers sign off on lineup tweak before matchup',
+          published: '2026-12-29T07:04:33Z',
+        },
+        {
+          id: 50898271,
+          byline: null,
+          type: 'Recap',
+          headline: 'Warriors trade baskets late to edge Wizards',
+          published: '2026-12-28T06:01:21Z',
+        },
+        {
+          id: 508998,
+          byline: 'Shams Charania',
+          headline: 'Sources: Heat sign guard to standard contract',
+          published: '2026-12-29T05:00:00Z',
+        },
+      ],
+    });
+
+    expect(parsed.map((item) => item.itemKey)).toEqual([
+      'shams:50911368',
+      'shams:50902680',
+      'shams:999001',
+    ]);
+    expect(parsed[0]?.byline).toBe('Anthony Slater');
+    expect(parsed[2]?.byline).toBe('ESPN');
+
+    // Positive headline patterns
+    for (const headline of [
+      'BREAKING: New York Knicks All-Star Karl-Anthony Towns has agreed on a four-year, $220 million contract extension with the franchise through 2030-31, Jessica Holtz of CAA tells ESPN.',
+      'Sources: Warriors land Anthony Davis, ship Draymond Green to Wizards',
+      'Nuggets grant veteran DeMar DeRozan his release',
+      'Sources: Heat deal Jimmy Butler to Warriors in multi-team blockbuster',
+      'Sources: Celtics dealt guard to Spurs for future draft capital',
+      'Sources: Wizards send Anthony Davis to Warriors in blockbuster',
+    ]) {
+      expect(isConfirmedNbaTradeOrSigningHeadline(headline), headline).toBe(true);
+    }
+
+    // Negative headline patterns (rumors, expansion/award franchises, trackers, injury/game verbs)
+    for (const headline of [
+      'Sources: NBA to award Vegas, Seattle franchises to Walmart heiress, Kraken owner',
+      'NBA trade tracker: Every deal of the 2026-27 season',
+      'Anthony Davis trade guide: 76ers, Warriors, Hawks, Blazers, Raptors proposals',
+      "Warriors' Stephen Curry lands awkwardly on right knee, leaves game",
+      "Lakers' star lands on injury report ahead of Tuesday's game",
+      'Celtics star deals with right ankle soreness ahead of road trip',
+      'Lakers deal Celtics their first home loss of the season',
+      'Draymond Green sent to locker room after flagrant foul ejection',
+      'Curry buzzer-beater sends game to overtime against Nuggets',
+      'LeBron James sends message to critics after 40-point night',
+    ]) {
+      expect(isConfirmedNbaTradeOrSigningHeadline(headline), headline).toBe(false);
+    }
+  });
+
+  it('uses Shams Charania header when all deals are by Shams and Breaking News header for mixed or beat-writer bylines', () => {
+    const generatedAt = new Date('2026-12-29T20:00:00Z');
+    const shamsOnly = buildNbaTradeWatchEmbeds({
+      generatedAt,
+      shamsDeals: [
+        {
+          itemKey: 'shams:1',
+          headline: 'Sources: Lakers sign guard to two-way contract',
+          byline: 'Shams Charania',
+          url: 'https://www.espn.com/nba/story/_/id/1',
+          publishedAt: '2026-12-29T19:00:00Z',
+        },
+      ],
+      teamTransactions: [],
+    });
+    expect(shamsOnly[0]?.toJSON().fields?.[0]?.name).toBe('Shams Charania (ESPN)');
+
+    const mixedBylines = buildNbaTradeWatchEmbeds({
+      generatedAt,
+      shamsDeals: [
+        {
+          itemKey: 'shams:50911368',
+          headline: 'Sources: Warriors land Anthony Davis, ship Draymond Green to Wizards',
+          byline: 'Anthony Slater',
+          url: 'https://www.espn.com/nba/story/_/id/50911368',
+          publishedAt: '2026-12-29T19:39:00Z',
+        },
+      ],
+      teamTransactions: [],
+    });
+    expect(mixedBylines[0]?.toJSON().fields?.[0]?.name).toBe('Breaking News (ESPN)');
   });
 
   it('dispatches hourly NBA Shams & official transactions only when unseen items exist', async () => {

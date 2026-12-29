@@ -30,12 +30,14 @@ export function hashShort(input: string): string {
   return createHash('sha256').update(input).digest('hex').slice(0, 16);
 }
 
+const EPOCH_ISO = '1970-01-01T00:00:00.000Z';
+
 export function normalizeIsoTimestamp(raw: string | null | undefined): string {
   if (!raw) {
-    return new Date(0).toISOString();
+    return EPOCH_ISO;
   }
   const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? new Date(0).toISOString() : new Date(ms).toISOString();
+  return Number.isNaN(ms) ? EPOCH_ISO : new Date(ms).toISOString();
 }
 
 export function buildGoogleNewsRssUrl(query: string): string {
