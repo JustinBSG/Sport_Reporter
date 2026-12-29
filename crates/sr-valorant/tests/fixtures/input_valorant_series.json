@@ -1,0 +1,730 @@
+{
+  "matchId": "vlr:803557",
+  "source": "vlr",
+  "tournamentName": "SEN City Classic 2026 — Main Event",
+  "scheduledStartUtc": "2026-12-20T18:30:00Z",
+  "bestOf": 3,
+  "completed": true,
+  "veto": "FNC ban Haven; 100T ban Abyss; FNC pick Lotus; 100T pick Corrode; FNC ban Summit; 100T ban Pearl; Bind remains",
+  "teamA": {
+    "id": "100t",
+    "name": "100 Thieves",
+    "code": "100T",
+    "logoUrl": "https://owcdn.net/img/603c00d5c5a08.png",
+    "mapWins": 2,
+    "winner": true
+  },
+  "teamB": {
+    "id": "fnc",
+    "name": "FNATIC",
+    "code": "FNC",
+    "logoUrl": "https://owcdn.net/img/62a40cc2b5e29.png",
+    "mapWins": 0,
+    "winner": false
+  },
+  "maps": [
+    {
+      "mapNumber": 1,
+      "gameId": "301732",
+      "mapName": "Lotus",
+      "pickedBy": "b",
+      "duration": "41:53",
+      "teamAScore": 13,
+      "teamBScore": 5,
+      "teamAAttack": 8,
+      "teamADefense": 5,
+      "teamBAttack": 1,
+      "teamBDefense": 4,
+      "winnerSide": "a",
+      "rounds": [
+        {
+          "roundNumber": 1,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 2,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 3,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 4,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 5,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 6,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 7,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "boom"
+        },
+        {
+          "roundNumber": 8,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 9,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 10,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 11,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 12,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 13,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 14,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 15,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 16,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 17,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 18,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        }
+      ],
+      "teamAPlayers": [
+        {
+          "ign": "vora",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Fade",
+          "vlrProfilePath": "/player/20140/vora",
+          "rating": 1.42,
+          "acs": 177,
+          "kills": 12,
+          "deaths": 6,
+          "assists": 8,
+          "kdDiff": 6,
+          "kastPct": 78,
+          "adr": 117,
+          "hsPct": 26,
+          "firstKills": 2,
+          "firstDeaths": 3
+        },
+        {
+          "ign": "Asuna",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Omen",
+          "vlrProfilePath": "/player/601/asuna",
+          "rating": 1.38,
+          "acs": 232,
+          "kills": 15,
+          "deaths": 9,
+          "assists": 10,
+          "kdDiff": 6,
+          "kastPct": 78,
+          "adr": 130,
+          "hsPct": 18,
+          "firstKills": 1,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "Timotino",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Neon",
+          "vlrProfilePath": "/player/29893/timotino",
+          "rating": 1.24,
+          "acs": 231,
+          "kills": 16,
+          "deaths": 10,
+          "assists": 7,
+          "kdDiff": 6,
+          "kastPct": 78,
+          "adr": 140,
+          "hsPct": 22,
+          "firstKills": 2,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "Cryocells",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Chamber",
+          "vlrProfilePath": "/player/4147/cryocells",
+          "rating": 1.2,
+          "acs": 249,
+          "kills": 17,
+          "deaths": 10,
+          "assists": 2,
+          "kdDiff": 7,
+          "kastPct": 83,
+          "adr": 145,
+          "hsPct": 20,
+          "firstKills": 4,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "bang",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Viper",
+          "vlrProfilePath": "/player/3880/bang",
+          "rating": 1.01,
+          "acs": 224,
+          "kills": 15,
+          "deaths": 12,
+          "assists": 5,
+          "kdDiff": 3,
+          "kastPct": 72,
+          "adr": 151,
+          "hsPct": 37,
+          "firstKills": 2,
+          "firstDeaths": 1
+        }
+      ],
+      "teamBPlayers": [
+        {
+          "ign": "marteen",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Chamber",
+          "vlrProfilePath": "/player/10307/marteen",
+          "rating": 1.06,
+          "acs": 217,
+          "kills": 14,
+          "deaths": 15,
+          "assists": 0,
+          "kdDiff": -1,
+          "kastPct": 67,
+          "adr": 134,
+          "hsPct": 27,
+          "firstKills": 2,
+          "firstDeaths": 4
+        },
+        {
+          "ign": "kaajak",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Hush",
+          "vlrProfilePath": "/player/9554/kaajak",
+          "rating": 0.75,
+          "acs": 206,
+          "kills": 12,
+          "deaths": 16,
+          "assists": 3,
+          "kdDiff": -4,
+          "kastPct": 56,
+          "adr": 129,
+          "hsPct": 41,
+          "firstKills": 1,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "Minny",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Viper",
+          "vlrProfilePath": "/player/23169/minny",
+          "rating": 0.66,
+          "acs": 156,
+          "kills": 8,
+          "deaths": 14,
+          "assists": 6,
+          "kdDiff": -6,
+          "kastPct": 61,
+          "adr": 118,
+          "hsPct": 28,
+          "firstKills": 1,
+          "firstDeaths": 2
+        },
+        {
+          "ign": "Cloud",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Fade",
+          "vlrProfilePath": "/player/4181/cloud",
+          "rating": 0.61,
+          "acs": 113,
+          "kills": 6,
+          "deaths": 15,
+          "assists": 6,
+          "kdDiff": -9,
+          "kastPct": 44,
+          "adr": 95,
+          "hsPct": 14,
+          "firstKills": 1,
+          "firstDeaths": 3
+        },
+        {
+          "ign": "valyn",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Omen",
+          "vlrProfilePath": "/player/3885/valyn",
+          "rating": 0.55,
+          "acs": 96,
+          "kills": 7,
+          "deaths": 15,
+          "assists": 4,
+          "kdDiff": -8,
+          "kastPct": 50,
+          "adr": 53,
+          "hsPct": 42,
+          "firstKills": 2,
+          "firstDeaths": 1
+        }
+      ],
+      "teamStats": {
+        "teamAFirstKills": 11,
+        "teamBFirstKills": 7,
+        "teamAThrifties": null,
+        "teamBThrifties": null,
+        "teamAPostPlantWins": null,
+        "teamAPlants": null,
+        "teamBPostPlantWins": null,
+        "teamBPlants": null,
+        "teamAClutches": null,
+        "teamBClutches": null
+      }
+    },
+    {
+      "mapNumber": 2,
+      "gameId": "301733",
+      "mapName": "Corrode",
+      "pickedBy": "a",
+      "duration": "49:48",
+      "teamAScore": 13,
+      "teamBScore": 10,
+      "teamAAttack": 7,
+      "teamADefense": 6,
+      "teamBAttack": 6,
+      "teamBDefense": 4,
+      "winnerSide": "a",
+      "rounds": [
+        {
+          "roundNumber": 1,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 2,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 3,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 4,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 5,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 6,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 7,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 8,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 9,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 10,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "defuse"
+        },
+        {
+          "roundNumber": 11,
+          "winnerSide": "b",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 12,
+          "winnerSide": "a",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 13,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 14,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 15,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 16,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "time"
+        },
+        {
+          "roundNumber": 17,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 18,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "boom"
+        },
+        {
+          "roundNumber": 19,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "boom"
+        },
+        {
+          "roundNumber": 20,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "boom"
+        },
+        {
+          "roundNumber": 21,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 22,
+          "winnerSide": "b",
+          "teamSide": "defense",
+          "method": "elim"
+        },
+        {
+          "roundNumber": 23,
+          "winnerSide": "a",
+          "teamSide": "attack",
+          "method": "elim"
+        }
+      ],
+      "teamAPlayers": [
+        {
+          "ign": "Asuna",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Sage",
+          "vlrProfilePath": "/player/601/asuna",
+          "rating": 1.52,
+          "acs": 266,
+          "kills": 22,
+          "deaths": 13,
+          "assists": 4,
+          "kdDiff": 9,
+          "kastPct": 78,
+          "adr": 181,
+          "hsPct": 42,
+          "firstKills": 3,
+          "firstDeaths": 0
+        },
+        {
+          "ign": "bang",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Omen",
+          "vlrProfilePath": "/player/3880/bang",
+          "rating": 1.19,
+          "acs": 206,
+          "kills": 18,
+          "deaths": 13,
+          "assists": 7,
+          "kdDiff": 5,
+          "kastPct": 74,
+          "adr": 128,
+          "hsPct": 51,
+          "firstKills": 0,
+          "firstDeaths": 2
+        },
+        {
+          "ign": "vora",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Fade",
+          "vlrProfilePath": "/player/20140/vora",
+          "rating": 0.92,
+          "acs": 147,
+          "kills": 13,
+          "deaths": 16,
+          "assists": 4,
+          "kdDiff": -3,
+          "kastPct": 70,
+          "adr": 98,
+          "hsPct": 35,
+          "firstKills": 3,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "Cryocells",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Chamber",
+          "vlrProfilePath": "/player/4147/cryocells",
+          "rating": 0.68,
+          "acs": 160,
+          "kills": 12,
+          "deaths": 17,
+          "assists": 4,
+          "kdDiff": -5,
+          "kastPct": 57,
+          "adr": 97,
+          "hsPct": 8,
+          "firstKills": 5,
+          "firstDeaths": 1
+        },
+        {
+          "ign": "Timotino",
+          "teamTag": "100T",
+          "teamSide": "a",
+          "agent": "Neon",
+          "vlrProfilePath": "/player/29893/timotino",
+          "rating": 0.63,
+          "acs": 162,
+          "kills": 12,
+          "deaths": 19,
+          "assists": 8,
+          "kdDiff": -7,
+          "kastPct": 65,
+          "adr": 118,
+          "hsPct": 31,
+          "firstKills": 1,
+          "firstDeaths": 7
+        }
+      ],
+      "teamBPlayers": [
+        {
+          "ign": "Minny",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Viper",
+          "vlrProfilePath": "/player/23169/minny",
+          "rating": 1.48,
+          "acs": 322,
+          "kills": 26,
+          "deaths": 16,
+          "assists": 4,
+          "kdDiff": 10,
+          "kastPct": 74,
+          "adr": 210,
+          "hsPct": 39,
+          "firstKills": 5,
+          "firstDeaths": 3
+        },
+        {
+          "ign": "kaajak",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Neon",
+          "vlrProfilePath": "/player/9554/kaajak",
+          "rating": 0.99,
+          "acs": 198,
+          "kills": 16,
+          "deaths": 15,
+          "assists": 1,
+          "kdDiff": 1,
+          "kastPct": 65,
+          "adr": 139,
+          "hsPct": 35,
+          "firstKills": 3,
+          "firstDeaths": 4
+        },
+        {
+          "ign": "marteen",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Chamber",
+          "vlrProfilePath": "/player/10307/marteen",
+          "rating": 0.92,
+          "acs": 165,
+          "kills": 15,
+          "deaths": 14,
+          "assists": 1,
+          "kdDiff": 1,
+          "kastPct": 65,
+          "adr": 102,
+          "hsPct": 36,
+          "firstKills": 2,
+          "firstDeaths": 2
+        },
+        {
+          "ign": "valyn",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Omen",
+          "vlrProfilePath": "/player/3885/valyn",
+          "rating": 0.91,
+          "acs": 197,
+          "kills": 15,
+          "deaths": 18,
+          "assists": 8,
+          "kdDiff": -3,
+          "kastPct": 74,
+          "adr": 129,
+          "hsPct": 40,
+          "firstKills": 1,
+          "firstDeaths": 0
+        },
+        {
+          "ign": "Cloud",
+          "teamTag": "FNC",
+          "teamSide": "b",
+          "agent": "Fade",
+          "vlrProfilePath": "/player/4181/cloud",
+          "rating": 0.51,
+          "acs": 77,
+          "kills": 6,
+          "deaths": 14,
+          "assists": 4,
+          "kdDiff": -8,
+          "kastPct": 57,
+          "adr": 61,
+          "hsPct": 26,
+          "firstKills": 0,
+          "firstDeaths": 3
+        }
+      ],
+      "teamStats": {
+        "teamAFirstKills": 12,
+        "teamBFirstKills": 11,
+        "teamAThrifties": null,
+        "teamBThrifties": null,
+        "teamAPostPlantWins": null,
+        "teamAPlants": null,
+        "teamBPostPlantWins": null,
+        "teamBPlants": null,
+        "teamAClutches": null,
+        "teamBClutches": null
+      }
+    }
+  ],
+  "mvp": {
+    "ign": "Asuna",
+    "teamId": "100t",
+    "teamName": "100 Thieves",
+    "teamCode": "100T",
+    "primaryAgent": "Sage",
+    "vlrProfilePath": "/player/601/asuna",
+    "portraitUrl": null,
+    "avgRating": 1.45,
+    "avgAcs": 249,
+    "avgAdr": 156,
+    "avgHsPct": 30,
+    "avgKastPct": 78,
+    "totalKills": 37,
+    "totalDeaths": 22,
+    "totalAssists": 14,
+    "maps": [
+      {
+        "mapNumber": 1,
+        "mapName": "Lotus",
+        "agent": "Omen",
+        "won": true,
+        "score": "13-5"
+      },
+      {
+        "mapNumber": 2,
+        "mapName": "Corrode",
+        "agent": "Sage",
+        "won": true,
+        "score": "13-10"
+      }
+    ]
+  }
+}

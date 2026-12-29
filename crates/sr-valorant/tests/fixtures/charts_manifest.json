@@ -1,0 +1,132 @@
+[
+  {
+    "name": "nba_shot_chart",
+    "league": "nba",
+    "svgWidth": 960,
+    "svgHeight": 531,
+    "pngWidth": 960,
+    "pngHeight": 531,
+    "pngBytes": 69559,
+    "pngSha256": "698d31fbf8c341be4a643207706cd44d9477863a67c410a4a272bc503be2a9a9"
+  },
+  {
+    "name": "nba_lead_chart",
+    "league": "nba",
+    "svgWidth": 900,
+    "svgHeight": 410,
+    "pngWidth": 900,
+    "pngHeight": 410,
+    "pngBytes": 33809,
+    "pngSha256": "2413cbc1b2e670d6f2f2c5ee3797824e3bb80446b750d718c656eff61b1e5b1d"
+  },
+  {
+    "name": "nba_comparison_chart",
+    "league": "nba",
+    "svgWidth": 900,
+    "svgHeight": 470,
+    "pngWidth": 900,
+    "pngHeight": 470,
+    "pngBytes": 30007,
+    "pngSha256": "aab5a41f6bb7ee5aaeab562f3b355c098c7e8ea6c3b72dac1f86be70d4ae8223"
+  },
+  {
+    "name": "epl_match_overview",
+    "league": "epl",
+    "svgWidth": 1000,
+    "svgHeight": 720,
+    "pngWidth": 1000,
+    "pngHeight": 720,
+    "pngBytes": 52685,
+    "pngSha256": "38688b18b2ed5410507f93463bca59bd132bc61966490b878295d3b1d431a2ce"
+  },
+  {
+    "name": "epl_match_stats",
+    "league": "epl",
+    "svgWidth": 1000,
+    "svgHeight": 640,
+    "pngWidth": 1000,
+    "pngHeight": 640,
+    "pngBytes": 51165,
+    "pngSha256": "7199fcf0e5a83490486a22e315a4dcf1d4eb5dd2c9f52da88aab10ac9c703bb6"
+  },
+  {
+    "name": "lol_game1_data",
+    "league": "lol",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 149423,
+    "pngSha256": "ddae72ae4c682bcea49099ab41ebcbd8b8e124ab91d68fcef200c7fc505e3cb5"
+  },
+  {
+    "name": "lol_series_mvp",
+    "league": "lol",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 164341,
+    "pngSha256": "467e8205f1bfdacd880e38ea3cdf3f8b00cc83dceb028b1fad9b4b21939bccfe"
+  },
+  {
+    "name": "valorant_map1_stats",
+    "league": "valorant",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 58222,
+    "pngSha256": "cc2f85b5ac22c33d80881f1d5360448f3612fe463fd63cd5d8c67e2bc19396f7"
+  },
+  {
+    "name": "valorant_map1_players",
+    "league": "valorant",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 78714,
+    "pngSha256": "ec855851551e627451373a0e72b77b955416b894cf63ef6a4277b144943632a2"
+  },
+  {
+    "name": "valorant_map1_mvp",
+    "league": "valorant",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 141705,
+    "pngSha256": "b3d30c72c94b47720c86be4b0d4e4a48b7e2d37c42d4f1f973820c30a18bd0e1"
+  },
+  {
+    "name": "valorant_series_mvp",
+    "league": "valorant",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 141899,
+    "pngSha256": "819301e7011acad030137bd24b43db20cc035642701ead1b68b37e34468370a7"
+  },
+  {
+    "name": "cs2_map1_data",
+    "league": "cs2",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 155130,
+    "pngSha256": "5d71ccd44e680c363a1310445a686833aa9083487067785184b0bc29a49e205e"
+  },
+  {
+    "name": "cs2_series_mvp",
+    "league": "cs2",
+    "svgWidth": 1200,
+    "svgHeight": 675,
+    "pngWidth": 1200,
+    "pngHeight": 675,
+    "pngBytes": 201985,
+    "pngSha256": "f0dd1bbc01fe819c581af9b75964eccb6262fe66eecde4a67af1b996f0ecae73"
+  }
+]

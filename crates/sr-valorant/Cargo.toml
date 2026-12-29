@@ -5,4 +5,14 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
+chrono.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 sr-core.workspace = true
+sr-db.workspace = true
+sr-render.workspace = true
+tokio.workspace = true
+tracing.workspace = true
