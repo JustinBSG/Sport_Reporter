@@ -6,9 +6,9 @@ import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
 import {
+  createNewsStreamLogger,
   fetchTeamBatch,
   getStreamReportWindow,
-  logNewsRunResult,
   newsFilter,
   sortByPublishedAtDesc,
 } from './newsBatch.js';
@@ -296,33 +296,22 @@ async function runCs2Batch(
   const now = (deps.nowProvider ?? (() => new Date()))();
   const streamKey = factsOnly ? 'cs2:roster_watch' : 'cs2:digest';
   const label = factsOnly ? 'hourly CS2 confirmed roster watch' : 'scheduled CS2 news digest';
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'cs2',
+    streamKey,
+    label,
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'cs2');
   if (subs.length === 0) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'cs2',
-      streamKey,
-      label,
-      trackedTeams: 0,
-      outcome: 'skipped',
-      reason: 'no_tracked_teams',
-    });
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'cs2');
   if (!channelId) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'cs2',
-      streamKey,
-      label,
-      trackedTeams: subs.length,
-      outcome: 'skipped',
-      reason: 'no_target_channel',
-    });
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -340,16 +329,10 @@ async function runCs2Batch(
       deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'cs2',
-      streamKey,
-      label,
+    logResult.completed({
       trackedTeams: subs.length,
       channelId,
       window,
-      outcome: 'completed',
       sent: false,
       itemCount: 0,
       fetchSucceeded,
@@ -379,16 +362,10 @@ async function runCs2Batch(
   deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  logNewsRunResult({
-    logger: deps.logger,
-    guildId: deps.guildId,
-    league: 'cs2',
-    streamKey,
-    label,
+  logResult.completed({
     trackedTeams: subs.length,
     channelId,
     window,
-    outcome: 'completed',
     sent: true,
     itemCount: itemsToMark.length,
     embeds: embeds.length,

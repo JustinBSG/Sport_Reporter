@@ -32,15 +32,16 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export function getHktDigestSlotKey(now: Date): string | null {
-  const hkt = new Date(now.getTime() + HKT_OFFSET_MS);
-  const hour = hkt.getUTCHours();
-  const minute = hkt.getUTCMinutes();
+  const hktMs = now.getTime() + HKT_OFFSET_MS;
+  const totalMinutes = Math.floor(hktMs / SIXTY_SECONDS_MS);
+  const minuteOfDay = ((totalMinutes % 1440) + 1440) % 1440;
+  const hour = Math.floor(minuteOfDay / 60);
+  const minute = minuteOfDay % 60;
   if ((hour !== 9 && hour !== 21) || minute >= 15) {
     return null;
   }
-  const ymd = hkt.toISOString().slice(0, 10);
-  const hh = String(hour).padStart(2, '0');
-  return `${ymd}@${hh}:00-HKT`;
+  const ymd = new Date(hktMs).toISOString().slice(0, 10);
+  return `${ymd}@${hour === 9 ? '09' : '21'}:00-HKT`;
 }
 
 function summarizeBatchStatus(

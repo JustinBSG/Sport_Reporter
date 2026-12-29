@@ -6,9 +6,9 @@ import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
 import {
+  createNewsStreamLogger,
   fetchTeamBatch,
   getStreamReportWindow,
-  logNewsRunResult,
   newsFilter,
   sortByPublishedAtDesc,
 } from './newsBatch.js';
@@ -275,33 +275,22 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
   const now = (deps.nowProvider ?? (() => new Date()))();
   const streamKey = factsOnly ? 'lol:trade_watch' : 'lol:digest';
   const label = factsOnly ? 'hourly LoL confirmed roster watch' : 'scheduled LoL news digest';
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'lol',
+    streamKey,
+    label,
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'lol');
   if (subs.length === 0) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'lol',
-      streamKey,
-      label,
-      trackedTeams: 0,
-      outcome: 'skipped',
-      reason: 'no_tracked_teams',
-    });
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'lol');
   if (!channelId) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'lol',
-      streamKey,
-      label,
-      trackedTeams: subs.length,
-      outcome: 'skipped',
-      reason: 'no_target_channel',
-    });
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -319,16 +308,10 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
       deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'lol',
-      streamKey,
-      label,
+    logResult.completed({
       trackedTeams: subs.length,
       channelId,
       window,
-      outcome: 'completed',
       sent: false,
       itemCount: 0,
       fetchSucceeded,
@@ -358,16 +341,10 @@ async function runLolBatch(deps: LolNewsDigestDeps, factsOnly: boolean): Promise
   deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  logNewsRunResult({
-    logger: deps.logger,
-    guildId: deps.guildId,
-    league: 'lol',
-    streamKey,
-    label,
+  logResult.completed({
     trackedTeams: subs.length,
     channelId,
     window,
-    outcome: 'completed',
     sent: true,
     itemCount: itemsToMark.length,
     embeds: embeds.length,

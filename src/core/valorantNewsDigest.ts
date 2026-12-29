@@ -6,9 +6,9 @@ import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
 import { formatHktTimestampLabel } from './nbaNewsDigest.js';
 import {
+  createNewsStreamLogger,
   fetchTeamBatch,
   getStreamReportWindow,
-  logNewsRunResult,
   newsFilter,
   sortByPublishedAtDesc,
 } from './newsBatch.js';
@@ -280,33 +280,22 @@ async function runValorantBatch(
   const label = factsOnly
     ? 'hourly Valorant confirmed roster watch'
     : 'scheduled Valorant news digest';
+  const logResult = createNewsStreamLogger({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'valorant',
+    streamKey,
+    label,
+  });
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'valorant');
   if (subs.length === 0) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'valorant',
-      streamKey,
-      label,
-      trackedTeams: 0,
-      outcome: 'skipped',
-      reason: 'no_tracked_teams',
-    });
+    logResult.skipped('no_tracked_teams', 0);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'valorant');
   if (!channelId) {
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'valorant',
-      streamKey,
-      label,
-      trackedTeams: subs.length,
-      outcome: 'skipped',
-      reason: 'no_target_channel',
-    });
+    logResult.skipped('no_target_channel', subs.length);
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -324,16 +313,10 @@ async function runValorantBatch(
       deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    logNewsRunResult({
-      logger: deps.logger,
-      guildId: deps.guildId,
-      league: 'valorant',
-      streamKey,
-      label,
+    logResult.completed({
       trackedTeams: subs.length,
       channelId,
       window,
-      outcome: 'completed',
       sent: false,
       itemCount: 0,
       fetchSucceeded,
@@ -363,16 +346,10 @@ async function runValorantBatch(
   deps.newsRepo.recordReportRun(deps.guildId, streamKey, now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  logNewsRunResult({
-    logger: deps.logger,
-    guildId: deps.guildId,
-    league: 'valorant',
-    streamKey,
-    label,
+  logResult.completed({
     trackedTeams: subs.length,
     channelId,
     window,
-    outcome: 'completed',
     sent: true,
     itemCount: itemsToMark.length,
     embeds: embeds.length,
