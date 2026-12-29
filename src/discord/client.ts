@@ -233,69 +233,88 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
     }
 
     if (interaction.isButton()) {
-      if (
-        interaction.customId.startsWith(TEAM_REMOVE_CONFIRM_PREFIX) ||
-        interaction.customId.startsWith(TEAM_REMOVE_CANCEL_PREFIX)
-      ) {
-        try {
+      const startedAt = Date.now();
+      let handled = false;
+      try {
+        if (
+          interaction.customId.startsWith(TEAM_REMOVE_CONFIRM_PREFIX) ||
+          interaction.customId.startsWith(TEAM_REMOVE_CANCEL_PREFIX)
+        ) {
+          handled = true;
           await handleTeamButton(
             interaction as unknown as TeamButtonInteraction,
             subRepo,
             repo,
             logger
           );
-        } catch (err) {
-          logger.error({ err, customId: interaction.customId }, 'Button handler failed');
-          const errorReply = {
-            content: 'Something went wrong while processing that confirmation.',
-            flags: MessageFlags.Ephemeral,
-          } as const;
-          if (interaction.replied || interaction.deferred) {
-            await interaction.followUp(errorReply).catch(() => undefined);
-          } else {
-            await interaction.reply(errorReply).catch(() => undefined);
-          }
+        } else if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
+          handled = true;
+          await handleNbaRevealButton(
+            interaction as unknown as NbaRevealButtonInteraction,
+            { logger }
+          );
+        } else if (interaction.customId.startsWith(EPL_REVEAL_BUTTON_PREFIX)) {
+          handled = true;
+          await handleEplRevealButton(
+            interaction as unknown as EplRevealButtonInteraction,
+            { logger }
+          );
+        } else if (interaction.customId.startsWith(LOL_REVEAL_BUTTON_PREFIX)) {
+          handled = true;
+          await handleLolRevealButton(
+            interaction as unknown as LolRevealButtonInteraction,
+            { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
+          );
+        } else if (interaction.customId.startsWith(VALORANT_REVEAL_BUTTON_PREFIX)) {
+          handled = true;
+          await handleValorantRevealButton(
+            interaction as unknown as ValorantRevealButtonInteraction,
+            { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
+          );
+        } else if (interaction.customId.startsWith(CS2_REVEAL_BUTTON_PREFIX)) {
+          handled = true;
+          await handleCs2RevealButton(
+            interaction as unknown as Cs2RevealButtonInteraction,
+            { logger, matchRepo }
+          );
         }
-        return;
-      }
 
-      if (interaction.customId.startsWith(NBA_REVEAL_BUTTON_PREFIX)) {
-        await handleNbaRevealButton(
-          interaction as unknown as NbaRevealButtonInteraction,
-          { logger }
+        if (handled) {
+          logger.info(
+            {
+              operation: 'button_interaction',
+              customId: interaction.customId,
+              guildId: interaction.guildId,
+              userId: interaction.user.id,
+              user: interaction.user.username,
+              status: 'completed',
+              durationMs: Date.now() - startedAt,
+            },
+            'Completed button interaction'
+          );
+        }
+      } catch (err) {
+        logger.error(
+          {
+            err,
+            operation: 'button_interaction',
+            customId: interaction.customId,
+            guildId: interaction.guildId,
+            userId: interaction.user.id,
+            status: 'failed',
+            durationMs: Date.now() - startedAt,
+          },
+          'Button handler failed'
         );
-        return;
-      }
-
-      if (interaction.customId.startsWith(EPL_REVEAL_BUTTON_PREFIX)) {
-        await handleEplRevealButton(
-          interaction as unknown as EplRevealButtonInteraction,
-          { logger }
-        );
-        return;
-      }
-
-      if (interaction.customId.startsWith(LOL_REVEAL_BUTTON_PREFIX)) {
-        await handleLolRevealButton(
-          interaction as unknown as LolRevealButtonInteraction,
-          { logger, riotApiKey: config.lolEsportsApiKey, matchRepo }
-        );
-        return;
-      }
-
-      if (interaction.customId.startsWith(VALORANT_REVEAL_BUTTON_PREFIX)) {
-        await handleValorantRevealButton(
-          interaction as unknown as ValorantRevealButtonInteraction,
-          { logger, riotApiKey: config.valorantEsportsApiKey, matchRepo }
-        );
-        return;
-      }
-
-      if (interaction.customId.startsWith(CS2_REVEAL_BUTTON_PREFIX)) {
-        await handleCs2RevealButton(
-          interaction as unknown as Cs2RevealButtonInteraction,
-          { logger, matchRepo }
-        );
+        const errorReply = {
+          content: 'Something went wrong while processing that confirmation.',
+          flags: MessageFlags.Ephemeral,
+        } as const;
+        if (interaction.replied || interaction.deferred) {
+          await interaction.followUp(errorReply).catch(() => undefined);
+        } else {
+          await interaction.reply(errorReply).catch(() => undefined);
+        }
       }
       return;
     }
@@ -304,105 +323,136 @@ export function createDiscordBot(options: DiscordBotOptions): DiscordBotHandle {
       return;
     }
 
+    const startedAt = Date.now();
+    const subcommand =
+      typeof interaction.options?.getSubcommand === 'function'
+        ? interaction.options.getSubcommand(false)
+        : null;
+
     try {
-      if (interaction.commandName === 'channel') {
-        await handleChannelCommand(
-          interaction as unknown as ChannelCommandInteraction,
-          repo,
-          logger
+      let knownCommand = true;
+      switch (interaction.commandName) {
+        case 'channel':
+          await handleChannelCommand(
+            interaction as unknown as ChannelCommandInteraction,
+            repo,
+            logger
+          );
+          break;
+        case 'team':
+          await handleTeamCommand(
+            interaction as unknown as TeamCommandInteraction,
+            subRepo,
+            repo,
+            logger
+          );
+          break;
+        case 'bot-status':
+          await handleStatusCommand(interaction as unknown as StatusCommandInteraction, {
+            settingsRepo: repo,
+            subRepo,
+            healthRepo,
+            matchRepo,
+            startedAtMs,
+            providerNames: options.providerNames,
+            getPollingMode: options.getPollingMode,
+          });
+          break;
+        case 'config':
+          await handleConfigCommand(interaction as unknown as ConfigCommandInteraction, {
+            db,
+            settingsRepo: repo,
+            subRepo,
+            logger,
+          });
+          break;
+        case 'nba':
+          await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
+            subRepo,
+            logger,
+          });
+          break;
+        case 'epl':
+          await handleEplCommand(interaction as unknown as EplCommandInteraction, {
+            subRepo,
+            logger,
+          });
+          break;
+        case 'lol':
+          await handleLolCommand(interaction as unknown as LolCommandInteraction, {
+            subRepo,
+            logger,
+            riotApiKey: config.lolEsportsApiKey,
+          });
+          break;
+        case 'valorant':
+          await handleValorantCommand(interaction as unknown as ValorantCommandInteraction, {
+            subRepo,
+            logger,
+            riotApiKey: config.valorantEsportsApiKey,
+          });
+          break;
+        case 'cs2':
+          await handleCs2Command(interaction as unknown as Cs2CommandInteraction, {
+            subRepo,
+            logger,
+          });
+          break;
+        case 'help':
+          await handleHelpCommand(
+            interaction as unknown as HelpCommandInteraction,
+            commandPayload
+          );
+          break;
+        default:
+          knownCommand = false;
+          await interaction.reply({
+            content: `Unknown command: /${interaction.commandName}`,
+            flags: MessageFlags.Ephemeral,
+          });
+          logger.warn(
+            {
+              operation: 'slash_command',
+              commandName: interaction.commandName,
+              guildId: interaction.guildId,
+              userId: interaction.user.id,
+              status: 'unknown',
+              durationMs: Date.now() - startedAt,
+            },
+            'Received unknown slash command'
+          );
+          break;
+      }
+
+      if (knownCommand) {
+        logger.info(
+          {
+            operation: 'slash_command',
+            commandName: interaction.commandName,
+            subcommand,
+            guildId: interaction.guildId,
+            userId: interaction.user.id,
+            user: interaction.user.username,
+            status: 'completed',
+            durationMs: Date.now() - startedAt,
+          },
+          'Completed slash command'
         );
-        return;
       }
-
-      if (interaction.commandName === 'team') {
-        await handleTeamCommand(
-          interaction as unknown as TeamCommandInteraction,
-          subRepo,
-          repo,
-          logger
-        );
-        return;
-      }
-
-      if (interaction.commandName === 'bot-status') {
-        await handleStatusCommand(interaction as unknown as StatusCommandInteraction, {
-          settingsRepo: repo,
-          subRepo,
-          healthRepo,
-          matchRepo,
-          startedAtMs,
-          providerNames: options.providerNames,
-          getPollingMode: options.getPollingMode,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'config') {
-        await handleConfigCommand(interaction as unknown as ConfigCommandInteraction, {
-          db,
-          settingsRepo: repo,
-          subRepo,
-          logger,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'nba') {
-        await handleNbaCommand(interaction as unknown as NbaCommandInteraction, {
-          subRepo,
-          logger,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'epl') {
-        await handleEplCommand(interaction as unknown as EplCommandInteraction, {
-          subRepo,
-          logger,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'lol') {
-        await handleLolCommand(interaction as unknown as LolCommandInteraction, {
-          subRepo,
-          logger,
-          riotApiKey: config.lolEsportsApiKey,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'valorant') {
-        await handleValorantCommand(interaction as unknown as ValorantCommandInteraction, {
-          subRepo,
-          logger,
-          riotApiKey: config.valorantEsportsApiKey,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'cs2') {
-        await handleCs2Command(interaction as unknown as Cs2CommandInteraction, {
-          subRepo,
-          logger,
-        });
-        return;
-      }
-
-      if (interaction.commandName === 'help') {
-        await handleHelpCommand(
-          interaction as unknown as HelpCommandInteraction,
-          commandPayload
-        );
-        return;
-      }
-
-      await interaction.reply({
-        content: `Unknown command: /${interaction.commandName}`,
-        flags: MessageFlags.Ephemeral,
-      });
     } catch (err) {
-      logger.error({ err, commandName: interaction.commandName }, 'Slash command handler failed');
+      logger.error(
+        {
+          err,
+          operation: 'slash_command',
+          commandName: interaction.commandName,
+          subcommand,
+          guildId: interaction.guildId,
+          userId: interaction.user.id,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+        },
+        'Slash command handler failed'
+      );
       const errorReply = {
         content: 'Something went wrong while running that command. Please try again.',
         flags: MessageFlags.Ephemeral,

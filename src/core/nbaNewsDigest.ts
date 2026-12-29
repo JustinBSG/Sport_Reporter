@@ -7,7 +7,13 @@ import {
 import { LEAGUE_BRANDING } from './leagueBranding.js';
 import type { AppLogger } from './logger.js';
 import type { EmbedSender } from './matchEvaluator.js';
-import { fetchTeamBatch, getStreamReportWindow, newsFilter, sortByPublishedAtDesc } from './newsBatch.js';
+import {
+  fetchTeamBatch,
+  getStreamReportWindow,
+  logNewsRunResult,
+  newsFilter,
+  sortByPublishedAtDesc,
+} from './newsBatch.js';
 import {
   buildTransactionClauseKeys,
   deduplicateNbaTransactions,
@@ -257,12 +263,31 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   const now = (deps.nowProvider ?? (() => new Date()))();
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'nba');
   if (subs.length === 0) {
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:digest',
+      label: 'scheduled NBA news digest',
+      trackedTeams: 0,
+      outcome: 'skipped',
+      reason: 'no_tracked_teams',
+    });
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'nba');
   if (!channelId) {
-    deps.logger.warn({ guildId: deps.guildId }, 'Skipping NBA news digest: no target channel configured');
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:digest',
+      label: 'scheduled NBA news digest',
+      trackedTeams: subs.length,
+      outcome: 'skipped',
+      reason: 'no_target_channel',
+    });
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -362,10 +387,20 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
       deps.newsRepo.recordReportRun(deps.guildId, 'nba:digest', now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping NBA news digest: no new items in report window'
-    );
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:digest',
+      label: 'scheduled NBA news digest',
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      outcome: 'completed',
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -384,10 +419,20 @@ export async function runNbaNewsDigest(deps: NbaNewsDigestDeps): Promise<NbaNews
   deps.newsRepo.recordReportRun(deps.guildId, 'nba:digest', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    'Dispatched scheduled NBA news digest'
-  );
+  logNewsRunResult({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'nba',
+    streamKey: 'nba:digest',
+    label: 'scheduled NBA news digest',
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    outcome: 'completed',
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }
@@ -396,12 +441,31 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   const now = (deps.nowProvider ?? (() => new Date()))();
   const subs = deps.subRepo.listSubscriptions(deps.guildId, 'nba');
   if (subs.length === 0) {
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:trade_watch',
+      label: 'hourly NBA confirmed trade & signing watch',
+      trackedTeams: 0,
+      outcome: 'skipped',
+      reason: 'no_tracked_teams',
+    });
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
   const channelId = deps.settingsRepo.resolveNewsChannel(deps.guildId, 'nba');
   if (!channelId) {
-    deps.logger.warn({ guildId: deps.guildId }, 'Skipping NBA trade watch: no target channel configured');
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:trade_watch',
+      label: 'hourly NBA confirmed trade & signing watch',
+      trackedTeams: subs.length,
+      outcome: 'skipped',
+      reason: 'no_target_channel',
+    });
     return { sent: false, channelId: null, itemCount: 0 };
   }
 
@@ -503,10 +567,20 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
       deps.newsRepo.recordReportRun(deps.guildId, 'nba:trade_watch', now, false);
     }
     deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
-    deps.logger.debug(
-      { guildId: deps.guildId, windowStart: new Date(window.startMs).toISOString(), windowEnd: now.toISOString() },
-      'Skipping NBA trade watch: no new items in report window'
-    );
+    logNewsRunResult({
+      logger: deps.logger,
+      guildId: deps.guildId,
+      league: 'nba',
+      streamKey: 'nba:trade_watch',
+      label: 'hourly NBA confirmed trade & signing watch',
+      trackedTeams: subs.length,
+      channelId,
+      window,
+      outcome: 'completed',
+      sent: false,
+      itemCount: 0,
+      fetchSucceeded,
+    });
     return { sent: false, channelId, itemCount: 0 };
   }
 
@@ -526,10 +600,20 @@ export async function runNbaTradeWatch(deps: NbaTradeWatchDeps): Promise<NbaNews
   deps.newsRepo.recordReportRun(deps.guildId, 'nba:trade_watch', now, true);
   deps.newsRepo.pruneOlderThanDays(SEEN_NEWS_RETENTION_DAYS, now);
 
-  deps.logger.info(
-    { guildId: deps.guildId, channelId, itemCount: itemsToMark.length, embeds: embeds.length },
-    'Dispatched hourly NBA confirmed trade & signing update'
-  );
+  logNewsRunResult({
+    logger: deps.logger,
+    guildId: deps.guildId,
+    league: 'nba',
+    streamKey: 'nba:trade_watch',
+    label: 'hourly NBA confirmed trade & signing watch',
+    trackedTeams: subs.length,
+    channelId,
+    window,
+    outcome: 'completed',
+    sent: true,
+    itemCount: itemsToMark.length,
+    embeds: embeds.length,
+  });
 
   return { sent: true, channelId, itemCount: itemsToMark.length };
 }

@@ -1,6 +1,7 @@
 import type { NewsRepository, NewsStreamKey } from '../db/news.js';
 import type { LeagueCode, TeamSubscription } from '../domain/types.js';
 import { limitConcurrency } from '../providers/http.js';
+import type { AppLogger } from './logger.js';
 import {
   buildNewsFingerprintKeys,
   DIGEST_JITTER_TOLERANCE_MINUTES,
@@ -79,6 +80,114 @@ export function sortByPublishedAtDesc<T extends { publishedAt: string }>(items: 
     result[i] = indexed[i]!.item;
   }
   return result;
+}
+
+export type NewsRunLogParams =
+  | {
+      logger: AppLogger;
+      guildId: string;
+      league: LeagueCode;
+      streamKey: NewsStreamKey;
+      label: string;
+      trackedTeams: number;
+      outcome: 'skipped';
+      reason: 'no_tracked_teams' | 'no_target_channel';
+    }
+  | {
+      logger: AppLogger;
+      guildId: string;
+      league: LeagueCode;
+      streamKey: NewsStreamKey;
+      label: string;
+      trackedTeams: number;
+      channelId: string;
+      window: NewsReportWindow;
+      outcome: 'completed';
+      sent: boolean;
+      itemCount: number;
+      embeds?: number;
+      fetchSucceeded?: boolean;
+    };
+
+export function logNewsRunResult(params: NewsRunLogParams): void {
+  const { logger, guildId, league, streamKey, label, trackedTeams } = params;
+
+  if (params.outcome === 'skipped') {
+    const payload = {
+      guildId,
+      league,
+      streamKey,
+      status: 'skipped' as const,
+      reason: params.reason,
+      trackedTeams,
+      sent: false,
+      itemCount: 0,
+    };
+    if (params.reason === 'no_target_channel') {
+      logger.warn(payload, `Skipped ${label}: no target channel configured`);
+    } else {
+      logger.info(payload, `Skipped ${label}: no tracked teams`);
+    }
+    return;
+  }
+
+  const windowStart = new Date(params.window.startMs).toISOString();
+  const windowEnd = new Date(params.window.endMs).toISOString();
+
+  if (params.sent) {
+    logger.info(
+      {
+        guildId,
+        league,
+        streamKey,
+        channelId: params.channelId,
+        status: 'ok',
+        sent: true,
+        itemCount: params.itemCount,
+        embeds: params.embeds ?? 0,
+        trackedTeams,
+        windowStart,
+        windowEnd,
+      },
+      `Dispatched ${label}`
+    );
+    return;
+  }
+
+  if (!params.fetchSucceeded) {
+    logger.warn(
+      {
+        guildId,
+        league,
+        streamKey,
+        channelId: params.channelId,
+        status: 'failed',
+        sent: false,
+        itemCount: 0,
+        trackedTeams,
+        windowStart,
+        windowEnd,
+      },
+      `Completed ${label}: all upstream fetches failed`
+    );
+    return;
+  }
+
+  logger.info(
+    {
+      guildId,
+      league,
+      streamKey,
+      channelId: params.channelId,
+      status: 'ok',
+      sent: false,
+      itemCount: 0,
+      trackedTeams,
+      windowStart,
+      windowEnd,
+    },
+    `Completed ${label}: no new items in report window`
+  );
 }
 
 export function newsFilter(
