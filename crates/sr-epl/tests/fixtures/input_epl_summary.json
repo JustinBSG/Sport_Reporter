@@ -1,0 +1,1156 @@
+{
+  "eventId": "401878746",
+  "competitionSlug": "eng.1",
+  "competitionName": "English Premier League",
+  "scheduledStartUtc": "2026-12-13T14:00Z",
+  "completed": true,
+  "statusName": "STATUS_FULL_TIME",
+  "statusDetail": "FT",
+  "period": 1,
+  "displayClock": "",
+  "venue": "Emirates Stadium",
+  "attendance": 60170,
+  "referee": null,
+  "home": {
+    "teamId": "359",
+    "teamName": "Arsenal",
+    "abbreviation": "ARS",
+    "color": "#e20520",
+    "logoUrl": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png",
+    "score": 4,
+    "halfTimeScore": 1,
+    "winner": true,
+    "formation": "4-2-3-1",
+    "stats": {
+      "possessionPct": 53.9,
+      "totalShots": 13,
+      "shotsOnTarget": 8,
+      "blockedShots": 3,
+      "wonCorners": 5,
+      "saves": 2,
+      "totalPasses": 494,
+      "accuratePasses": 422,
+      "passPct": 85,
+      "totalCrosses": 14,
+      "accurateCrosses": 3,
+      "crossPct": 21,
+      "totalLongBalls": 51,
+      "accurateLongBalls": 28,
+      "longballPct": 55,
+      "totalTackles": 15,
+      "effectiveTackles": 13,
+      "tacklePct": 87,
+      "interceptions": 7,
+      "clearances": 13,
+      "foulsCommitted": 6,
+      "yellowCards": 0,
+      "redCards": 0,
+      "offsides": 2,
+      "xg": null
+    },
+    "starters": [
+      {
+        "name": "David Raya",
+        "jersey": "1",
+        "position": "G",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Gabriel Magalhães",
+        "jersey": "6",
+        "position": "CD-L",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "William Saliba",
+        "jersey": "2",
+        "position": "CD-R",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Riccardo Calafiori",
+        "jersey": "33",
+        "position": "LB",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Ben White",
+        "jersey": "4",
+        "position": "RB",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Martin Ødegaard",
+        "jersey": "8",
+        "position": "AM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 2,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Bruno Guimarães",
+        "jersey": "39",
+        "position": "LM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 1,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Declan Rice",
+        "jersey": "41",
+        "position": "RM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Kai Havertz",
+        "jersey": "29",
+        "position": "F",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 1,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Christos Tzolis",
+        "jersey": "17",
+        "position": "AM-L",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 1,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Noni Madueke",
+        "jersey": "20",
+        "position": "AM-R",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      }
+    ],
+    "bench": [
+      {
+        "name": "Mikel Merino",
+        "jersey": "23",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Myles Lewis-Skelly",
+        "jersey": "49",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Viktor Gyökeres",
+        "jersey": "14",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Kepa Arrizabalaga",
+        "jersey": "13",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Eberechi Eze",
+        "jersey": "10",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Piero Hincapié",
+        "jersey": "5",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Max Dowman",
+        "jersey": "56",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Ezri Konsa",
+        "jersey": "15",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Jurriën Timber",
+        "jersey": "12",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      }
+    ]
+  },
+  "away": {
+    "teamId": "349",
+    "teamName": "AFC Bournemouth",
+    "abbreviation": "BOU",
+    "color": "#f42727",
+    "logoUrl": "https://a.espncdn.com/i/teamlogos/soccer/500/349.png",
+    "score": 1,
+    "halfTimeScore": 1,
+    "winner": false,
+    "formation": "4-2-3-1",
+    "stats": {
+      "possessionPct": 46.1,
+      "totalShots": 18,
+      "shotsOnTarget": 3,
+      "blockedShots": 3,
+      "wonCorners": 6,
+      "saves": 4,
+      "totalPasses": 418,
+      "accuratePasses": 361,
+      "passPct": 86,
+      "totalCrosses": 18,
+      "accurateCrosses": 8,
+      "crossPct": 44,
+      "totalLongBalls": 41,
+      "accurateLongBalls": 14,
+      "longballPct": 34,
+      "totalTackles": 19,
+      "effectiveTackles": 14,
+      "tacklePct": 74,
+      "interceptions": 10,
+      "clearances": 37,
+      "foulsCommitted": 12,
+      "yellowCards": 1,
+      "redCards": 0,
+      "offsides": 0,
+      "xg": null
+    },
+    "starters": [
+      {
+        "name": "Djordje Petrovic",
+        "jersey": "1",
+        "position": "G",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "António Silva",
+        "jersey": "14",
+        "position": "CD-L",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "James Hill",
+        "jersey": "5",
+        "position": "CD-R",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 1,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Adrien Truffert",
+        "jersey": "3",
+        "position": "LB",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Adam Smith",
+        "jersey": "15",
+        "position": "RB",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Justin Kluivert",
+        "jersey": "19",
+        "position": "AM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 1,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Alex Scott",
+        "jersey": "8",
+        "position": "LM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Tyler Adams",
+        "jersey": "12",
+        "position": "RM",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Evanilson",
+        "jersey": "9",
+        "position": "F",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Marcus Tavernier",
+        "jersey": "16",
+        "position": "AM-L",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Rayan",
+        "jersey": "37",
+        "position": "AM-R",
+        "starter": true,
+        "subbedIn": false,
+        "subbedOut": true,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      }
+    ],
+    "bench": [
+      {
+        "name": "Amine Adli",
+        "jersey": "21",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Junior Kroupi",
+        "jersey": "22",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Ben Gannon-Doak",
+        "jersey": "11",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Bafodé Diakité",
+        "jersey": "18",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Michele Di Gregorio",
+        "jersey": "20",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Julio Soler",
+        "jersey": "6",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Lewis Cook",
+        "jersey": "4",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": false,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "David Brooks",
+        "jersey": "7",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 0,
+        "redCards": 0
+      },
+      {
+        "name": "Ryan Christie",
+        "jersey": "10",
+        "position": "SUB",
+        "starter": false,
+        "subbedIn": true,
+        "subbedOut": false,
+        "goals": 0,
+        "assists": 0,
+        "yellowCards": 1,
+        "redCards": 0
+      }
+    ]
+  },
+  "keyEvents": [
+    {
+      "minute": 0,
+      "clockDisplay": "",
+      "period": 1,
+      "type": "Kickoff",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": null,
+      "teamName": null,
+      "playerName": null,
+      "assistName": null,
+      "text": "First Half begins."
+    },
+    {
+      "minute": 9,
+      "clockDisplay": "9'",
+      "period": 1,
+      "type": "Penalty - Scored",
+      "kind": "goal",
+      "isPenalty": true,
+      "isOwnGoal": false,
+      "scoringPlay": true,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Kai Havertz",
+      "assistName": null,
+      "text": "Goal! Arsenal 1, Bournemouth 0. Kai Havertz (Arsenal) converts the penalty with a left footed shot to the bottom left corner."
+    },
+    {
+      "minute": 32,
+      "clockDisplay": "32'",
+      "period": 1,
+      "type": "Goal - Header",
+      "kind": "goal",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": true,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "James Hill",
+      "assistName": "Justin Kluivert",
+      "text": "Goal! Arsenal 1, Bournemouth 1. James Hill (Bournemouth) header from the centre of the box to the bottom right corner. Assisted by Justin Kluivert with a cross following a set piece situation."
+    },
+    {
+      "minute": 48,
+      "clockDisplay": "45'+3'",
+      "period": 1,
+      "type": "Halftime",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": null,
+      "teamName": null,
+      "playerName": null,
+      "assistName": null,
+      "text": "Halftime"
+    },
+    {
+      "minute": 45,
+      "clockDisplay": "45'",
+      "period": 2,
+      "type": "Start 2nd Half",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": null,
+      "teamName": null,
+      "playerName": null,
+      "assistName": null,
+      "text": "Second Half begins Arsenal 1, Bournemouth 1."
+    },
+    {
+      "minute": 49,
+      "clockDisplay": "49'",
+      "period": 2,
+      "type": "Start Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": null,
+      "assistName": null,
+      "text": "Start Delay"
+    },
+    {
+      "minute": 52,
+      "clockDisplay": "52'",
+      "period": 2,
+      "type": "End Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": null,
+      "assistName": null,
+      "text": "End Delay"
+    },
+    {
+      "minute": 52,
+      "clockDisplay": "52'",
+      "period": 2,
+      "type": "Penalty - Scored",
+      "kind": "goal",
+      "isPenalty": true,
+      "isOwnGoal": false,
+      "scoringPlay": true,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Martin Ødegaard",
+      "assistName": null,
+      "text": "Goal! Arsenal 2, Bournemouth 1. Martin Ødegaard (Arsenal) converts the penalty with a left footed shot to the bottom left corner."
+    },
+    {
+      "minute": 56,
+      "clockDisplay": "56'",
+      "period": 2,
+      "type": "Goal",
+      "kind": "goal",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": true,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Bruno Guimarães",
+      "assistName": null,
+      "text": "Goal! Arsenal 3, Bournemouth 1. Bruno Guimarães (Arsenal) right footed shot from very close range to the centre of the goal."
+    },
+    {
+      "minute": 63,
+      "clockDisplay": "63'",
+      "period": 2,
+      "type": "Start Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": null,
+      "assistName": null,
+      "text": "Delay in match (Arsenal)."
+    },
+    {
+      "minute": 63,
+      "clockDisplay": "63'",
+      "period": 2,
+      "type": "Start Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": null,
+      "assistName": null,
+      "text": "Delay in match because of an injury Rayan (Bournemouth)."
+    },
+    {
+      "minute": 64,
+      "clockDisplay": "64'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "Junior Kroupi",
+      "assistName": "Justin Kluivert",
+      "text": "Substitution, Bournemouth. Junior Kroupi replaces Justin Kluivert."
+    },
+    {
+      "minute": 64,
+      "clockDisplay": "64'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "Ryan Christie",
+      "assistName": "Adam Smith",
+      "text": "Substitution, Bournemouth. Ryan Christie replaces Adam Smith."
+    },
+    {
+      "minute": 64,
+      "clockDisplay": "64'",
+      "period": 2,
+      "type": "End Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": null,
+      "assistName": null,
+      "text": "Delay over. They are ready to continue."
+    },
+    {
+      "minute": 64,
+      "clockDisplay": "64'",
+      "period": 2,
+      "type": "End Delay",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": null,
+      "assistName": null,
+      "text": "Delay over. They are ready to continue."
+    },
+    {
+      "minute": 71,
+      "clockDisplay": "71'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Piero Hincapié",
+      "assistName": "Riccardo Calafiori",
+      "text": "Substitution, Arsenal. Piero Hincapié replaces Riccardo Calafiori."
+    },
+    {
+      "minute": 72,
+      "clockDisplay": "72'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Max Dowman",
+      "assistName": "Noni Madueke",
+      "text": "Substitution, Arsenal. Max Dowman replaces Noni Madueke."
+    },
+    {
+      "minute": 72,
+      "clockDisplay": "72'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "David Brooks",
+      "assistName": "Marcus Tavernier",
+      "text": "Substitution, Bournemouth. David Brooks replaces Marcus Tavernier."
+    },
+    {
+      "minute": 72,
+      "clockDisplay": "72'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "Amine Adli",
+      "assistName": "Evanilson",
+      "text": "Substitution, Bournemouth. Amine Adli replaces Evanilson."
+    },
+    {
+      "minute": 75,
+      "clockDisplay": "75'",
+      "period": 2,
+      "type": "Goal",
+      "kind": "goal",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": true,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Martin Ødegaard",
+      "assistName": "Christos Tzolis",
+      "text": "Goal! Arsenal 4, Bournemouth 1. Martin Ødegaard (Arsenal) left footed shot from the centre of the box to the bottom left corner. Assisted by Christos Tzolis."
+    },
+    {
+      "minute": 82,
+      "clockDisplay": "82'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Viktor Gyökeres",
+      "assistName": "Kai Havertz",
+      "text": "Substitution, Arsenal. Viktor Gyökeres replaces Kai Havertz."
+    },
+    {
+      "minute": 82,
+      "clockDisplay": "82'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Eberechi Eze",
+      "assistName": "Christos Tzolis",
+      "text": "Substitution, Arsenal. Eberechi Eze replaces Christos Tzolis."
+    },
+    {
+      "minute": 82,
+      "clockDisplay": "82'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "Ben Gannon-Doak",
+      "assistName": "Rayan",
+      "text": "Substitution, Bournemouth. Ben Gannon-Doak replaces Rayan."
+    },
+    {
+      "minute": 90,
+      "clockDisplay": "90'",
+      "period": 2,
+      "type": "Substitution",
+      "kind": "substitution",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "359",
+      "teamName": "Arsenal",
+      "playerName": "Myles Lewis-Skelly",
+      "assistName": "Bruno Guimarães",
+      "text": "Substitution, Arsenal. Myles Lewis-Skelly replaces Bruno Guimarães."
+    },
+    {
+      "minute": 93,
+      "clockDisplay": "90'+3'",
+      "period": 2,
+      "type": "Yellow Card",
+      "kind": "yellow_card",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": "349",
+      "teamName": "AFC Bournemouth",
+      "playerName": "Ryan Christie",
+      "assistName": null,
+      "text": "Ryan Christie (Bournemouth) is shown the yellow card for a bad foul."
+    },
+    {
+      "minute": 96,
+      "clockDisplay": "90'+6'",
+      "period": 2,
+      "type": "End Regular Time",
+      "kind": "other",
+      "isPenalty": false,
+      "isOwnGoal": false,
+      "scoringPlay": false,
+      "teamId": null,
+      "teamName": null,
+      "playerName": null,
+      "assistName": null,
+      "text": "Second Half ends, Arsenal 4, Bournemouth 1."
+    }
+  ],
+  "momentum": [
+    {
+      "minute": 0,
+      "value": -3
+    },
+    {
+      "minute": 2,
+      "value": -19
+    },
+    {
+      "minute": 4,
+      "value": -43
+    },
+    {
+      "minute": 6,
+      "value": -39
+    },
+    {
+      "minute": 8,
+      "value": 3
+    },
+    {
+      "minute": 10,
+      "value": 47
+    },
+    {
+      "minute": 12,
+      "value": 14
+    },
+    {
+      "minute": 14,
+      "value": -22
+    },
+    {
+      "minute": 16,
+      "value": -16
+    },
+    {
+      "minute": 18,
+      "value": 17
+    },
+    {
+      "minute": 20,
+      "value": -15
+    },
+    {
+      "minute": 22,
+      "value": -65
+    },
+    {
+      "minute": 24,
+      "value": -31
+    },
+    {
+      "minute": 26,
+      "value": 11
+    },
+    {
+      "minute": 28,
+      "value": 33
+    },
+    {
+      "minute": 30,
+      "value": -15
+    },
+    {
+      "minute": 32,
+      "value": -60
+    },
+    {
+      "minute": 34,
+      "value": -26
+    },
+    {
+      "minute": 36,
+      "value": -2
+    },
+    {
+      "minute": 38,
+      "value": 0
+    },
+    {
+      "minute": 40,
+      "value": 0
+    },
+    {
+      "minute": 42,
+      "value": 0
+    },
+    {
+      "minute": 44,
+      "value": 3
+    },
+    {
+      "minute": 46,
+      "value": 2
+    },
+    {
+      "minute": 48,
+      "value": -8
+    },
+    {
+      "minute": 50,
+      "value": 20
+    },
+    {
+      "minute": 52,
+      "value": 48
+    },
+    {
+      "minute": 54,
+      "value": 27
+    },
+    {
+      "minute": 56,
+      "value": 40
+    },
+    {
+      "minute": 58,
+      "value": 17
+    },
+    {
+      "minute": 60,
+      "value": 31
+    },
+    {
+      "minute": 62,
+      "value": 26
+    },
+    {
+      "minute": 64,
+      "value": 5
+    },
+    {
+      "minute": 66,
+      "value": 3
+    },
+    {
+      "minute": 68,
+      "value": 16
+    },
+    {
+      "minute": 70,
+      "value": 27
+    },
+    {
+      "minute": 72,
+      "value": 0
+    },
+    {
+      "minute": 74,
+      "value": 4
+    },
+    {
+      "minute": 76,
+      "value": 64
+    },
+    {
+      "minute": 78,
+      "value": 31
+    },
+    {
+      "minute": 80,
+      "value": -4
+    },
+    {
+      "minute": 82,
+      "value": -25
+    },
+    {
+      "minute": 84,
+      "value": -20
+    },
+    {
+      "minute": 86,
+      "value": -25
+    },
+    {
+      "minute": 88,
+      "value": 14
+    },
+    {
+      "minute": 90,
+      "value": 60
+    }
+  ]
+}
