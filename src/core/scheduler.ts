@@ -69,9 +69,12 @@ export class AdaptiveScheduler {
 
   constructor(private readonly options: SchedulerOptions) {}
 
-  private runSerializedNewsTask(task: () => Promise<void>): Promise<void> {
+  runExclusiveNewsTask<T>(task: () => Promise<T>): Promise<T> {
     const run = this.newsTaskChain.then(() => task());
-    this.newsTaskChain = run.catch(() => undefined);
+    this.newsTaskChain = run.then(
+      () => undefined,
+      () => undefined
+    );
     return run;
   }
 
@@ -179,7 +182,7 @@ export class AdaptiveScheduler {
     this.tradeWatching = true;
     const startedAt = Date.now();
     try {
-      await this.runSerializedNewsTask(() => onHourlyTradeWatch(now));
+      await this.runExclusiveNewsTask(() => onHourlyTradeWatch(now));
       this.options.logger.info(
         {
           guildId: this.options.guildId,
@@ -221,7 +224,7 @@ export class AdaptiveScheduler {
     this.lastDigestSlotKey = slotKey;
     const startedAt = Date.now();
     try {
-      await this.runSerializedNewsTask(() => onNewsDigest(now));
+      await this.runExclusiveNewsTask(() => onNewsDigest(now));
       this.options.logger.info(
         {
           guildId: this.options.guildId,

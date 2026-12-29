@@ -20,6 +20,8 @@ import { NewsRepository } from './db/news.js';
 import { SettingsRepository } from './db/repositories.js';
 import { SubscriptionRepository } from './db/subscriptions.js';
 import { createDiscordBot } from './discord/client.js';
+import type { NewsCheckExecutor, NewsCheckLeagueOutcome } from './discord/commands/news.js';
+import { LEAGUE_CODES, type LeagueCode } from './domain/types.js';
 import { createEspnEplProvider, createEspnNbaProvider } from './providers/espn/espnProvider.js';
 import { fetchEplMatchSummary } from './providers/espn/eplSummary.js';
 import { fetchNbaGameSummary } from './providers/espn/nbaSummary.js';
@@ -82,6 +84,7 @@ export async function main(): Promise<void> {
   logger.info({ seededCount }, 'Synced default team catalog');
 
   const schedulerRef: { current?: AdaptiveScheduler } = {};
+  const newsCheckRef: { current?: NewsCheckExecutor } = {};
 
   const bot = createDiscordBot({
     config,
@@ -92,6 +95,12 @@ export async function main(): Promise<void> {
     matchRepo,
     startedAtMs,
     getPollingMode: () => schedulerRef.current?.getPollingMode() ?? 'normal',
+    executeNewsCheck: (guildId, kind, leagues) => {
+      if (!newsCheckRef.current) {
+        throw new Error('News check runner is not initialized');
+      }
+      return newsCheckRef.current(guildId, kind, leagues);
+    },
     logger,
     onReady: () => {
       schedulerRef.current?.start();
@@ -187,6 +196,66 @@ export async function main(): Promise<void> {
     }
   }
 
+  const digestRunners: Record<
+    LeagueCode,
+    (deps: ReturnType<typeof newsDeps>) => Promise<{ sent: boolean; channelId: string | null; itemCount: number }>
+  > = {
+    nba: runNbaNewsDigest,
+    epl: runEplNewsDigest,
+    lol: runLolNewsDigest,
+    valorant: runValorantNewsDigest,
+    cs2: runCs2NewsDigest,
+  };
+  const tradeWatchRunners: Record<
+    LeagueCode,
+    (deps: ReturnType<typeof newsDeps>) => Promise<{ sent: boolean; channelId: string | null; itemCount: number }>
+  > = {
+    nba: runNbaTradeWatch,
+    epl: runEplTransferWatch,
+    lol: runLolTradeWatch,
+    valorant: runValorantRosterWatch,
+    cs2: runCs2RosterWatch,
+  };
+
+  newsCheckRef.current = (guildId, kind, leagues) => {
+    const run = async (): Promise<NewsCheckLeagueOutcome[]> => {
+      const deps = { ...newsDeps(new Date()), guildId };
+      const runners = kind === 'trades' ? tradeWatchRunners : digestRunners;
+      const trackedCounts = leagues.map(
+        (league) => subRepo.listSubscriptions(guildId, league).length
+      );
+      const settled = await Promise.allSettled(leagues.map((league) => runners[league](deps)));
+      return leagues.map((league, idx) => {
+        const result = settled[idx]!;
+        const trackedTeams = trackedCounts[idx]!;
+        if (result.status === 'fulfilled') {
+          return {
+            league,
+            trackedTeams,
+            sent: result.value.sent,
+            channelId: result.value.channelId,
+            itemCount: result.value.itemCount,
+          };
+        }
+        const err = result.reason;
+        const message = err instanceof Error ? err.message : String(err);
+        logger.error(
+          { err, guildId, league, kind, operation: 'manual_news_check', status: 'failed' },
+          'Manual news check failed for league'
+        );
+        return {
+          league,
+          trackedTeams,
+          sent: false,
+          channelId: null,
+          itemCount: 0,
+          error: message,
+        };
+      });
+    };
+    return schedulerRef.current ? schedulerRef.current.runExclusiveNewsTask(run) : run();
+  };
+
   const scheduler = new AdaptiveScheduler({
     guildId: config.discordGuildId,
     providers: [createEspnNbaProvider(), createEspnEplProvider(), lolProvider, valorantProvider, cs2Provider],
@@ -198,26 +267,14 @@ export async function main(): Promise<void> {
     onNewsDigest: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [
-          runNbaNewsDigest(deps),
-          runLolNewsDigest(deps),
-          runEplNewsDigest(deps),
-          runValorantNewsDigest(deps),
-          runCs2NewsDigest(deps),
-        ],
+        LEAGUE_CODES.map((league) => digestRunners[league](deps)),
         'News digest task failed'
       );
     },
     onHourlyTradeWatch: (now) => {
       const deps = newsDeps(now);
       return runNewsTasks(
-        [
-          runNbaTradeWatch(deps),
-          runLolTradeWatch(deps),
-          runEplTransferWatch(deps),
-          runValorantRosterWatch(deps),
-          runCs2RosterWatch(deps),
-        ],
+        LEAGUE_CODES.map((league) => tradeWatchRunners[league](deps)),
         'Hourly confirmed trade watch task failed'
       );
     },
