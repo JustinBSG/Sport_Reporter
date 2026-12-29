@@ -2,6 +2,8 @@ import { limitConcurrency } from './http.js';
 
 const MAX_SHARED_IMAGE_CACHE_ENTRIES = 180;
 const MAX_SHARED_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
+export const IMAGE_CACHE_TTL_MS = 20 * 60 * 1000;
+const IMAGE_CACHE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_FETCH_TIMEOUT_MS = 6000;
 const DEFAULT_NEGATIVE_STATUSES: readonly number[] = [404];
@@ -10,11 +12,56 @@ const sharedImageSlot = limitConcurrency(8);
 interface CachedImageEntry {
   dataUri: string | null;
   bytes: number;
+  lastAccessedAt: number;
 }
 
 const sharedImageCache = new Map<string, CachedImageEntry>();
 const sharedInFlightFetches = new Map<string, Promise<string | null>>();
 let sharedImageCacheBytes = 0;
+let imageCacheSweepTimer: NodeJS.Timeout | undefined;
+
+function deleteCacheEntry(cacheKey: string, entry: CachedImageEntry): void {
+  sharedImageCacheBytes -= entry.bytes;
+  sharedImageCache.delete(cacheKey);
+}
+
+function stopSweepTimerIfEmpty(): void {
+  if (sharedImageCache.size === 0 && imageCacheSweepTimer) {
+    clearInterval(imageCacheSweepTimer);
+    imageCacheSweepTimer = undefined;
+  }
+}
+
+function ensureSweepTimer(): void {
+  if (imageCacheSweepTimer) {
+    return;
+  }
+  imageCacheSweepTimer = setInterval(() => {
+    sweepExpiredImageCache();
+  }, IMAGE_CACHE_SWEEP_INTERVAL_MS);
+  imageCacheSweepTimer.unref();
+}
+
+export function sweepExpiredImageCache(nowMs = Date.now()): number {
+  let evicted = 0;
+  for (const [cacheKey, entry] of sharedImageCache) {
+    if (nowMs - entry.lastAccessedAt >= IMAGE_CACHE_TTL_MS) {
+      deleteCacheEntry(cacheKey, entry);
+      evicted += 1;
+    }
+  }
+  stopSweepTimerIfEmpty();
+  return evicted;
+}
+
+export function clearSharedImageCache(): void {
+  sharedImageCache.clear();
+  sharedImageCacheBytes = 0;
+  if (imageCacheSweepTimer) {
+    clearInterval(imageCacheSweepTimer);
+    imageCacheSweepTimer = undefined;
+  }
+}
 
 export interface FetchImageDataUriOptions {
   userAgent: string;
@@ -95,12 +142,18 @@ function detectImageMime(
 }
 
 function setBoundedCacheEntry(cacheKey: string, dataUri: string | null): void {
+  const nowMs = Date.now();
   const existing = sharedImageCache.get(cacheKey);
   if (existing) {
-    sharedImageCacheBytes -= existing.bytes;
-    sharedImageCache.delete(cacheKey);
+    deleteCacheEntry(cacheKey, existing);
   }
   const entryBytes = dataUri ? Buffer.byteLength(dataUri, 'utf8') : 0;
+  if (
+    sharedImageCache.size >= MAX_SHARED_IMAGE_CACHE_ENTRIES ||
+    (sharedImageCache.size > 0 && sharedImageCacheBytes + entryBytes > MAX_SHARED_IMAGE_CACHE_BYTES)
+  ) {
+    sweepExpiredImageCache(nowMs);
+  }
   while (
     sharedImageCache.size >= MAX_SHARED_IMAGE_CACHE_ENTRIES ||
     (sharedImageCache.size > 0 && sharedImageCacheBytes + entryBytes > MAX_SHARED_IMAGE_CACHE_BYTES)
@@ -108,11 +161,11 @@ function setBoundedCacheEntry(cacheKey: string, dataUri: string | null): void {
     const oldestKey = sharedImageCache.keys().next().value;
     if (oldestKey === undefined) break;
     const oldest = sharedImageCache.get(oldestKey);
-    if (oldest) sharedImageCacheBytes -= oldest.bytes;
-    sharedImageCache.delete(oldestKey);
+    if (oldest) deleteCacheEntry(oldestKey, oldest);
   }
-  sharedImageCache.set(cacheKey, { dataUri, bytes: entryBytes });
+  sharedImageCache.set(cacheKey, { dataUri, bytes: entryBytes, lastAccessedAt: nowMs });
   sharedImageCacheBytes += entryBytes;
+  ensureSweepTimer();
 }
 
 export async function fetchCachedImageDataUri(
@@ -127,9 +180,16 @@ export async function fetchCachedImageDataUri(
 
   const cached = sharedImageCache.get(cacheKey);
   if (cached !== undefined) {
-    sharedImageCache.delete(cacheKey);
-    sharedImageCache.set(cacheKey, cached);
-    return cached.dataUri;
+    const nowMs = Date.now();
+    if (nowMs - cached.lastAccessedAt >= IMAGE_CACHE_TTL_MS) {
+      deleteCacheEntry(cacheKey, cached);
+      stopSweepTimerIfEmpty();
+    } else {
+      cached.lastAccessedAt = nowMs;
+      sharedImageCache.delete(cacheKey);
+      sharedImageCache.set(cacheKey, cached);
+      return cached.dataUri;
+    }
   }
 
   const inFlight = sharedInFlightFetches.get(cacheKey);

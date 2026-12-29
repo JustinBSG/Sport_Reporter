@@ -47,13 +47,24 @@ function remember(key: string, payload: RevealPayload): void {
     bytes += file.attachment.length;
   }
   if (bytes > MAX_BYTES) return;
+  evict(key);
   while (completed.size >= MAX_ENTRIES || cachedBytes + bytes > MAX_BYTES) {
-    evict(completed.keys().next().value!);
+    const oldestKey = completed.keys().next().value;
+    if (oldestKey === undefined) break;
+    evict(oldestKey);
   }
   // Release the PNGs even if nobody clicks the button again.
   const timer = setTimeout(evict, 60_000, key).unref();
   completed.set(key, { payload, bytes, timer });
   cachedBytes += bytes;
+}
+
+export function clearRevealCache(): void {
+  for (const key of Array.from(completed.keys())) {
+    evict(key);
+  }
+  cachedBytes = 0;
+  pending.clear();
 }
 
 // Share only the read-only reply data. Each click still gets its own ephemeral response.
