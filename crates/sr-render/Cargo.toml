@@ -5,4 +5,10 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
-sr-core.workspace = true
+resvg.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[[test]]
+name = "worker_pool"
+harness = false
