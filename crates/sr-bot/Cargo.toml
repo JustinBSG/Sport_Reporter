@@ -1,0 +1,11 @@
+[package]
+name = "sr-bot"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sr-core.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tikv-jemallocator.workspace = true

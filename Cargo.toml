@@ -1,0 +1,58 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/sr-core",
+  "crates/sr-db",
+  "crates/sr-render",
+  "crates/sr-nba",
+  "crates/sr-epl",
+  "crates/sr-lol",
+  "crates/sr-valorant",
+  "crates/sr-cs2",
+  "crates/sr-engine",
+  "crates/sr-bot",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+# Internal workspace crates
+sr-core = { path = "crates/sr-core" }
+sr-db = { path = "crates/sr-db" }
+sr-render = { path = "crates/sr-render" }
+sr-nba = { path = "crates/sr-nba" }
+sr-epl = { path = "crates/sr-epl" }
+sr-lol = { path = "crates/sr-lol" }
+sr-valorant = { path = "crates/sr-valorant" }
+sr-cs2 = { path = "crates/sr-cs2" }
+sr-engine = { path = "crates/sr-engine" }
+
+# Verified external dependencies (cross-platform rustls, no native-tls)
+tokio = { version = "1.55.1", features = ["full"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["rustls", "charset", "http2", "system-proxy", "json", "gzip", "brotli", "deflate"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+resvg = "0.51.0"
+twilight-gateway = { version = "0.18.0", default-features = false, features = ["rustls-webpki-roots", "twilight-http", "zstd"] }
+twilight-http = { version = "0.18.0", default-features = false, features = ["decompression", "rustls-webpki-roots"] }
+twilight-model = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+quick-xml = "0.43.0"
+chrono = { version = "0.4.46", features = ["serde"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+regex = "1.13.2"
+base64 = "0.23.1"
+url = "2.5.9"
+percent-encoding = "2.3.2"
+tikv-jemallocator = "0.8.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

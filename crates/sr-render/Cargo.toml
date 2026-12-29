@@ -1,0 +1,8 @@
+[package]
+name = "sr-render"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sr-core.workspace = true

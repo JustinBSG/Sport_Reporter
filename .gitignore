@@ -50,3 +50,6 @@ Desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Rust / Cargo build outputs
+/target
