@@ -38,6 +38,7 @@ import {
 
 const NBA_EMBED_COLOR = LEAGUE_BRANDING.nba.color;
 const EXPLICIT_SCORE_PATTERN = /\b\d{2,3}\s*[-–:]\s*\d{2,3}\b/;
+const SHAMS_BYLINE_PATTERN = /shams\s+charania/i;
 const MAX_ITEMS_PER_TEAM = 5;
 const MAX_L2M_ITEMS = 3;
 
@@ -186,13 +187,15 @@ export function buildNbaTradeWatchEmbeds(payload: NbaTradeWatchPayload): EmbedBu
   const fields: Array<{ name: string; value: string }> = [];
 
   if (payload.shamsDeals.length > 0) {
+    const onlyShams = payload.shamsDeals.every((deal) => SHAMS_BYLINE_PATTERN.test(deal.byline));
+    const baseName = onlyShams ? 'Shams Charania (ESPN)' : 'Breaking News (ESPN)';
     const lines = payload.shamsDeals.map((deal) => {
       const safeHeadline = applyNewsSpoilerShield(deal.headline, false);
       return deal.url ? `• ${safeHeadline} ([link](${deal.url}))` : `• ${safeHeadline}`;
     });
     chunkFieldLines(lines).forEach((value, idx) => {
       fields.push({
-        name: idx === 0 ? 'Shams Charania (ESPN)' : 'Shams Charania (ESPN) (cont.)',
+        name: idx === 0 ? baseName : `${baseName} (cont.)`,
         value,
       });
     });

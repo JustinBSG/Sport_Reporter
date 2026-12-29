@@ -10,11 +10,10 @@ const NBA_NEWS_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/n
 const NBA_L2M_RSS_URL =
   'https://news.google.com/rss/search?q=NBA+%22Last+Two+Minute%22+OR+%22L2M%22&hl=en-US&gl=US&ceid=US:en';
 
-const SHAMS_BYLINE_PATTERN = /shams\s+charania/i;
 const NBA_RUMOR_OR_NON_FACT_PATTERN =
-  /\?|(\b(rumors?|rumours?|linked\s+to|interested\s+in|exploring|targeting|eyeing|considering|could|might|may|mock\s+trade|trade\s+ideas?|trade\s+proposals?|trade\s+grades?|wishlist|buzz|power\s+rankings|expansion|franchises?)\b)/i;
+  /\?|(\b(rumors?|rumours?|linked\s+to|interested\s+in|exploring|targeting|eyeing|considering|could|might|may|mock\s+trade|trade\s+ideas?|trade\s+proposals?|trade\s+grades?|trade\s+tracker|trade\s+guide|wishlist|buzz|power\s+rankings|expansion|award(?:s|ed|ing)?\b[^.?!]*\bfranchises?)\b)/i;
 const NBA_CONFIRMED_MOVE_PATTERN =
-  /\b(trading|traded|trade|acquires?|acquired|signs?|signed|signing|re-signs?|re-signed|agrees?\s+to|agreed\s+to|waives?|waived|extension|extends?|contract|finalizes?|finalized|claimed\s+off\s+waivers|two-way|buyout)\b/i;
+  /\b(trading|traded|trade|acquires?|acquired|signs?|signed|signing|re-signs?|re-signed|agrees?\s+(?:to|on)|agreed\s+(?:to|on)|waives?|waived|extension|extends?|contract|finalizes?|finalized|claimed\s+off\s+waivers|two-way|buyout|lands?(?!\s+(?:hard|awkwardly|on)\b)|landed(?!\s+(?:hard|awkwardly|on)\b)|ships?|shipped|dealt|deals?\s+(?!with\b)(?:[a-z0-9'.-]+\s+){1,4}to\b|(?:sends?|sent)\b(?![^,.;]*\b(?:message|warning|locker\s+room|overtime|ot|home|shockwaves|game)\b)[^,.;]*\bto\b|releases?|released)\b/i;
 
 const espnTransactionsSchema = z.object({
   transactions: z
@@ -164,12 +163,8 @@ export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] 
   const items: NbaShamsBreakingItem[] = [];
 
   for (const article of parsed.articles) {
-    const byline = article.byline?.trim() ?? '';
-    if (!SHAMS_BYLINE_PATTERN.test(byline)) {
-      continue;
-    }
-    const articleType = article.type?.trim();
-    if (articleType && articleType !== 'HeadlineNews' && articleType !== 'Story') {
+    const articleType = article.type?.trim().toLowerCase();
+    if (articleType !== 'headlinenews') {
       continue;
     }
     const headline = article.headline.trim();
@@ -177,6 +172,7 @@ export function parseNbaShamsBreakingNews(raw: unknown): NbaShamsBreakingItem[] 
       continue;
     }
 
+    const byline = article.byline?.trim() || 'ESPN';
     const publishedAt = normalizeIsoTimestamp(article.published);
     const stableId =
       article.id !== undefined
