@@ -14,7 +14,11 @@ FROM node:22-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core libjemalloc2 && rm -rf /var/lib/apt/lists/* && JEMALLOC_PATH="$(find /usr/lib -name 'libjemalloc.so.2' | head -n1)" && test -n "$JEMALLOC_PATH" && ln -sf "$JEMALLOC_PATH" /usr/local/lib/libjemalloc.so.2
+
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
+ENV MALLOC_ARENA_MAX=2
+ENV NODE_OPTIONS="--max-old-space-size=128 --optimize-for-size"
 
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
