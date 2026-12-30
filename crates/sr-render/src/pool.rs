@@ -9,13 +9,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::io::BufReader;
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
 
 use crate::error::RenderError;
 use crate::protocol::{
-    decode_response, encode_request, read_frame_async, write_frame_async, WorkerRequest,
-    WorkerResponse,
+    decode_batch_response_payload, encode_batch_request, read_response_async, write_frame_async,
+    write_request_async, WorkerResponse, OP_RENDER, OP_SHUTDOWN,
 };
 use crate::worker::{resolve_worker_idle_timeout, WORKER_IDLE_ENV_VAR};
 
@@ -23,6 +24,7 @@ pub const DEFAULT_RENDER_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_WORKER_ARG: &str = "--render-worker";
 const SHUTDOWN_FORCE_KILL_TIMEOUT: Duration = Duration::from_millis(1_000);
 const EXIT_CHECK_TIMEOUT: Duration = Duration::from_millis(500);
+const IO_BUF_CAPACITY: usize = 64 * 1024;
 
 pub type RenderFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<u8>, RenderError>> + Send + 'a>>;
 
@@ -83,7 +85,7 @@ impl WorkerPoolConfig {
 struct WorkerHandle {
     child: Child,
     stdin: ChildStdin,
-    stdout: ChildStdout,
+    stdout: BufReader<ChildStdout>,
     pid: u32,
 }
 
@@ -174,17 +176,14 @@ impl RenderWorkerPool {
         }
 
         let id = allocate_request_id(&mut state.next_id);
-        let framed = encode_request(&WorkerRequest::Render {
-            id,
-            svg: svg.to_owned(),
-        })?;
+        let payload = svg.as_bytes();
 
         let mut attempts = 0u8;
         loop {
             attempts += 1;
             self.ensure_worker(&mut state)?;
 
-            let result = self.round_trip_render(&mut state, id, &framed).await;
+            let result = self.round_trip_render(&mut state, id, payload).await;
 
             match result {
                 Ok(png) => return Ok(png),
@@ -213,9 +212,65 @@ impl RenderWorkerPool {
         }
     }
 
+    /// Renders multiple SVGs concurrently inside the isolated worker subprocess in one IPC round
+    /// trip, preserving input order.
+    pub async fn render_svg_batch(&self, svgs: &[&str]) -> Result<Vec<Vec<u8>>, RenderError> {
+        if svgs.is_empty() {
+            return Ok(Vec::new());
+        }
+        if svgs.len() == 1 {
+            return Ok(vec![self.render_svg(svgs[0]).await?]);
+        }
+
+        let mut state = self.inner.state.lock().await;
+        if state.shutting_down {
+            return Err(RenderError::Shutdown);
+        }
+
+        let id = allocate_request_id(&mut state.next_id);
+        let framed = encode_batch_request(id, svgs)?;
+        let expected_count = svgs.len();
+
+        let mut attempts = 0u8;
+        loop {
+            attempts += 1;
+            self.ensure_worker(&mut state)?;
+
+            let result = self
+                .round_trip_batch(&mut state, id, &framed, expected_count)
+                .await;
+
+            match result {
+                Ok(pngs) => return Ok(pngs),
+                Err(RoundTripOutcome::WorkerRenderError(msg)) => {
+                    return Err(RenderError::WorkerError(msg));
+                }
+                Err(RoundTripOutcome::Timeout) => {
+                    self.kill_and_clear(&mut state).await;
+                    return Err(RenderError::WorkerTimeout(self.inner.config.render_timeout));
+                }
+                Err(RoundTripOutcome::Io {
+                    err,
+                    allow_idle_retry,
+                }) => {
+                    let exited_cleanly = self.reap_and_clear(&mut state).await;
+                    if allow_idle_retry && exited_cleanly && attempts < 2 && !state.shutting_down {
+                        tracing::debug!(
+                            id,
+                            "SVG worker exited cleanly at idle boundary; retrying batch once"
+                        );
+                        continue;
+                    }
+                    return Err(err);
+                }
+            }
+        }
+    }
+
     /// Gracefully shuts down the worker subprocess, force-killing after 1 second if needed.
     ///
-    /// Future calls to `render_svg` on this pool return [`RenderError::Shutdown`].
+    /// Future calls to `render_svg` / `render_svg_batch` on this pool return
+    /// [`RenderError::Shutdown`].
     pub async fn shutdown(&self) {
         let mut state = self.inner.state.lock().await;
         state.shutting_down = true;
@@ -225,13 +280,11 @@ impl RenderWorkerPool {
         };
 
         let id = allocate_request_id(&mut state.next_id);
-        if let Ok(framed) = encode_request(&WorkerRequest::Shutdown { id }) {
-            let _ = tokio::time::timeout(
-                Duration::from_millis(250),
-                write_frame_async(&mut handle.stdin, &framed),
-            )
-            .await;
-        }
+        let _ = tokio::time::timeout(
+            Duration::from_millis(250),
+            write_request_async(&mut handle.stdin, OP_SHUTDOWN, id, &[]),
+        )
+        .await;
         drop(handle.stdin);
 
         if tokio::time::timeout(SHUTDOWN_FORCE_KILL_TIMEOUT, handle.child.wait())
@@ -282,7 +335,7 @@ impl RenderWorkerPool {
         state.worker = Some(WorkerHandle {
             child,
             stdin,
-            stdout,
+            stdout: BufReader::with_capacity(IO_BUF_CAPACITY, stdout),
             pid,
         });
         self.inner.active_pid.store(pid, Ordering::Release);
@@ -293,7 +346,7 @@ impl RenderWorkerPool {
         &self,
         state: &mut PoolState,
         expected_id: u32,
-        framed: &[u8],
+        svg_payload: &[u8],
     ) -> Result<Vec<u8>, RoundTripOutcome> {
         let timeout = self.inner.config.render_timeout;
         let handle = state
@@ -302,15 +355,17 @@ impl RenderWorkerPool {
             .expect("worker handle must exist before round-trip");
 
         let exchange = async {
-            if let Err(err) = write_frame_async(&mut handle.stdin, framed).await {
+            if let Err(err) =
+                write_request_async(&mut handle.stdin, OP_RENDER, expected_id, svg_payload).await
+            {
                 return Err(RoundTripOutcome::Io {
                     err,
                     allow_idle_retry: true,
                 });
             }
 
-            let frame = match read_frame_async(&mut handle.stdout).await {
-                Ok(Some(frame)) => frame,
+            let resp = match read_response_async(&mut handle.stdout).await {
+                Ok(Some(resp)) => resp,
                 Ok(None) => {
                     return Err(RoundTripOutcome::Io {
                         err: RenderError::WorkerIo(
@@ -319,16 +374,6 @@ impl RenderWorkerPool {
                         allow_idle_retry: true,
                     });
                 }
-                Err(err) => {
-                    return Err(RoundTripOutcome::Io {
-                        err,
-                        allow_idle_retry: false,
-                    });
-                }
-            };
-
-            let resp = match decode_response(&frame) {
-                Ok(resp) => resp,
                 Err(err) => {
                     return Err(RoundTripOutcome::Io {
                         err,
@@ -349,6 +394,77 @@ impl RenderWorkerPool {
 
             match resp {
                 WorkerResponse::Ok { png, .. } => Ok(png),
+                WorkerResponse::Error { message, .. } => {
+                    Err(RoundTripOutcome::WorkerRenderError(message))
+                }
+            }
+        };
+
+        match tokio::time::timeout(timeout, exchange).await {
+            Ok(outcome) => outcome,
+            Err(_) => Err(RoundTripOutcome::Timeout),
+        }
+    }
+
+    async fn round_trip_batch(
+        &self,
+        state: &mut PoolState,
+        expected_id: u32,
+        framed: &[u8],
+        expected_count: usize,
+    ) -> Result<Vec<Vec<u8>>, RoundTripOutcome> {
+        let timeout = self.inner.config.render_timeout;
+        let handle = state
+            .worker
+            .as_mut()
+            .expect("worker handle must exist before round-trip");
+
+        let exchange = async {
+            if let Err(err) = write_frame_async(&mut handle.stdin, framed).await {
+                return Err(RoundTripOutcome::Io {
+                    err,
+                    allow_idle_retry: true,
+                });
+            }
+
+            let resp = match read_response_async(&mut handle.stdout).await {
+                Ok(Some(resp)) => resp,
+                Ok(None) => {
+                    return Err(RoundTripOutcome::Io {
+                        err: RenderError::WorkerIo(
+                            "SVG worker closed stdout unexpectedly".to_owned(),
+                        ),
+                        allow_idle_retry: true,
+                    });
+                }
+                Err(err) => {
+                    return Err(RoundTripOutcome::Io {
+                        err,
+                        allow_idle_retry: false,
+                    });
+                }
+            };
+
+            if resp.id() != expected_id {
+                return Err(RoundTripOutcome::Io {
+                    err: RenderError::WorkerIo(format!(
+                        "SVG worker batch response id mismatch: expected {expected_id}, got {}",
+                        resp.id()
+                    )),
+                    allow_idle_retry: false,
+                });
+            }
+
+            match resp {
+                WorkerResponse::Ok { png, .. } => {
+                    decode_batch_response_payload(&png, expected_count).map_err(|err| match err {
+                        RenderError::WorkerError(msg) => RoundTripOutcome::WorkerRenderError(msg),
+                        other => RoundTripOutcome::Io {
+                            err: other,
+                            allow_idle_retry: false,
+                        },
+                    })
+                }
                 WorkerResponse::Error { message, .. } => {
                     Err(RoundTripOutcome::WorkerRenderError(message))
                 }

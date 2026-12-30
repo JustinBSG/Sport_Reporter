@@ -1,7 +1,10 @@
 //! SVG-to-PNG chart and card rendering backed by `resvg` with an idle-exiting worker subprocess.
 
+pub mod band_pool;
 pub mod error;
+mod exact_grad;
 pub mod font;
+pub mod png_enc;
 pub mod pool;
 pub mod protocol;
 pub mod renderer;
@@ -9,16 +12,19 @@ pub mod worker;
 
 pub use error::RenderError;
 pub use font::{
-    detect_font_config, global_font_config, global_font_database, load_font_database, FontConfig,
+    detect_font_config, global_font_config, global_font_database, load_font_database,
+    CachingFontResolver, FontConfig,
 };
 pub use pool::{
     RenderFuture, RenderWorkerPool, SvgRenderer, WorkerPoolConfig, DEFAULT_RENDER_TIMEOUT,
     DEFAULT_WORKER_ARG,
 };
 pub use protocol::{
-    decode_request, decode_response, encode_request, encode_response, read_frame_async,
-    read_frame_sync, write_frame_async, write_frame_sync, WorkerRequest, WorkerResponse,
-    MAX_FRAME_LEN, OP_RENDER, OP_SHUTDOWN, STATUS_ERROR, STATUS_OK,
+    decode_request, decode_response, encode_batch_request, encode_request, encode_response,
+    read_frame_async, read_frame_sync, read_frame_sync_into, read_response_async,
+    write_frame_async, write_frame_sync, write_request_async, write_response_sync, WorkerRequest,
+    WorkerResponse, MAX_FRAME_LEN, OP_RENDER, OP_RENDER_BATCH, OP_SHUTDOWN, STATUS_ERROR,
+    STATUS_OK,
 };
 pub use renderer::{global_render_engine, svg_to_png_direct, RenderEngine};
 pub use worker::{

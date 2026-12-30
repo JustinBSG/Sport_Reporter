@@ -1,14 +1,14 @@
-//! Blocking idle-exit render worker loop running over stdin/stdout without Tokio overhead.
+//! Blocking idle-exit render worker loop running over buffered stdin/stdout without Tokio overhead.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
 use crate::error::RenderError;
 use crate::protocol::{
-    decode_request, encode_response, read_frame_sync, write_frame_sync, WorkerRequest,
-    WorkerResponse,
+    decode_batch_payload, read_frame_sync_into, validate_frame_len, write_response_sync,
+    OP_RENDER, OP_RENDER_BATCH, OP_SHUTDOWN, REQ_HEADER_LEN, STATUS_ERROR, STATUS_OK,
 };
 use crate::renderer::RenderEngine;
 
@@ -16,6 +16,7 @@ pub const DEFAULT_WORKER_IDLE_TIMEOUT_MS: u64 = 20_000;
 pub const DEFAULT_WORKER_IDLE_TIMEOUT: Duration =
     Duration::from_millis(DEFAULT_WORKER_IDLE_TIMEOUT_MS);
 pub const WORKER_IDLE_ENV_VAR: &str = "SVG_WORKER_IDLE_MS";
+const IO_BUF_CAPACITY: usize = 64 * 1024;
 
 /// Parses `SVG_WORKER_IDLE_MS` value, falling back to `DEFAULT_WORKER_IDLE_TIMEOUT` when absent,
 /// unparseable, or zero.
@@ -39,28 +40,35 @@ pub fn run_render_worker(idle_timeout: Duration) -> Result<(), RenderError> {
 
 /// Runs the render worker loop over arbitrary blocking streams (useful for unit tests).
 pub fn run_render_worker_with_io<R, W>(
-    mut reader: R,
-    mut writer: W,
+    reader: R,
+    writer: W,
     idle_timeout: Duration,
 ) -> Result<(), RenderError>
 where
     R: Read + Send + 'static,
     W: Write,
 {
-    let (tx, rx) = mpsc::channel::<Result<WorkerRequest, RenderError>>();
+    let mut reader = BufReader::with_capacity(IO_BUF_CAPACITY, reader);
+    let mut writer = BufWriter::with_capacity(IO_BUF_CAPACITY, writer);
+
+    // Ping-pong frame buffers between stdin reader thread and render loop to eliminate per-chart allocs.
+    let (tx, rx) = mpsc::channel::<Result<Vec<u8>, RenderError>>();
+    let (free_tx, free_rx) = mpsc::channel::<Vec<u8>>();
+    let _ = free_tx.send(Vec::with_capacity(64 * 1024));
+    let _ = free_tx.send(Vec::with_capacity(64 * 1024));
+
     thread::Builder::new()
         .name("sr-render-stdin".to_owned())
         .spawn(move || loop {
-            match read_frame_sync(&mut reader) {
-                Ok(Some(frame)) => {
-                    let decoded = decode_request(&frame);
-                    let is_err = decoded.is_err();
-                    let is_shutdown = matches!(decoded, Ok(WorkerRequest::Shutdown { .. }));
-                    if tx.send(decoded).is_err() || is_err || is_shutdown {
+            let mut buf = free_rx.recv().unwrap_or_else(|_| Vec::new());
+            match read_frame_sync_into(&mut reader, &mut buf) {
+                Ok(true) => {
+                    let is_shutdown = buf.first().copied() == Some(OP_SHUTDOWN);
+                    if tx.send(Ok(buf)).is_err() || is_shutdown {
                         break;
                     }
                 }
-                Ok(None) => break,
+                Ok(false) => break,
                 Err(err) => {
                     let _ = tx.send(Err(err));
                     break;
@@ -71,23 +79,79 @@ where
 
     let pid = std::process::id();
     let mut engine: Option<RenderEngine> = None;
+    let mut png_buf: Vec<u8> = Vec::with_capacity(512 * 1024);
+    let mut batch_buf: Vec<u8> = Vec::new();
 
     loop {
         match rx.recv_timeout(idle_timeout) {
-            Ok(Ok(WorkerRequest::Render { id, svg })) => {
-                let engine = engine.get_or_insert_with(RenderEngine::new);
-                let resp = match engine.svg_to_png(&svg) {
-                    Ok(png) => WorkerResponse::Ok { id, pid, png },
-                    Err(err) => WorkerResponse::Error {
-                        id,
-                        pid,
-                        message: err.to_string(),
-                    },
-                };
-                let framed = encode_response(&resp)?;
-                write_frame_sync(&mut writer, &framed)?;
+            Ok(Ok(frame)) => {
+                if let Err(err) = validate_frame_len(frame.len()) {
+                    return Err(err);
+                }
+                if frame.len() < REQ_HEADER_LEN {
+                    return Err(RenderError::WorkerIo(format!(
+                        "request frame too short: {} bytes",
+                        frame.len()
+                    )));
+                }
+                let op = frame[0];
+                let id = u32::from_le_bytes([frame[1], frame[2], frame[3], frame[4]]);
+                let payload = &frame[REQ_HEADER_LEN..];
+
+                match op {
+                    OP_RENDER => {
+                        let svg = std::str::from_utf8(payload).map_err(|err| {
+                            RenderError::WorkerIo(format!("invalid SVG UTF-8 payload: {err}"))
+                        })?;
+                        let engine = engine.get_or_insert_with(RenderEngine::new);
+                        match engine.svg_to_png_into(svg, &mut png_buf) {
+                            Ok(()) => write_response_sync(&mut writer, STATUS_OK, id, pid, &png_buf)?,
+                            Err(err) => {
+                                let msg = err.to_string();
+                                write_response_sync(&mut writer, STATUS_ERROR, id, pid, msg.as_bytes())?;
+                            }
+                        }
+                    }
+                    OP_RENDER_BATCH => {
+                        let svgs = decode_batch_payload(payload)?;
+                        let engine = engine.get_or_insert_with(RenderEngine::new);
+                        let results = engine.render_batch(&svgs);
+                        batch_buf.clear();
+                        batch_buf.extend_from_slice(&(results.len() as u32).to_le_bytes());
+                        for item in results {
+                            match item {
+                                Ok(png) => {
+                                    batch_buf.push(STATUS_OK);
+                                    batch_buf.extend_from_slice(&(png.len() as u32).to_le_bytes());
+                                    batch_buf.extend_from_slice(&png);
+                                }
+                                Err(err) => {
+                                    let msg = err.to_string();
+                                    batch_buf.push(STATUS_ERROR);
+                                    batch_buf.extend_from_slice(&(msg.len() as u32).to_le_bytes());
+                                    batch_buf.extend_from_slice(msg.as_bytes());
+                                }
+                            }
+                        }
+                        write_response_sync(&mut writer, STATUS_OK, id, pid, &batch_buf)?;
+                    }
+                    OP_SHUTDOWN => {
+                        if !payload.is_empty() {
+                            return Err(RenderError::WorkerIo(format!(
+                                "shutdown request expected empty payload, got {} bytes",
+                                payload.len()
+                            )));
+                        }
+                        return Ok(());
+                    }
+                    other => {
+                        return Err(RenderError::WorkerIo(format!(
+                            "unknown worker request opcode: {other}"
+                        )));
+                    }
+                }
+                let _ = free_tx.send(frame);
             }
-            Ok(Ok(WorkerRequest::Shutdown { .. })) => return Ok(()),
             Ok(Err(err)) => return Err(err),
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }

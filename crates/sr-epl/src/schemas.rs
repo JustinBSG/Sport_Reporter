@@ -1,7 +1,224 @@
 //! Shared ESPN JSON schemas and JS-compatible numeric/string helpers matching
 //! `src/providers/espn/schemas.ts`.
 
-use serde::{de, Deserialize, Deserializer};
+use std::borrow::Cow;
+use std::fmt::{self, Write as _};
+
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer};
+
+/// Zero-copy borrowed JSON string (falls back to owned `String` only when unescaping is needed).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BorrowedStr<'a>(pub(crate) Cow<'a, str>);
+
+impl<'a> BorrowedStr<'a> {
+    #[inline]
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.as_ref()
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for BorrowedStr<'a> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrVisitor;
+
+        impl<'de> Visitor<'de> for StrVisitor {
+            type Value = Cow<'de, str>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(Cow::Borrowed(v))
+            }
+
+            #[inline]
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_owned()))
+            }
+
+            #[inline]
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v))
+            }
+        }
+
+        deserializer.deserialize_str(StrVisitor).map(BorrowedStr)
+    }
+}
+
+/// Zero-copy borrowed JSON string or formatted number.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BorrowedStrOrNum<'a>(pub(crate) Cow<'a, str>);
+
+impl<'a> BorrowedStrOrNum<'a> {
+    #[inline]
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.as_ref()
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for BorrowedStrOrNum<'a> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrOrNumVisitor;
+
+        impl<'de> Visitor<'de> for StrOrNumVisitor {
+            type Value = Cow<'de, str>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string or finite number")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(Cow::Borrowed(v))
+            }
+
+            #[inline]
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_owned()))
+            }
+
+            #[inline]
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v))
+            }
+
+            #[inline]
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_string()))
+            }
+
+            #[inline]
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_string()))
+            }
+
+            #[inline]
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(format_js_number(v)))
+            }
+        }
+
+        deserializer
+            .deserialize_any(StrOrNumVisitor)
+            .map(BorrowedStrOrNum)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum BorrowedNumOrStr<'a> {
+    Str(Cow<'a, str>),
+    Num(f64),
+}
+
+impl<'a> BorrowedNumOrStr<'a> {
+    #[inline]
+    pub(crate) fn parse_f64(&self, fallback: f64) -> f64 {
+        match self {
+            Self::Num(n) => {
+                if n.is_finite() {
+                    *n
+                } else {
+                    fallback
+                }
+            }
+            Self::Str(s) => js_parse_float(s).unwrap_or(fallback),
+        }
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for BorrowedNumOrStr<'a> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct NumOrStrVisitor;
+
+        impl<'de> Visitor<'de> for NumOrStrVisitor {
+            type Value = BorrowedNumOrStr<'de>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string or finite number")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Str(Cow::Borrowed(v)))
+            }
+
+            #[inline]
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Str(Cow::Owned(v.to_owned())))
+            }
+
+            #[inline]
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Str(Cow::Owned(v)))
+            }
+
+            #[inline]
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Num(v as f64))
+            }
+
+            #[inline]
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Num(v as f64))
+            }
+
+            #[inline]
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(BorrowedNumOrStr::Num(v))
+            }
+        }
+
+        deserializer.deserialize_any(NumOrStrVisitor)
+    }
+}
+
+struct StackBuf<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> StackBuf<N> {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            buf: [0u8; N],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn as_str(&self) -> &str {
+        // SAFETY: fmt::Write only appends valid UTF-8.
+        unsafe { std::str::from_utf8_unchecked(&self.buf[..self.len]) }
+    }
+}
+
+impl<const N: usize> fmt::Write for StackBuf<N> {
+    #[inline]
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let bytes = s.as_bytes();
+        let next = self.len + bytes.len();
+        if next > N {
+            return Err(fmt::Error);
+        }
+        self.buf[self.len..next].copy_from_slice(bytes);
+        self.len = next;
+        Ok(())
+    }
+}
 
 /// Equivalent to JavaScript `Math.round(x)` (half toward `+∞`).
 #[inline]
@@ -10,37 +227,66 @@ pub(crate) fn js_round(x: f64) -> f64 {
 }
 
 /// Equivalent to JavaScript `Number.parseInt(raw, 10)` returning `None` on NaN.
+#[inline]
 pub(crate) fn js_parse_int(raw: &str) -> Option<i64> {
-    let s = raw.trim_start();
-    if s.is_empty() {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() {
         return None;
     }
-    let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
-        (true, r)
-    } else if let Some(r) = s.strip_prefix('+') {
-        (false, r)
+    let s = if bytes[0] <= 0x7f && !bytes[0].is_ascii_whitespace() {
+        raw
     } else {
-        (false, s)
+        let trimmed = raw.trim_start();
+        if trimmed.is_empty() {
+            return None;
+        }
+        trimmed
     };
-    let digits_len = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let sb = s.as_bytes();
+    let mut idx = 0usize;
+    let neg = match sb[0] {
+        b'-' => {
+            idx = 1;
+            true
+        }
+        b'+' => {
+            idx = 1;
+            false
+        }
+        _ => false,
+    };
+    let digits_start = idx;
+    let mut acc: i64 = 0;
+    while idx < sb.len() && sb[idx].is_ascii_digit() {
+        acc = acc.wrapping_mul(10).wrapping_add((sb[idx] - b'0') as i64);
+        idx += 1;
+    }
+    let digits_len = idx - digits_start;
     if digits_len == 0 {
         return None;
     }
-    let digits = &rest[..digits_len];
-    let parsed = if neg {
-        format!("-{digits}").parse::<i64>().ok()?
-    } else {
-        digits.parse::<i64>().ok()?
-    };
-    Some(parsed)
+    if digits_len <= 18 {
+        return Some(if neg { -acc } else { acc });
+    }
+    s[..idx].parse::<i64>().ok()
 }
 
 /// Equivalent to JavaScript `Number.parseFloat(raw)` returning `None` on NaN.
+#[inline]
 pub(crate) fn js_parse_float(raw: &str) -> Option<f64> {
-    let s = raw.trim_start();
-    if s.is_empty() {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() {
         return None;
     }
+    let s = if bytes[0] <= 0x7f && !bytes[0].is_ascii_whitespace() {
+        raw
+    } else {
+        let trimmed = raw.trim_start();
+        if trimmed.is_empty() {
+            return None;
+        }
+        trimmed
+    };
     let bytes = s.as_bytes();
     let mut i = 0;
     if bytes[i] == b'+' || bytes[i] == b'-' {
@@ -82,14 +328,19 @@ pub(crate) fn js_parse_float(raw: &str) -> Option<f64> {
 /// Formats a finite `f64` like JS `String(n)` (drops `.0` for exact integers).
 pub(crate) fn format_js_number(val: f64) -> String {
     if val.is_finite() && val.fract() == 0.0 && val >= i64::MIN as f64 && val <= i64::MAX as f64 {
-        format!("{}", val as i64)
+        (val as i64).to_string()
     } else {
         val.to_string()
     }
 }
 
 /// Rounds to `decimals` places using JS `Number(val.toFixed(decimals))` semantics.
+#[inline]
 pub(crate) fn round_to_decimals(val: f64, decimals: usize) -> f64 {
+    let mut buf = StackBuf::<64>::new();
+    if write!(&mut buf, "{val:.decimals$}").is_ok() {
+        return buf.as_str().parse::<f64>().unwrap_or(val);
+    }
     format!("{val:.decimals$}").parse::<f64>().unwrap_or(val)
 }
 

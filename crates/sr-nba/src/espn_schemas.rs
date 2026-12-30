@@ -1,9 +1,10 @@
 //! Shared ESPN scoreboard and summary response structs matching `src/providers/espn/schemas.ts`.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
-use serde::de::{self, Visitor};
+use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Matches JavaScript's `encodeURIComponent` unreserved set: `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.
@@ -27,39 +28,185 @@ pub(crate) fn js_round(x: f64) -> i64 {
     (x + 0.5).floor() as i64
 }
 
+/// Zero-copy borrowed JSON string (falls back to owned `String` only when unescaping is needed).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BorrowedStr<'a>(pub(crate) Cow<'a, str>);
+
+impl<'a> BorrowedStr<'a> {
+    #[inline]
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.as_ref()
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for BorrowedStr<'a> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrVisitor;
+
+        impl<'de> Visitor<'de> for StrVisitor {
+            type Value = Cow<'de, str>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(Cow::Borrowed(v))
+            }
+
+            #[inline]
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_owned()))
+            }
+
+            #[inline]
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v))
+            }
+        }
+
+        deserializer.deserialize_str(StrVisitor).map(BorrowedStr)
+    }
+}
+
+/// Zero-copy borrowed JSON string or formatted number.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BorrowedStrOrNum<'a>(pub(crate) Cow<'a, str>);
+
+impl<'a> BorrowedStrOrNum<'a> {
+    #[inline]
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.as_ref()
+    }
+
+    #[inline]
+    pub(crate) fn into_owned(self) -> String {
+        self.0.into_owned()
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for BorrowedStrOrNum<'a> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrOrNumVisitor;
+
+        impl<'de> Visitor<'de> for StrOrNumVisitor {
+            type Value = Cow<'de, str>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string or number")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> {
+                Ok(Cow::Borrowed(v))
+            }
+
+            #[inline]
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_owned()))
+            }
+
+            #[inline]
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v))
+            }
+
+            #[inline]
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_string()))
+            }
+
+            #[inline]
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(v.to_string()))
+            }
+
+            #[inline]
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(Cow::Owned(format_js_number(v)))
+            }
+        }
+
+        deserializer
+            .deserialize_any(StrOrNumVisitor)
+            .map(BorrowedStrOrNum)
+    }
+}
+
 /// Matches JS `Number.parseInt(raw, 10)` for leading base-10 integer tokens.
+#[inline]
 pub(crate) fn parse_int_js(raw: Option<&str>, fallback: i64) -> i64 {
     let Some(raw) = raw else {
         return fallback;
     };
-    let trimmed = raw.trim_start();
-    if trimmed.is_empty() {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() {
         return fallback;
     }
-    let bytes = trimmed.as_bytes();
+    let trimmed = if bytes[0] <= 0x7f && !bytes[0].is_ascii_whitespace() {
+        raw
+    } else {
+        let t = raw.trim_start();
+        if t.is_empty() {
+            return fallback;
+        }
+        t
+    };
+    let tb = trimmed.as_bytes();
     let mut idx = 0usize;
-    if matches!(bytes[0], b'+' | b'-') {
-        idx = 1;
-    }
+    let neg = match tb[0] {
+        b'-' => {
+            idx = 1;
+            true
+        }
+        b'+' => {
+            idx = 1;
+            false
+        }
+        _ => false,
+    };
     let digits_start = idx;
-    while idx < bytes.len() && bytes[idx].is_ascii_digit() {
+    let mut acc: i64 = 0;
+    while idx < tb.len() && tb[idx].is_ascii_digit() {
+        acc = acc.wrapping_mul(10).wrapping_add((tb[idx] - b'0') as i64);
         idx += 1;
     }
-    if idx == digits_start {
+    let digits_len = idx - digits_start;
+    if digits_len == 0 {
         return fallback;
+    }
+    if digits_len <= 18 {
+        return if neg { -acc } else { acc };
     }
     trimmed[..idx].parse::<i64>().unwrap_or(fallback)
 }
 
 /// Matches JS `Number.parseFloat(raw)` for leading floating-point tokens.
+#[inline]
 pub(crate) fn parse_float_js(raw: Option<&str>, fallback: f64) -> f64 {
     let Some(raw) = raw else {
         return fallback;
     };
-    let trimmed = raw.trim_start();
-    if trimmed.is_empty() {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() {
         return fallback;
     }
+    let trimmed = if bytes[0] <= 0x7f && !bytes[0].is_ascii_whitespace() {
+        raw
+    } else {
+        let t = raw.trim_start();
+        if t.is_empty() {
+            return fallback;
+        }
+        t
+    };
     let bytes = trimmed.as_bytes();
     let mut idx = 0usize;
     if matches!(bytes[0], b'+' | b'-') {
@@ -171,36 +318,89 @@ where
     deserializer.deserialize_any(StringOrNumberVisitor)
 }
 
+#[allow(dead_code)]
 pub(crate) fn deserialize_optional_string_value<'de, D>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum OptStrOrNum {
-        Str(String),
-        Num(f64),
+    struct OptStrOrNumVisitor;
+
+    impl<'de> Visitor<'de> for OptStrOrNumVisitor {
+        type Value = Option<String>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an optional string or number")
+        }
+
+        #[inline]
+        fn visit_none<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        #[inline]
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        #[inline]
+        fn visit_some<D2>(self, deserializer: D2) -> Result<Self::Value, D2::Error>
+        where
+            D2: Deserializer<'de>,
+        {
+            deserialize_string_value(deserializer).map(Some)
+        }
     }
 
-    let opt = Option::<OptStrOrNum>::deserialize(deserializer)?;
-    Ok(opt.map(|v| match v {
-        OptStrOrNum::Str(s) => s,
-        OptStrOrNum::Num(n) => format_js_number(n),
-    }))
+    deserializer.deserialize_option(OptStrOrNumVisitor)
 }
 
+#[allow(dead_code)]
 pub(crate) fn deserialize_string_value_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    let items = Option::<Vec<StringOrNumber>>::deserialize(deserializer)?;
-    Ok(items
-        .unwrap_or_default()
-        .into_iter()
-        .map(|v| v.as_string_value())
-        .collect())
+    struct StringValueVecVisitor;
+
+    impl<'de> Visitor<'de> for StringValueVecVisitor {
+        type Value = Vec<String>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an optional array of strings or numbers")
+        }
+
+        #[inline]
+        fn visit_none<E>(self) -> Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+
+        #[inline]
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+
+        #[inline]
+        fn visit_some<D2>(self, deserializer: D2) -> Result<Self::Value, D2::Error>
+        where
+            D2: Deserializer<'de>,
+        {
+            deserializer.deserialize_seq(self)
+        }
+
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: SeqAccess<'de>,
+        {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+            while let Some(v) = seq.next_element::<BorrowedStrOrNum<'de>>()? {
+                out.push(v.into_owned());
+            }
+            Ok(out)
+        }
+    }
+
+    deserializer.deserialize_option(StringValueVecVisitor)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

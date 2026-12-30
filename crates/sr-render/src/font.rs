@@ -1,9 +1,10 @@
 //! Font discovery and one-time `fontdb::Database` loading matching `src/core/svgRenderer.ts`.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use resvg::usvg::fontdb;
+use resvg::usvg::{self, fontdb, FontData, FontKey, FontResolver};
 
 const FONT_FILE_CANDIDATES: &[(&str, &[&str])] = &[
     (
@@ -98,4 +99,60 @@ pub fn global_font_config() -> &'static FontConfig {
 pub fn global_font_database() -> Arc<fontdb::Database> {
     static DB: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
     Arc::clone(DB.get_or_init(|| load_font_database(global_font_config())))
+}
+
+/// Caching wrapper around `usvg::FontdbResolver` eliminating repeated `fontdb::Database::query`
+/// allocations and scans across charts.
+pub struct CachingFontResolver {
+    inner: usvg::FontdbResolver,
+    selected: Mutex<HashMap<usvg::Font, Option<FontKey>>>,
+    loaded: Mutex<HashMap<FontKey, Option<FontData>>>,
+}
+
+impl std::fmt::Debug for CachingFontResolver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CachingFontResolver").finish()
+    }
+}
+
+impl CachingFontResolver {
+    pub fn new(db: Arc<fontdb::Database>) -> Self {
+        Self {
+            inner: usvg::FontdbResolver::new(move || db),
+            selected: Mutex::new(HashMap::with_capacity(8)),
+            loaded: Mutex::new(HashMap::with_capacity(4)),
+        }
+    }
+}
+
+impl FontResolver for CachingFontResolver {
+    fn select_font(&self, font: &usvg::Font) -> Option<FontKey> {
+        if let Ok(map) = self.selected.lock() {
+            if let Some(&cached) = map.get(font) {
+                return cached;
+            }
+        }
+        let found = self.inner.select_font(font);
+        if let Ok(mut map) = self.selected.lock() {
+            map.insert(font.clone(), found);
+        }
+        found
+    }
+
+    fn select_fallback(&self, c: char, font: &usvg::Font, used: &[FontKey]) -> Option<FontKey> {
+        self.inner.select_fallback(c, font, used)
+    }
+
+    fn load(&self, key: FontKey) -> Option<FontData> {
+        if let Ok(map) = self.loaded.lock() {
+            if let Some(cached) = map.get(&key) {
+                return cached.clone();
+            }
+        }
+        let data = self.inner.load(key);
+        if let Ok(mut map) = self.loaded.lock() {
+            map.insert(key, data.clone());
+        }
+        data
+    }
 }

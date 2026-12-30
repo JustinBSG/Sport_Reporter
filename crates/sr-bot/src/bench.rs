@@ -8,6 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use sonic_rs::{JsonContainerTrait, JsonValueTrait};
 use sr_core::domain::BoxError;
 use sr_core::xml::parse_rss_or_atom_entries;
 use sr_cs2::{
@@ -55,6 +56,18 @@ fn get_process_rss_bytes(pid: u32) -> Option<u64> {
         }
     }
     None
+}
+
+#[cfg(target_os = "linux")]
+fn is_process_alive(pid: u32) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    let Some(close_paren) = stat.rfind(')') else {
+        return false;
+    };
+    let state = stat[close_paren + 1..].trim_start().chars().next();
+    matches!(state, Some(c) if c != 'Z' && c != 'X' && c != 'x')
 }
 
 #[cfg(target_os = "windows")]
@@ -108,9 +121,42 @@ fn get_process_rss_bytes(pid: u32) -> Option<u64> {
     }
 }
 
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn is_process_alive(pid: u32) -> bool {
+    use std::ffi::c_void;
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+
+    extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn GetExitCodeProcess(process: *mut c_void, exit_code: *mut u32) -> i32;
+    }
+
+    // SAFETY: Standard Win32 query on a valid PID; handle is always closed before returning.
+    // Checking GetExitCodeProcess avoids false positives from exited process objects still held open.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut exit_code: u32 = 0;
+        let ok = GetExitCodeProcess(handle, &mut exit_code);
+        let _ = CloseHandle(handle);
+        ok != 0 && exit_code == STILL_ACTIVE
+    }
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn get_process_rss_bytes(_pid: u32) -> Option<u64> {
     None
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn is_process_alive(_pid: u32) -> bool {
+    false
 }
 
 fn build_sample_rss_xml() -> String {
@@ -168,34 +214,27 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     let self_pid = std::process::id();
     let idle_rss_bytes = get_process_rss_bytes(self_pid).unwrap_or(0);
 
-    let val_html = fs::read_to_string(resolve_fixture_path(
-        golden_dir,
-        "valorant-vlr-100t-fnc-2026.html",
-    )?)?;
-    let cs2_html = fs::read_to_string(resolve_fixture_path(
-        golden_dir,
-        "cs2-dust2-navi-furia-2026.html",
-    )?)?;
-    let nba_json_text = fs::read_to_string(resolve_fixture_path(
-        golden_dir,
-        "espn-nba-lakers-pelicans-20261215.json",
-    )?)?;
-    let epl_json_text = fs::read_to_string(resolve_fixture_path(
-        golden_dir,
-        "espn-epl-arsenal-bournemouth-20261213.json",
-    )?)?;
-    let rss_xml = build_sample_rss_xml();
-
-    let val_series = parse_vlr_match_html(
-        &val_html,
-        &ParseVlrMatchOptions {
-            match_id: "vlr:803557".to_owned(),
-            tournament_name: None,
-            scheduled_start_utc: None,
-        },
-    );
-    let cs2_series =
-        parse_dust2_match_html(&cs2_html, "dust2:2400796", &Cs2MatchOverrides::default());
+    let val_series = {
+        let val_html = fs::read_to_string(resolve_fixture_path(
+            golden_dir,
+            "valorant-vlr-100t-fnc-2026.html",
+        )?)?;
+        parse_vlr_match_html(
+            &val_html,
+            &ParseVlrMatchOptions {
+                match_id: "vlr:803557".to_owned(),
+                tournament_name: None,
+                scheduled_start_utc: None,
+            },
+        )
+    };
+    let cs2_series = {
+        let cs2_html = fs::read_to_string(resolve_fixture_path(
+            golden_dir,
+            "cs2-dust2-navi-furia-2026.html",
+        )?)?;
+        parse_dust2_match_html(&cs2_html, "dust2:2400796", &Cs2MatchOverrides::default())
+    };
     let val_assets = create_empty_valorant_chart_assets();
     let cs2_assets = create_empty_cs2_chart_assets();
 
@@ -239,8 +278,13 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
                 .ok_or("Missing CS2 series MVP SVG")?,
         ),
     ];
+    drop(val_series);
+    drop(cs2_series);
+    drop(val_assets);
+    drop(cs2_assets);
 
-    let mut render_results = Vec::with_capacity(jobs.len());
+    let total_jobs = jobs.len();
+    let mut render_results = Vec::with_capacity(total_jobs);
     let mut main_peak_rss = idle_rss_bytes;
     let mut worker_pid: Option<u32> = None;
     let mut worker_ws_samples = Vec::new();
@@ -251,6 +295,8 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
         let t0 = Instant::now();
         let png = pool.render_svg(svg).await?;
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let bytes_len = png.len();
+        drop(png);
         let main_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
         if main_rss > main_peak_rss {
             main_peak_rss = main_rss;
@@ -264,12 +310,12 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
         render_results.push(json!({
             "index": idx + 1,
             "name": name,
-            "bytes": png.len(),
+            "bytes": bytes_len,
             "ms": round2(ms),
             "mainRssMiB": mib(main_rss),
             "workerPid": pid,
         }));
-        if idx == 0 || idx + 1 == jobs.len() {
+        if idx == 0 || idx + 1 == total_jobs {
             if let Some(wpid) = pid {
                 if let Some(ws) = get_process_rss_bytes(wpid) {
                     if ws > worker_peak_ws {
@@ -300,6 +346,25 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     let warm_max = warm_times.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let total_burst_ms: f64 = render_results.iter().filter_map(|r| r["ms"].as_f64()).sum();
 
+    let svg_refs: Vec<&str> = jobs.iter().map(|(_, s)| s.as_str()).collect();
+    let t_batch = Instant::now();
+    let batch_pngs = pool.render_svg_batch(&svg_refs).await?;
+    let batch_total_ms = t_batch.elapsed().as_secs_f64() * 1000.0;
+    if batch_pngs.len() != total_jobs {
+        return Err(format!(
+            "render_svg_batch returned {} PNGs, expected {total_jobs}",
+            batch_pngs.len()
+        )
+        .into());
+    }
+    let batch_bytes: Vec<usize> = batch_pngs.iter().map(Vec::len).collect();
+    drop(batch_pngs);
+    drop(svg_refs);
+    drop(jobs);
+    let batch_worker_pid = pool.worker_pid();
+    let batch_main_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
+    let batch_worker_ws = batch_worker_pid.and_then(get_process_rss_bytes).unwrap_or(0);
+
     let t_idle_wait = Instant::now();
     let deadline = t_idle_wait + Duration::from_millis(idle_ms.saturating_add(10_000));
     while pool.worker_pid().is_some() && Instant::now() < deadline {
@@ -307,9 +372,10 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     }
     let idle_exit_elapsed_ms = t_idle_wait.elapsed().as_secs_f64() * 1000.0;
     let pid_after_exit = pool.worker_pid();
-    let os_alive_after_exit = worker_pid.and_then(get_process_rss_bytes).is_some();
+    let os_alive_after_exit = worker_pid.map(is_process_alive).unwrap_or(false);
     let post_exit_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
 
+    let rss_xml = build_sample_rss_xml();
     let rss_start = Instant::now();
     let mut rss_total_items = 0usize;
     for _ in 0..100 {
@@ -317,17 +383,35 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
         rss_total_items += entries.len();
     }
     let rss_100_ms = rss_start.elapsed().as_secs_f64() * 1000.0;
+    drop(rss_xml);
 
+    let nba_json_text = fs::read_to_string(resolve_fixture_path(
+        golden_dir,
+        "espn-nba-lakers-pelicans-20261215.json",
+    )?)?;
     let nba_raw_start = Instant::now();
     let mut nba_json_sink = 0usize;
     for _ in 0..100 {
-        let parsed: Value = serde_json::from_str(&nba_json_text)?;
-        nba_json_sink += parsed["boxscore"]["teams"]
-            .as_array()
+        let parsed = sonic_rs::parse_value(nba_json_text.as_str())?;
+        nba_json_sink += parsed
+            .get("boxscore")
+            .and_then(|b| b.get("teams"))
+            .and_then(|t| t.as_array())
             .map(|a| a.len())
             .unwrap_or(0);
     }
     let nba_raw_100_ms = nba_raw_start.elapsed().as_secs_f64() * 1000.0;
+
+    let nba_serde_start = Instant::now();
+    let mut nba_serde_sink = 0usize;
+    for _ in 0..100 {
+        let parsed: Value = serde_json::from_str(&nba_json_text)?;
+        nba_serde_sink += parsed["boxscore"]["teams"]
+            .as_array()
+            .map(|a| a.len())
+            .unwrap_or(0);
+    }
+    let nba_serde_100_ms = nba_serde_start.elapsed().as_secs_f64() * 1000.0;
 
     let nba_parse_start = Instant::now();
     let mut nba_parse_sink = 0usize;
@@ -336,7 +420,12 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
         nba_parse_sink += summary.shots.len();
     }
     let nba_typed_100_ms = nba_parse_start.elapsed().as_secs_f64() * 1000.0;
+    drop(nba_json_text);
 
+    let epl_json_text = fs::read_to_string(resolve_fixture_path(
+        golden_dir,
+        "espn-epl-arsenal-bournemouth-20261213.json",
+    )?)?;
     let epl_parse_start = Instant::now();
     let mut epl_parse_sink = 0usize;
     for _ in 0..100 {
@@ -344,6 +433,7 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
         epl_parse_sink += summary.key_events.len();
     }
     let epl_typed_100_ms = epl_parse_start.elapsed().as_secs_f64() * 1000.0;
+    drop(epl_json_text);
 
     let post_parse_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
 
@@ -374,6 +464,16 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
             "allReusedSameWorkerPid": all_same_pid,
             "perChart": render_results,
         },
+        "burst8ChartsConcurrent": {
+            "totalBatchMs": round2(batch_total_ms),
+            "chartCount": batch_bytes.len(),
+            "bytesPerChart": batch_bytes,
+            "workerPid": batch_worker_pid,
+            "reusedSameWorkerPid": batch_worker_pid == worker_pid,
+            "mainRssAfterMiB": mib(batch_main_rss),
+            "workerWsAfterMiB": mib(batch_worker_ws),
+            "combinedAfterMiB": mib(batch_main_rss + batch_worker_ws),
+        },
         "postIdleExit": {
             "idleExitElapsedMs": round2(idle_exit_elapsed_ms),
             "trackedWorkerPidAfterExit": pid_after_exit,
@@ -384,11 +484,14 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
             "rssXml100xMs": round2(rss_100_ms),
             "rssItemsParsed": rss_total_items,
             "nbaJsonParseOnly100xMs": round2(nba_raw_100_ms),
+            "nbaJsonParser": "sonic-rs::parse_value",
+            "nbaJsonParseOnlySerdeValue100xMs": round2(nba_serde_100_ms),
             "nbaTypedParseAndSummarize100xMs": round2(nba_typed_100_ms),
             "eplTypedParseAndSummarize100xMs": round2(epl_typed_100_ms),
             "mainRssAfterParse100xMiB": mib(post_parse_rss),
             "sinks": {
                 "nbaJsonSink": nba_json_sink,
+                "nbaSerdeJsonSink": nba_serde_sink,
                 "nbaParseSink": nba_parse_sink,
                 "eplParseSink": epl_parse_sink,
             }

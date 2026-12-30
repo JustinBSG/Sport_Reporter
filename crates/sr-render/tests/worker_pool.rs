@@ -59,6 +59,24 @@ async fn run_suite() {
     assert_eq!(pid2, pid1, "consecutive renders must reuse same worker PID");
     println!("test reuse_same_pid_consecutive_and_concurrent ... ok (pid1={pid1}, pid2={pid2})");
 
+    // (b2) Batch render handles empty, single, and multi-SVG requests on the same worker PID.
+    assert!(pool.render_svg_batch(&[]).await.unwrap().is_empty());
+    assert_eq!(
+        pool.render_svg_batch(&[SAMPLE_SVG_A]).await.unwrap(),
+        vec![expected_a.clone()]
+    );
+    let batch = pool
+        .render_svg_batch(&[SAMPLE_SVG_A, SAMPLE_SVG_B, SAMPLE_SVG_A, SAMPLE_SVG_B])
+        .await
+        .expect("worker batch render");
+    assert_eq!(batch.len(), 4);
+    assert_eq!(batch[0], expected_a);
+    assert_eq!(batch[1], expected_b);
+    assert_eq!(batch[2], expected_a);
+    assert_eq!(batch[3], expected_b);
+    assert_eq!(pool.worker_pid(), Some(pid1));
+    println!("test batch_render_preserves_order_and_pid ... ok (pid={pid1})");
+
     // (d) Malformed SVG returns Err without killing worker; next valid SVG succeeds on same PID.
     let err = pool
         .render_svg("<svg><unclosed>")
@@ -119,7 +137,7 @@ async fn run_suite() {
     println!(
         "test idle_exit_and_respawn_new_pid ... ok (first_pid={first_pid}, second_pid={second_pid})"
     );
-    println!("worker_pool result: ok. 5 passed; 0 failed");
+    println!("worker_pool result: ok. 6 passed; 0 failed");
 }
 
 fn main() {
