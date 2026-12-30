@@ -1,128 +1,109 @@
 # Sport Reporter
 
-A private Discord bot for a small server (~10 friends) that tracks **NBA**, **English Premier League**, **LoL Esports (LCK, LPL, LEC, LCS, and international pro tournaments)**, **Valorant Esports (VCT Americas, EMEA, Pacific, CN, Masters, and Champions)**, and **CS2 Esports (Majors, IEM, ESL Pro League, BLAST, PGL, EWC, StarLadder, and FISSURE)**. Receive pre-game roster alerts, live mid-game cards, scheduled news digests, and spoiler-hidden final results in one shared server without juggling multiple apps or spoiling matches.
+A private Discord bot for a small server (~10 friends) that tracks **NBA**, **English Premier League** (plus UCL, FA Cup, and Carabao Cup fixtures for seeded EPL clubs), **LoL Esports**, **Valorant Esports**, and **CS2 Esports**. Receive pre-game roster alerts, spoiler-safe live match cards, broadcast-style PNG graphics, scheduled news digests, and hourly confirmed trade/transfer/roster watches in one shared server using free public/unofficial feeds.
 
-Sport Reporter runs as a single outbound-only Node.js process with an embedded SQLite database on a mounted Railway volume (`$5/month` Hobby plan). All sports data comes from free public or unofficial JSON/RSS feeds with no paid data subscriptions.
+Sport Reporter runs as a single static-style Rust binary (`sport-reporter`) with an embedded SQLite database on a mounted Railway volume (`$5/mo` Hobby plan).
 
-## Current release
+## Architecture
 
-**Release 2.6.1 (`v2.6.1`)** is a backwards-compatible patch release broadening the NBA hourly ESPN trade and signing watch from Shams-only articles to all confirmed ESPN `HeadlineNews` reports across every reporter byline (catching beat-writer stories such as Anthony Slater's Anthony Davis trade and DeMar DeRozan release reports), narrowing the `franchises?` rumor filter, expanding confirmed-move verbs, switching the embed header dynamically between `Shams Charania (ESPN)` and `Breaking News (ESPN)`, and optimizing ESPN news parsing and NBA digest helpers.
+The Rust workspace (`10` crates under [`crates/`](crates/)) is engineered for minimal idle RAM and Railway compute credits:
 
-| Item | Value |
+- **Isolated idle-exit render worker (`--render-worker`):** The binary checks for `--render-worker` before initializing Tokio, SQLite, Discord, or logging, running `resvg`/`fontdb` inside a bare single-threaded subprocess. The worker exits automatically after `20s` idle (`SVG_WORKER_IDLE_MS`) so chart-rendering RSS never enters the main process.
+- **Zero-cache Twilight Gateway:** Uses `twilight-gateway` + `twilight-http` with `rustls` (no member/message cache overhead) and a bounded reveal cache (`8 MiB`, `10` entries, `60s` TTL, in-flight dedup).
+- **Memory & runtime tuning:**
+  - `tikv-jemallocator` global allocator on Linux with `MALLOC_CONF="dirty_decay_ms:1000,muzzy_decay_ms:1000,background_thread:false"`.
+  - Explicit **2-thread Tokio runtime** for main bot execution.
+  - **SQLite WAL** with `PRAGMA cache_size = -2000` (`2 MB` page cache cap), daily online backups (7-day retention), and versioned SQL migrations in [`migrations/`](migrations/).
+  - **HTTP conditional GET caching:** `ETag` / `If-Modified-Since` with `304 Not Modified` short-circuiting (`30 min` cache TTL, zero body buffering on `304`).
+  - **Shared image data-URI cache:** `20 min` sliding TTL (`IMAGE_CACHE_TTL_MS`) with negative caching and in-flight coalescing.
+  - **Quiet idle polls:** Adaptive `2.5m` / `25s` scheduler suppresses redundant work and noisy logs when nothing changed.
+
+## Workspace layout
+
+| Crate | Purpose |
 |---|---|
-| Stable Release (`main`) | [`v2.6.1`](https://github.com/JustinBSG/Sport_Reporter/tree/v2.6.1) |
-| Release Notes (`v2.6.1`) | [v2.6.1 Release Notes](docs/releases/v2.6.1.md) |
-| Runtime | Node.js 22 LTS (TypeScript) |
-| Target host | Railway Hobby ($5/month) |
+| [`crates/sr-core`](crates/sr-core/) | Env config, domain types, conditional HTTP client, `20 min` image cache, XML/RSS scanner, news dedup, embed chunker, league branding, tracing logger |
+| [`crates/sr-db`](crates/sr-db/) | SQLite WAL init (`2 MB` cache cap), migrations runner, 176-team seed catalog, repositories, daily backups, JSON config export/import |
+| [`crates/sr-render`](crates/sr-render/) | `resvg`/`fontdb` renderer, framed IPC protocol, idle-exit `--render-worker` pool |
+| [`crates/sr-nba`](crates/sr-nba/) | ESPN NBA scoreboard, typed summary parser, standings, shot/lead/comparison SVGs, box score formatter, news digest & trade watch |
+| [`crates/sr-epl`](crates/sr-epl/) | ESPN EPL + UCL/FA/Carabao Cup provider, typed summary parser, standings, dark-plum Overview/Stats SVGs, news digest & transfer watch |
+| [`crates/sr-lol`](crates/sr-lol/) | Riot + Leaguepedia hybrid LoL provider, series summary, standings, LCK-style game/MVP SVGs, news digest & trade watch |
+| [`crates/sr-valorant`](crates/sr-valorant/) | Riot + VLR hybrid Valorant provider, series summary, standings, map/MVP SVGs, news digest & roster watch |
+| [`crates/sr-cs2`](crates/sr-cs2/) | Dust2 + Liquipedia hybrid CS2 provider, Valve VRS rosters, series summary, standings, map/MVP SVGs, news digest & roster watch |
+| [`crates/sr-engine`](crates/sr-engine/) | Adaptive scheduler, match evaluator, spoiler guard (`assert_no_spoiler_leak`), Living Match Cards, health watchdog |
+| [`crates/sr-bot`](crates/sr-bot/) | `sport-reporter` binary, Twilight Discord client, onboarding, slash commands (`/team`, `/channel`, `/news`, `/nba`, `/epl`, `/lol`, `/valorant`, `/cs2`, `/bot-status`, `/config`, `/help`), reveal handlers, `--preview`, `--bench` |
 
-See the [codebase reference](docs/codebase.md), [deployment guide](docs/deployment.md), [Release 2 NBA testing guide](docs/testing_release_2_nba.md), [Release 3 LoL testing guide](docs/testing_release_3_lol.md), [Release 4 EPL testing guide](docs/testing_release_4_epl.md), [Release 5 Valorant testing guide](docs/testing_release_5_valorant.md), and [Release 6 CS2 testing guide](docs/testing_release_6_cs2.md) for architecture and setup details.
+Non-code directories kept at repo root: [`migrations/`](migrations/) (SQLite schema), [`fixtures/`](fixtures/) (recorded API & golden parity test fixtures), and [`docs/`](docs/) (design specs, testing guides, and release notes).
 
-## Features
+## Commands
 
-- **Multi-league coverage:** Tracks NBA (regular season, NBA Cup, Playoffs), English Premier League (**plus UCL, FA Cup, and Carabao Cup** fixtures for seeded EPL clubs), LoL Esports across **LCK, LPL, LEC, LCS/LTA, First Stand, MSI, and Worlds** (Riot API) plus third-party tournaments (EWC, KeSPA Cup, Red Bull via Leaguepedia Cargo), **Valorant Esports (VCT Americas, EMEA, Pacific, CN, Masters, Champions + 3rd-party events via Riot + VLR.gg)**, and **CS2 Esports (Majors, IEM, ESL Pro League, BLAST, PGL, EWC, StarLadder, and FISSURE via Dust2.us/HLTV mirror + Liquipedia + Valve VRS)**.
-- **Pre-game roster alerts:** Posts Confirmed Starting Lineups for EPL (~60–75 min early) and NBA (~15–30 min early with T-15m fallback), plus Expected Active Squads / tournament rosters for LoL, Valorant, and CS2 (with Valve VRS 5-player fallback).
-- **Spoiler-safe Living Match Cards & distinct sport indicators:** Every match and news card displays a league-specific accent color, `author` sport/league header, and emoji prefix (`🏀 NBA • Basketball` orange `#E85D04`, `⚽ English Premier League • Football` purple `#7C3AED`, `🎮 LoL Esports • Esports` sky blue `#0EA5E9`, `🎯 Valorant Esports • Esports` crimson `#FF4655`, `💥 CS2 Esports • Esports` gold `#DE9B35`) so every sport stands out clearly inside shared channels. Scores and winners stay strictly inside `||...||`, verified pre-send by `assertNoSpoilerLeak` and 2 consecutive `FINAL` polls. NBA quarter breaks, EPL Halftime/Full-Time, and LoL/Valorant/CS2 BO3/BO5 maps edit a single Living Match Card in place (with uniform-length `||...||` padding) plus an interactive ephemeral **Reveal** button backed by a shared 60s / 8 MiB / 10-entry cache.
-- **NBA, EPL, LoL, Valorant & CS2 broadcast-style PNG graphics + fast 25s polling:** Renders in-memory SVG-to-PNG charts via `@resvg/resvg-js` — NBA half-court shot charts, lead-change curves, and quarter splits; **Premier League dark-plum Overview & Match Stats PNGs** (proportional possession bar, 46-bin momentum curve, automatic red-vs-red contrast); **LCK broadcast-style LoL Per-Game Data Graphics** + post-series MVP card; **Valorant Per-Map Data Graphics** + post-series MVP card; plus **CS2 Per-Map Data Graphics** (CT/T half splits, round-by-round timeline, 5v5 Rating 3.0/ADR/K-D/+/-/KAST%) and a post-series-only **`PLAYER OF THE MATCH` MVP Graphic**. Polling tightens automatically to 25 seconds during NBA Q4/OT, EPL `75'+`/extra time, and live LoL/Valorant/CS2 series.
-- **Hourly confirmed trade/transfer/roster watch & twice-daily chunked news digests:** Polls hourly for league-wide confirmed-facts-only deals for every league with at least one tracked team — keeping untracked leagues silent (ESPN NBA `HeadlineNews` breaking trades/signings across all reporters + official ESPN NBA transactions, ESPN EPL confirmed transfers + league-wide & per-club Google News RSS, LoL/Valorant league-wide & per-team Google News RSS, and CS2 full HLTV RSS + league-wide & per-team Google News RSS — with `HealthWatchdog` failure reporting on `#health` and `/bot-status`; posts nothing when 0 unseen items exist), while twice-daily digests (`09:00` & `21:00` HKT) deliver auto-chunked per-team news (up to 5 per team with `(cont.)` continuation fields & pagination), unsplit L2M referee reports, 24h spoiler shielding, multi-key dedup with 30-day retention, and strict per-stream `(last_reported_at, now]` report windows (`12h` digests, `2h` hourly watches, `24h` day-rounded NBA transactions) that skip empty reports.
-- **Interactive commands (`/team`, `/news`, `/nba`, `/epl`, `/lol`, `/valorant`, `/cs2`, `/help`):** Follow unlimited teams across **176 seeded teams** (30 NBA, 20 EPL, 38 LoL, 48 Valorant VCT, 40 CS2) with alias autocomplete; manually trigger confirmed trade/signing watches or team news digests per league (or all 5) via `/news trades [league]` and `/news digest [league]`; inspect live standings, spoiler-free schedules, and ephemeral last-game/series graphs via `/nba`, `/epl`, `/lol`, `/valorant`, and `/cs2`; or run `/help` anytime.
-- **Auto-onboarding & channel routing:** Links or creates the **`Sport Reporter`** category and places 3 shared channels inside it — `#general` (default match updates), `#news` (shared sports news digests), and silent `#health` (notifications suppressed via `MessageFlags.SuppressNotifications`) — without touching any pre-existing top-level `#general` server channel. Every startup/redeploy verifies all saved category and channel IDs against Discord, automatically recreating missing ones and pruning deleted overrides. Override routes anytime via `/channel set`, `/channel reset`, `/channel show`, `/channel health`, and `/channel news`.
-- **Feed watchdog & LoL failover:** Deduplicates overlapping official LoL matches with Riot priority, fails over automatically to Leaguepedia after 3 consecutive Riot errors, and alerts `#health` silently (or `OWNER_DISCORD_ID` DM if missing) via `HealthWatchdog` and `/bot-status`.
-- **Rolling backups & portable config:** Writes daily online SQLite `.backup()` snapshots with 7-day retention and supports instant JSON export/restore via `/config export` and `/config import`.
-
-## Quick start
-
-You need **Node.js >= 22.0.0**, npm, and a Discord bot token from the [Discord Developer Portal](https://discord.com/developers/applications).
-
-From the repository root:
+Requires a Rust toolchain (edition 2021) and CMake / C compiler for native build dependencies (`libsqlite3` is bundled via `rusqlite`).
 
 ```powershell
-npm ci
+# Run full workspace tests
+cargo test --workspace
+
+# Build optimized stripped release binary
+cargo build --release --locked --bin sport-reporter
+
+# Start the bot (copy .env.example to .env first)
 Copy-Item .env.example .env
-npm run build
-npm start
+.\target\release\sport-reporter.exe
+
+# Preview live API formatting & spoiler safety (append --dry-run to print JSON without posting)
+.\target\release\sport-reporter.exe --preview nba-graphs 401910114 --dry-run
+.\target\release\sport-reporter.exe --preview epl-graphs 401878746 --dry-run
+.\target\release\sport-reporter.exe --preview lol-graphs 115660540726095121 --dry-run
+.\target\release\sport-reporter.exe --preview valorant --dry-run
+.\target\release\sport-reporter.exe --preview cs2 --dry-run
+
+# Run offline benchmark harness (8-chart worker burst, 20s idle exit, 100x parse)
+.\target\release\sport-reporter.exe --bench fixtures
 ```
 
-Test live API formatting and spoiler safety anytime before or alongside running the bot (append `dry-run` to print JSON without posting to Discord):
+## Docker & Railway deployment
 
-```powershell
-npm run preview:worlds dry-run
-npm run preview:lol-worlds dry-run
-npm run preview:lol-living dry-run
-npm run preview:lol-news dry-run
-npm run preview:nba-lakers dry-run
-npm run preview:nba-living dry-run
-npm run preview:nba-news dry-run
-npm run preview:nba-trades dry-run
-npm run preview:epl-arsenal dry-run
-npm run preview:epl-living dry-run
-npm run preview:epl-news dry-run
-npm run preview:epl-transfers dry-run
-npm run preview:valorant dry-run
-npm run preview:valorant-sample dry-run
-npm run preview:valorant-living dry-run
-npm run preview:valorant-news dry-run
-npm run preview:valorant-roster dry-run
-npm run preview:cs2 dry-run
-npm run preview:cs2-sample dry-run
-npm run preview:cs2-living dry-run
-npm run preview:cs2-news dry-run
-npm run preview:cs2-roster dry-run
-```
+[`railway.json`](railway.json) builds from [`Dockerfile`](Dockerfile) (`builder: "DOCKERFILE"`, `dockerfilePath: "Dockerfile"`) with `ON_FAILURE` restarts (up to 10 retries).
 
-Follow the [deployment and setup guide](docs/deployment.md) for full Discord Developer Portal permissions, `.env` variables, all preview scripts, and 24/7 **Railway Hobby** hosting instructions, and see the [Release 2 NBA testing guide](docs/testing_release_2_nba.md) for a step-by-step Feature 9–13 test checklist.
+- **Multi-stage Docker build:** Compiles `sport-reporter` with `rust:1-slim-bookworm` (`cmake`, `build-essential`, `pkg-config`) and copies only the release binary and `migrations/` into `debian:bookworm-slim` with `ca-certificates` and `fonts-dejavu-core`.
+- **Required runtime env in container:** `NODE_ENV=production` is set in [`Dockerfile`](Dockerfile) because `sr-core` defaults `DATA_DIR` to `/data` when `NODE_ENV=production` (and `RAILWAY_VOLUME_MOUNT_PATH` / `DATA_DIR` are unset).
+- **Persistent volume:** Mount a `1 GB` Railway volume at `/data` (Railway injects `RAILWAY_VOLUME_MOUNT_PATH`, which automatically takes precedence) so SQLite data and daily backups survive redeploys.
+- **Required secrets:** Configure `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, and optional `OWNER_DISCORD_ID`, `LOL_ESPORTS_API_KEY`, `LEAGUEPEDIA_BOT_USER`, `LEAGUEPEDIA_BOT_PASS`, `LOG_LEVEL`, and `SVG_WORKER_IDLE_MS` (see [`.env.example`](.env.example) and [deployment guide](docs/deployment.md)).
 
-## Development
+## Benchmarks & Railway cost estimate
 
-The project uses **TypeScript** (`strict`, `NodeNext`), **discord.js v14**, **better-sqlite3** (`WAL` mode), **@resvg/resvg-js** (in-memory SVG-to-PNG charts), **pino**, **zod v4**, **vitest v5**, and **eslint**. Dependency versions are pinned in [`package-lock.json`](package-lock.json).
+Measured against the compiled Tier 1 Node.js (`v22.23.2`, `win32-x64`) build using the same offline fixture corpus and `20s` worker idle timeout (`sport-reporter.exe --bench fixtures`, stripped `x86_64-pc-windows-gnu` release binary):
 
-Run verification checks from the repository root:
+| Metric | Tier 1 Node.js | Rust Release (`v3.0.0`) | Change |
+|---|---:|---:|---|
+| Startup init | `398.31 ms` | `0.01 ms` | Near-instant |
+| Idle RSS | `84.98 MiB` | `7.30 MiB` | **11.6× lower** |
+| 8-chart burst cold render | `80.25 ms` | `15.27 ms` | **5.3× faster** |
+| 8-chart burst warm mean | `72.45 ms` | `6.77 ms` | **10.7× faster** |
+| 8-chart burst sequential total | `587.38 ms` | `62.69 ms` | **9.4× faster** |
+| 8-chart burst concurrent batch | N/A | `27.28 ms` | Parallel batch IPC |
+| Combined burst peak RSS (main + worker) | `160.52 MiB` | `39.16 MiB` | **4.1× lower** |
+| Post-20s idle exit main RSS | `71.48 MiB` | `22.72 MiB` | **3.1× lower** |
+| 100× parse — RSS/XML (`2,000` items) | `9.14 ms` | `0.50 ms` | **18.3× faster** |
+| 100× parse — NBA typed parse + summarize | `255.69 ms` | `17.84 ms` | **14.3× faster** |
+| 100× parse — EPL typed parse + summarize | `246.35 ms` | `21.15 ms` | **11.6× faster** |
+| Release binary size (stripped) | N/A | `22.29 MiB` | Windows GNU (`fat` LTO) |
 
-```powershell
-npm run typecheck
-npm run lint
-npm run build
-npm test
-```
+### Projected Railway Hobby monthly credits
 
-| Location | Purpose |
-|---|---|
-| [`src/config/`](src/config/) | Environment schema loading and defaults |
-| [`src/core/`](src/core/) | Adaptive 2.5m/25s scheduler, match evaluator, NBA / EPL / LCK-style LoL Living Cards + PNG charts, NBA/EPL/LoL news digests, spoiler guard, health watchdog, logger |
-| [`src/db/`](src/db/) | SQLite migration runner, repositories, news dedup, online backups, config import/export |
-| [`src/discord/`](src/discord/) | Discord Gateway client, `Sport Reporter` category + `#general`/`#news`/`#health` onboarding, slash commands (`/channel`, `/team`, `/nba`, `/epl`, `/lol`, `/bot-status`, `/config`, `/help`), and Reveal button handlers |
-| [`src/domain/`](src/domain/) | Sport-agnostic canonical match, roster, result, and provider contracts |
-| [`src/providers/`](src/providers/) | Retry HTTP client (`fetchJson`/`fetchText`), shared RSS/Atom XML parser, ESPN NBA/EPL/cups/standings/summary/news, Google News EPL & LoL RSS, Data Dragon assets, Riot (`lck`/`lpl`/`lec`/`lcs`/international) + Leaguepedia hybrid LoL adapters |
-| [`src/scripts/`](src/scripts/) | Live API Discord preview CLI (`npm run preview:*`) |
-| [`migrations/`](migrations/) | Versioned SQLite schema and polling indexes |
-| [`tests/`](tests/) | Automated Vitest suites and recorded API fixtures |
+| Runtime | Estimated usage / month | Notes |
+|---|---:|---|
+| v2.6.1 Node.js baseline | `~$1.79–$3.63/mo` | Unisolated in-process resvg, no HTTP `304` or idle worker exit |
+| Tier 1 Node.js | `~$0.73–$1.29/mo` | Idle-exit worker, `jemalloc`, `20 min` image TTL, HTTP `304` |
+| **Rust (`sport-reporter`)** | **`~$0.24–$0.48/mo`** | Includes `$0.16/mo` `1 GB` volume + `~$0.01–$0.02/mo` egress floor |
+
+> Railway Hobby carries a `$5/mo` minimum bill that includes `$5` of monthly usage credits, so Sport Reporter leaves substantial headroom inside the base plan.
 
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [v2.6.1 Release Notes](docs/releases/v2.6.1.md) | Release 2.6.1 changelog (NBA ESPN `HeadlineNews` trade watch fix across all bylines, rumor/move regex fixes, ESPN news parser & NBA digest optimizations) |
-| [v2.6.0 Release Notes](docs/releases/v2.6.0.md) | Release 2.6 changelog (`/news` manual trigger command, scheduler news serialization, single-pass embed builder optimizations) |
-| [v2.5.0 Release Notes](docs/releases/v2.5.0.md) | Release 2.5 changelog (expanded `info`-level operation result logging for Railway, logging/slot-check/filter optimizations) |
-| [v2.4.1 Release Notes](docs/releases/v2.4.1.md) | Release 2.4.1 changelog (Railway volume persistence fix, SQLite `RETURNING` & alias cache optimizations) |
-| [v2.4.0 Release Notes](docs/releases/v2.4.0.md) | Release 2.4 changelog (league-wide confirmed trade/roster watch gated by tracked league, news/XML/dedup/pagination optimizations) |
-| [v2.3.1 Release Notes](docs/releases/v2.3.1.md) | Release 2.3.1 changelog (`sp-*` default onboarding channel names, onboarding/permission-check optimizations) |
-| [v2.3.0 Release Notes](docs/releases/v2.3.0.md) | Release 2.3 changelog (Valorant & CS2 esports deep dives, news time-window filtering) and verification summary |
-| [v2.2.0 Release Notes](docs/releases/v2.2.0.md) | Release 2.2 changelog (EPL deep dive, cup tracking, polling/memory refactor), optimization metrics, and verification summary |
-| [v2.1.0 Release Notes](docs/releases/v2.1.0.md) | Release 2.1 changelog (LoL Esports deep dive, hourly trade watch, news dedup) and optimization metrics |
-| [v2.0.0 Release Notes](docs/releases/v2.0.0.md) | Release 2 changelog, before/after optimization metrics, and verification summary |
-| [Deployment and setup guide](docs/deployment.md) | Discord bot setup, local testing, preview scripts, 24/7 Railway Hobby hosting, and rollback runbook |
-| [Codebase reference](docs/codebase.md) | Architecture diagram, module inventory, slash commands, and SQLite schema |
-| [Release 6 CS2 testing guide](docs/testing_release_6_cs2.md) | Step-by-step UAT runbook for all 6 CS2 Esports features |
-| [Release 6 CS2 design spec](docs/designs/release_6_cs2.md) | Release 6 Dust2 + Liquipedia hybrid provider, per-map/MVP PNG charts, Living Card, 25s live poll, HLTV/Google News watch, `/cs2`, and 40-team catalog |
-| [Release 5 Valorant testing guide](docs/testing_release_5_valorant.md) | Step-by-step UAT runbook for all 6 Valorant VCT features |
-| [Release 5 Valorant design spec](docs/designs/release_5_valorant.md) | Release 5 Riot + VLR hybrid provider, per-map/MVP PNG charts, Living Card, 25s live poll, news/roster watch, `/valorant`, and 48-team VCT catalog |
-| [Release 4 EPL testing guide](docs/testing_release_4_epl.md) | Step-by-step UAT runbook for Release 4 EPL features using Arsenal vs Bournemouth |
-| [Release 4 EPL design spec](docs/designs/release_4_epl.md) | Release 4 Premier League PNG charts, HT/FT Living Card, 25s fast-closing poll, EPL news/transfer watch, `/epl`, and cup tracking |
-| [Release 3 LoL testing guide](docs/testing_release_3_lol.md) | Step-by-step UAT runbook for Release 3 LoL features using 2026 Worlds Semifinals BLG vs T1 |
-| [Release 3 LoL design spec](docs/designs/release_3_lol.md) | Release 3 LCK-style per-game & MVP charts, BO3/BO5 Living Card, 25s live poll, LoL RSS digest, `/lol`, and multi-region expansion |
-| [Release 2 NBA testing guide](docs/testing_release_2_nba.md) | Step-by-step UAT runbook for Features 9–13 using Dec 15, 2026 LAL vs NOP |
-| [Release 2 NBA design spec](docs/designs/release_2_nba.md) | Release 2 NBA living cards, box scores, shot charts/graphs, fast Q4 polling, news digest, and `/nba` commands |
-| [Stage 1 design spec](docs/designs/sport_reporter.md) | Technical specification, adapter contracts, and architectural decisions |
-| [Concepts brief](docs/concepts_brief.md) | Brainstorm analysis, hosting trade-offs, and Stage 2 roadmap |
+Historical release notes (`v1.1.0`–`v3.0.0`), design specs, and testing checklists live under [`docs/`](docs/):
 
-Release 1 covers NBA, English Premier League, and LoL Esports. Release 2 (`v2.0.0`) added deep NBA analytics and category onboarding. Release 2.1 (`v2.1.0`) added LCK-style LoL charts, BO3/BO5 Living Match Cards, hourly trade watch, multi-key news dedup, and multi-region support. Release 2.2 (`v2.2.0`) delivers Premier League dark-plum Overview & Stats PNGs, EPL HT/FT Living Match Cards, 25s fast-closing polling, UCL/FA Cup/Carabao Cup club tracking, `/epl` commands, chunked EPL news & hourly transfer watch, and SQLite/polling optimizations. Release 2.3 (`v2.3.0`) adds Valorant VCT and CS2 multi-circuit esports coverage (broadcast-style PNG charts, Living Match Cards, 25s live polling, `/valorant` & `/cs2` commands, and RSS news/roster watch) plus strict per-stream news report time-window filtering. Release 2.3.1 (`v2.3.1`) updates default onboarding channel names to `sp-general`, `sp-news`, and `sp-health` and trims minor onboarding/permission-check allocations. Release 2.4 (`v2.4.0`) expands hourly confirmed trade, signing, transfer, and roster watches across all 5 leagues whenever at least one team in that league is tracked (keeping untracked leagues silent) and streamlines news parsing, deduplication, sorting, and embed pagination. Release 2.4.1 (`v2.4.1`) fixes Railway persistent volume `DATA_DIR` resolution so tracked teams survive redeploys, adds startup storage diagnostics and shutdown WAL checkpointing, and optimizes SQLite repository round trips and alias caching. Release 2.5 (`v2.5.0`) expands `info`-level operation result logging across all news/watch streams, scheduler tasks, and Discord interactions for full Railway visibility and optimizes news logging, digest slot checks, and filtering. Release 2.6 (`v2.6.0`) adds `/news trades [league]` and `/news digest [league]` to trigger manual confirmed trade/signing and team news checks safely alongside scheduled runs, plus single-pass embed builder optimizations.
+- [Deployment and setup guide](docs/deployment.md)
+- [Codebase reference](docs/codebase.md)
+- [NBA testing guide](docs/testing_release_2_nba.md) · [LoL testing guide](docs/testing_release_3_lol.md) · [EPL testing guide](docs/testing_release_4_epl.md) · [Valorant testing guide](docs/testing_release_5_valorant.md) · [CS2 testing guide](docs/testing_release_6_cs2.md)
+- [Design specs](docs/designs/) · [Release notes](docs/releases/)

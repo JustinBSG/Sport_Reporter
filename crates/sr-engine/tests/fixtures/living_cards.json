@@ -1,0 +1,143 @@
+{
+  "pre_game_nba": {
+    "color": 15228164,
+    "author": {
+      "name": "🏀 NBA • Basketball"
+    },
+    "title": "🏀 [NBA] Los Angeles Lakers vs New Orleans Pelicans — Pre-Game",
+    "description": "**Status:** Confirmed Starting Lineup\n**Start:** <t:1797303600:F> (<t:1797303600:R>)\n_Official starting five_",
+    "fields": [
+      {
+        "name": "Los Angeles Lakers",
+        "value": "• LeBron James (F)\n• Austin Reaves (G)",
+        "inline": true
+      },
+      {
+        "name": "New Orleans Pelicans",
+        "value": "• Zion Williamson (F)\n• Brandon Ingram (F)",
+        "inline": true
+      }
+    ]
+  },
+  "final_result_nba": {
+    "color": 15228164,
+    "author": {
+      "name": "🏀 NBA • Basketball"
+    },
+    "title": "🏀 [NBA] Los Angeles Lakers vs New Orleans Pelicans — Final Result",
+    "description": "**Match Time:** <t:1797303600:F>\n**Result:** ||Winner: Los Angeles Lakers — Los Angeles Lakers 111 - 103 New Orleans Pelicans||"
+  },
+  "nba_living_final": {
+    "color": 15228164,
+    "author": {
+      "name": "🏀 NBA • Basketball"
+    },
+    "title": "🏀 [NBA] Los Angeles Lakers vs New Orleans Pelicans — Final Result",
+    "description": "**Match Time:** <t:1797303600:F>\n**Progress:** Final\n**Score:** ||Los Angeles Lakers wins — New Orleans Pelicans 103 - 111 Los Angeles Lakers||",
+    "fields": [
+      {
+        "name": "Quarter Linescore",
+        "value": "||Q1 | Q2 | Q3 | Q4\nNO: 30 | 25 | 26 | 22 (Total 103)\nLAL: 28 | 29 | 22 | 32 (Total 111)||"
+      },
+      {
+        "name": "Team Stats",
+        "value": "||NO: FG 39-87 (45%), 3PT 8-27, REB 38, AST 21\nLAL: FG 43-84 (51%), 3PT 12-38, REB 42, AST 29||"
+      },
+      {
+        "name": "Top Performers",
+        "value": "||NO: Z. Williamson 24p/5r/3a, J. Green 21p/6r/4a\nLAL: A. Reaves 31p/3r/10a, Q. Grimes 19p/8r/5a||"
+      }
+    ],
+    "footer": {
+      "text": "Tap spoiler bars to reveal scores, or click below for box score & charts."
+    }
+  },
+  "epl_living_final": {
+    "color": 8141549,
+    "author": {
+      "name": "⚽ English Premier League • Football"
+    },
+    "title": "⚽ [Premier League] Arsenal vs AFC Bournemouth — Final Result",
+    "description": "**Match Time:** <t:1797170400:F>\n**Progress:** Final\n**Score:** ||Arsenal win — Arsenal 4 - 1 AFC Bournemouth (HT 1-1)||",
+    "fields": [
+      {
+        "name": "Goalscorers",
+        "value": "||ARS: Havertz 9' Pen, Ødegaard 52' Pen, Guimarães 56', Ødegaard 75' | BOU: Hill 32'||"
+      },
+      {
+        "name": "Team Stats",
+        "value": "||ARS: Poss 53.9%, Shots 13 (8 OT), Pass 85%, COR 5\nBOU: Poss 46.1%, Shots 18 (3 OT), Pass 86%, COR 6||"
+      },
+      {
+        "name": "Formations",
+        "value": "||ARS (4-2-3-1) vs BOU (4-2-3-1)                  ||"
+      }
+    ],
+    "footer": {
+      "text": "Tap spoiler bars to reveal scores, or click below for stats & graphs."
+    }
+  },
+  "lol_living_final": {
+    "color": 959977,
+    "author": {
+      "name": "🎮 LoL Esports • Esports"
+    },
+    "title": "🎮 [Worlds 2026] Bilibili Gaming vs T1 — Final Result",
+    "description": "**Match Time:** <t:1793433600:F>\n**Progress:** Final\n**Series Score:** ||Bilibili Gaming wins — BLG 3 - 1 T1     ||\n**MVP:** ||Bin (BLG, 13/9/26)||",
+    "fields": [
+      {
+        "name": "Series Maps",
+        "value": "Game 1: ||BLG win (30:25) | BLG 18-6 T1                 ||\nGame 2: ||T1 win (32:15) | T1 22-10 BLG                 ||\nGame 3: ||BLG win (36:58) | BLG 19-10 T1                ||\nGame 4: ||BLG win (37:47) | T1 9-21 BLG                 ||\nGame 5: ||Not played (series concluded)                 ||"
+      },
+      {
+        "name": "Latest Map Summary",
+        "value": "||Map 4: T1 (Blue) 9/21/23, 68.8K, 4T/2D/1B\nvs BLG (Red) 21/9/58, 77.7K, 9T/4D/1B||"
+      }
+    ],
+    "footer": {
+      "text": "Tap spoiler bars to reveal scores, or click below for game graphs & post-series MVP."
+    }
+  },
+  "valorant_living_final": {
+    "color": 16729685,
+    "author": {
+      "name": "🎯 Valorant Esports • Esports"
+    },
+    "title": "🎯 [VCT Masters] 100 Thieves vs FNATIC — Final Result",
+    "description": "**Match Time:** <t:1781546400:F>\n**Progress:** Final\n**Series Score:** ||100 Thieves wins — 100T 2 - 0 FNC           ||\n**MVP:** ||Asuna (100T, 249 ACS, 37/22/14)||",
+    "fields": [
+      {
+        "name": "Series Maps",
+        "value": "Map 1: ||Lotus: 100T win (100T 13-5 FNC | 8/5)               ||\nMap 2: ||Corrode: 100T win (100T 13-10 FNC | 7/6)            ||\nMap 3: ||Not played (series concluded)                       ||"
+      },
+      {
+        "name": "Latest Map Summary",
+        "value": "||Map 2 (Corrode): 100T 13-10 FNC | Duration: 49:48   ||"
+      }
+    ],
+    "footer": {
+      "text": "Tap spoiler bars to reveal scores, or click below for map graphs & post-series MVP."
+    }
+  },
+  "cs2_living_final": {
+    "color": 14588725,
+    "author": {
+      "name": "💥 CS2 Esports • Esports"
+    },
+    "title": "💥 [PGL Major Singapore 2026] Natus Vincere vs FURIA — Final Result",
+    "description": "**Match Time:** <t:1795348800:F>\n**Progress:** Final\n**Series Score:** ||FURIA wins — NAVI 1 - 3 FUR                 ||\n**MVP:** ||molodoy (FUR, 97.9 ADR, 77-40, R3.0 1.55)||",
+    "fields": [
+      {
+        "name": "Series Maps",
+        "value": "Map 1: ||Dust2: FUR win (NAVI 5-13 FUR | CT 2/T 3)             ||\nMap 2: ||Ancient: FUR win (NAVI 7-13 FUR | CT 4/T 3)           ||\nMap 3: ||Inferno: NAVI win (NAVI 13-8 FUR | CT 8/T 5)          ||\nMap 4: ||Cache: FUR win (NAVI 4-13 FUR | CT 1/T 3)             ||\nMap 5: ||Not played (series concluded)                         ||"
+      },
+      {
+        "name": "Latest Map Summary",
+        "value": "||Map 4 (Cache): NAVI 4-13 FUR | CT 1/T 3 vs CT 9/T 4   ||"
+      }
+    ],
+    "footer": {
+      "text": "Tap spoiler bars to reveal scores, or click below for map graphs & post-series MVP."
+    }
+  }
+}

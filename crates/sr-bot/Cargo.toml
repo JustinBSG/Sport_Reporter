@@ -1,0 +1,36 @@
+[package]
+name = "sr-bot"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sport-reporter"
+path = "src/main.rs"
+
+[dependencies]
+sr-core.workspace = true
+sr-db.workspace = true
+sr-render.workspace = true
+sr-nba.workspace = true
+sr-epl.workspace = true
+sr-lol.workspace = true
+sr-valorant.workspace = true
+sr-cs2.workspace = true
+sr-engine.workspace = true
+twilight-gateway.workspace = true
+twilight-http.workspace = true
+twilight-model.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sonic-rs.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+base64.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tikv-jemallocator.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+mimalloc = { workspace = true, features = ["v2"] }

@@ -1,0 +1,1203 @@
+{
+  "matchId": "115660540726095121",
+  "tournamentName": "2026 Worlds — Semifinals",
+  "stageName": "Semifinals",
+  "bestOf": 5,
+  "dateUtc": "2026-11-08T22:00:00.000Z",
+  "completed": true,
+  "teamA": {
+    "teamId": "blg",
+    "code": "BLG",
+    "name": "Bilibili Gaming",
+    "logoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+    "score": 3
+  },
+  "teamB": {
+    "teamId": "t1",
+    "code": "T1",
+    "name": "T1",
+    "logoUrl": "https://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+    "score": 1
+  },
+  "winnerTeamId": "blg",
+  "games": [
+    {
+      "gameNumber": 1,
+      "riotGameId": "115660540726095122",
+      "durationText": "30:25",
+      "durationMinutes": 30.416666666667,
+      "playedAtUtc": "2026-11-08T22:14:00.000Z",
+      "blueTeam": {
+        "teamId": "blg",
+        "code": "BLG",
+        "name": "Bilibili Gaming",
+        "logoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+        "side": "blue",
+        "won": true,
+        "seriesScoreAfterGame": 1,
+        "kills": 18,
+        "deaths": 6,
+        "assists": 52,
+        "gold": 61987,
+        "towers": 10,
+        "voidGrubs": 3,
+        "heralds": 1,
+        "dragons": 3,
+        "dragonTypes": [
+          "hextech",
+          "infernal",
+          "infernal"
+        ],
+        "elders": 0,
+        "barons": 1,
+        "bans": [
+          "Lulu",
+          "Cassiopeia",
+          "Olaf",
+          "Alistar",
+          "Seraphine"
+        ],
+        "players": [
+          {
+            "name": "Bin",
+            "champion": "K'Sante",
+            "role": "TOP",
+            "kills": 1,
+            "deaths": 1,
+            "assists": 12,
+            "cs": 226,
+            "gold": 10859,
+            "damageToChampions": 10844
+          },
+          {
+            "name": "Xun",
+            "champion": "Naafiri",
+            "role": "JUNGLE",
+            "kills": 3,
+            "deaths": 1,
+            "assists": 11,
+            "cs": 239,
+            "gold": 12989,
+            "damageToChampions": 15160
+          },
+          {
+            "name": "Knight",
+            "champion": "Orianna",
+            "role": "MID",
+            "kills": 8,
+            "deaths": 0,
+            "assists": 9,
+            "cs": 272,
+            "gold": 14815,
+            "damageToChampions": 21548
+          },
+          {
+            "name": "Viper",
+            "champion": "Corki",
+            "role": "BOTTOM",
+            "kills": 6,
+            "deaths": 2,
+            "assists": 7,
+            "cs": 251,
+            "gold": 14931,
+            "damageToChampions": 23895
+          },
+          {
+            "name": "ON",
+            "champion": "Nautilus",
+            "role": "SUPPORT",
+            "kills": 0,
+            "deaths": 2,
+            "assists": 13,
+            "cs": 43,
+            "gold": 8393,
+            "damageToChampions": 3550
+          }
+        ]
+      },
+      "redTeam": {
+        "teamId": "t1",
+        "code": "T1",
+        "name": "T1",
+        "logoUrl": "https://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+        "side": "red",
+        "won": false,
+        "seriesScoreAfterGame": 0,
+        "kills": 6,
+        "deaths": 18,
+        "assists": 17,
+        "gold": 54203,
+        "towers": 3,
+        "voidGrubs": 0,
+        "heralds": 0,
+        "dragons": 1,
+        "dragonTypes": [
+          "cloud"
+        ],
+        "elders": 0,
+        "barons": 0,
+        "bans": [
+          "Renata Glasc",
+          "Ezreal",
+          "Jax",
+          "Lee Sin",
+          "Jarvan IV"
+        ],
+        "players": [
+          {
+            "name": "Doran",
+            "champion": "Rumble",
+            "role": "TOP",
+            "kills": 0,
+            "deaths": 5,
+            "assists": 3,
+            "cs": 207,
+            "gold": 9160,
+            "damageToChampions": 15298
+          },
+          {
+            "name": "Oner",
+            "champion": "Nocturne",
+            "role": "JUNGLE",
+            "kills": 0,
+            "deaths": 4,
+            "assists": 4,
+            "cs": 202,
+            "gold": 9881,
+            "damageToChampions": 6601
+          },
+          {
+            "name": "Faker",
+            "champion": "Locke",
+            "role": "MID",
+            "kills": 4,
+            "deaths": 2,
+            "assists": 2,
+            "cs": 265,
+            "gold": 13788,
+            "damageToChampions": 16769
+          },
+          {
+            "name": "Peyz",
+            "champion": "Xayah",
+            "role": "BOTTOM",
+            "kills": 1,
+            "deaths": 4,
+            "assists": 4,
+            "cs": 300,
+            "gold": 13757,
+            "damageToChampions": 16895
+          },
+          {
+            "name": "Keria",
+            "champion": "Rakan",
+            "role": "SUPPORT",
+            "kills": 1,
+            "deaths": 3,
+            "assists": 4,
+            "cs": 39,
+            "gold": 7617,
+            "damageToChampions": 2483
+          }
+        ]
+      },
+      "goldTimeline": [
+        {
+          "minute": 0,
+          "blueGold": 2500,
+          "redGold": 2500,
+          "goldDiff": 0
+        },
+        {
+          "minute": 2,
+          "blueGold": 4262,
+          "redGold": 3811,
+          "goldDiff": 451
+        },
+        {
+          "minute": 4,
+          "blueGold": 7031,
+          "redGold": 7606,
+          "goldDiff": -575
+        },
+        {
+          "minute": 6,
+          "blueGold": 9987,
+          "redGold": 10684,
+          "goldDiff": -697
+        },
+        {
+          "minute": 8,
+          "blueGold": 13103,
+          "redGold": 13493,
+          "goldDiff": -390
+        },
+        {
+          "minute": 10,
+          "blueGold": 16695,
+          "redGold": 16788,
+          "goldDiff": -93
+        },
+        {
+          "minute": 12,
+          "blueGold": 20301,
+          "redGold": 20354,
+          "goldDiff": -53
+        },
+        {
+          "minute": 14,
+          "blueGold": 24330,
+          "redGold": 24329,
+          "goldDiff": 1
+        },
+        {
+          "minute": 16,
+          "blueGold": 30028,
+          "redGold": 28300,
+          "goldDiff": 1728
+        },
+        {
+          "minute": 18,
+          "blueGold": 33726,
+          "redGold": 31308,
+          "goldDiff": 2418
+        },
+        {
+          "minute": 20,
+          "blueGold": 37544,
+          "redGold": 34349,
+          "goldDiff": 3195
+        },
+        {
+          "minute": 22,
+          "blueGold": 42081,
+          "redGold": 37075,
+          "goldDiff": 5006
+        },
+        {
+          "minute": 24,
+          "blueGold": 47849,
+          "redGold": 42788,
+          "goldDiff": 5061
+        },
+        {
+          "minute": 26,
+          "blueGold": 52083,
+          "redGold": 47258,
+          "goldDiff": 4825
+        },
+        {
+          "minute": 28,
+          "blueGold": 56879,
+          "redGold": 51058,
+          "goldDiff": 5821
+        },
+        {
+          "minute": 30,
+          "blueGold": 61029,
+          "redGold": 53970,
+          "goldDiff": 7059
+        },
+        {
+          "minute": 31,
+          "blueGold": 61987,
+          "redGold": 54203,
+          "goldDiff": 7784
+        }
+      ],
+      "objectiveMarkers": [
+        {
+          "minute": 22,
+          "side": "blue",
+          "type": "baron"
+        }
+      ]
+    },
+    {
+      "gameNumber": 2,
+      "riotGameId": "115660540726095123",
+      "durationText": "32:15",
+      "durationMinutes": 32.25,
+      "playedAtUtc": "2026-11-08T23:04:00.000Z",
+      "blueTeam": {
+        "teamId": "t1",
+        "code": "T1",
+        "name": "T1",
+        "logoUrl": "https://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+        "side": "blue",
+        "won": true,
+        "seriesScoreAfterGame": 1,
+        "kills": 22,
+        "deaths": 10,
+        "assists": 54,
+        "gold": 70035,
+        "towers": 10,
+        "voidGrubs": 3,
+        "heralds": 1,
+        "dragons": 5,
+        "dragonTypes": [
+          "hextech",
+          "infernal",
+          "ocean",
+          "ocean"
+        ],
+        "elders": 1,
+        "barons": 2,
+        "bans": [
+          "Renata Glasc",
+          "Ezreal",
+          "Jax",
+          "Galio",
+          "Shen"
+        ],
+        "players": [
+          {
+            "name": "Doran",
+            "champion": "Olaf",
+            "role": "TOP",
+            "kills": 7,
+            "deaths": 5,
+            "assists": 9,
+            "cs": 253,
+            "gold": 14124,
+            "damageToChampions": 25557
+          },
+          {
+            "name": "Oner",
+            "champion": "Lee Sin",
+            "role": "JUNGLE",
+            "kills": 6,
+            "deaths": 3,
+            "assists": 8,
+            "cs": 240,
+            "gold": 14571,
+            "damageToChampions": 12020
+          },
+          {
+            "name": "Faker",
+            "champion": "Syndra",
+            "role": "MID",
+            "kills": 4,
+            "deaths": 0,
+            "assists": 13,
+            "cs": 269,
+            "gold": 14157,
+            "damageToChampions": 20419
+          },
+          {
+            "name": "Peyz",
+            "champion": "Jhin",
+            "role": "BOTTOM",
+            "kills": 5,
+            "deaths": 1,
+            "assists": 8,
+            "cs": 327,
+            "gold": 17353,
+            "damageToChampions": 18111
+          },
+          {
+            "name": "Keria",
+            "champion": "Poppy",
+            "role": "SUPPORT",
+            "kills": 0,
+            "deaths": 1,
+            "assists": 16,
+            "cs": 42,
+            "gold": 9830,
+            "damageToChampions": 6346
+          }
+        ]
+      },
+      "redTeam": {
+        "teamId": "blg",
+        "code": "BLG",
+        "name": "Bilibili Gaming",
+        "logoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+        "side": "red",
+        "won": false,
+        "seriesScoreAfterGame": 1,
+        "kills": 10,
+        "deaths": 22,
+        "assists": 16,
+        "gold": 60214,
+        "towers": 2,
+        "voidGrubs": 0,
+        "heralds": 0,
+        "dragons": 0,
+        "dragonTypes": [],
+        "elders": 0,
+        "barons": 0,
+        "bans": [
+          "Lulu",
+          "Cassiopeia",
+          "Vi",
+          "Taliyah",
+          "Annie"
+        ],
+        "players": [
+          {
+            "name": "Bin",
+            "champion": "Camille",
+            "role": "TOP",
+            "kills": 2,
+            "deaths": 5,
+            "assists": 2,
+            "cs": 293,
+            "gold": 11694,
+            "damageToChampions": 14302
+          },
+          {
+            "name": "Xun",
+            "champion": "Qiyana",
+            "role": "JUNGLE",
+            "kills": 1,
+            "deaths": 4,
+            "assists": 5,
+            "cs": 250,
+            "gold": 12729,
+            "damageToChampions": 10007
+          },
+          {
+            "name": "Knight",
+            "champion": "LeBlanc",
+            "role": "MID",
+            "kills": 2,
+            "deaths": 3,
+            "assists": 4,
+            "cs": 267,
+            "gold": 12338,
+            "damageToChampions": 18747
+          },
+          {
+            "name": "Viper",
+            "champion": "Kai'Sa",
+            "role": "BOTTOM",
+            "kills": 5,
+            "deaths": 5,
+            "assists": 1,
+            "cs": 310,
+            "gold": 16407,
+            "damageToChampions": 23579
+          },
+          {
+            "name": "ON",
+            "champion": "Alistar",
+            "role": "SUPPORT",
+            "kills": 0,
+            "deaths": 5,
+            "assists": 4,
+            "cs": 31,
+            "gold": 7046,
+            "damageToChampions": 2821
+          }
+        ]
+      },
+      "goldTimeline": [
+        {
+          "minute": 0,
+          "blueGold": 2500,
+          "redGold": 2500,
+          "goldDiff": 0
+        },
+        {
+          "minute": 3,
+          "blueGold": 5503,
+          "redGold": 5646,
+          "goldDiff": -143
+        },
+        {
+          "minute": 6,
+          "blueGold": 10534,
+          "redGold": 10633,
+          "goldDiff": -99
+        },
+        {
+          "minute": 9,
+          "blueGold": 15071,
+          "redGold": 16063,
+          "goldDiff": -992
+        },
+        {
+          "minute": 12,
+          "blueGold": 20222,
+          "redGold": 21057,
+          "goldDiff": -835
+        },
+        {
+          "minute": 15,
+          "blueGold": 25389,
+          "redGold": 27564,
+          "goldDiff": -2175
+        },
+        {
+          "minute": 18,
+          "blueGold": 32190,
+          "redGold": 33704,
+          "goldDiff": -1514
+        },
+        {
+          "minute": 21,
+          "blueGold": 37828,
+          "redGold": 39107,
+          "goldDiff": -1279
+        },
+        {
+          "minute": 24,
+          "blueGold": 47415,
+          "redGold": 45367,
+          "goldDiff": 2048
+        },
+        {
+          "minute": 27,
+          "blueGold": 53038,
+          "redGold": 50461,
+          "goldDiff": 2577
+        },
+        {
+          "minute": 30,
+          "blueGold": 61211,
+          "redGold": 56744,
+          "goldDiff": 4467
+        },
+        {
+          "minute": 33,
+          "blueGold": 70035,
+          "redGold": 60214,
+          "goldDiff": 9821
+        }
+      ],
+      "objectiveMarkers": [
+        {
+          "minute": 24,
+          "side": "blue",
+          "type": "baron"
+        },
+        {
+          "minute": 30,
+          "side": "blue",
+          "type": "baron"
+        },
+        {
+          "minute": 33,
+          "side": "blue",
+          "type": "elder"
+        }
+      ]
+    },
+    {
+      "gameNumber": 3,
+      "riotGameId": "115660540726095124",
+      "durationText": "36:58",
+      "durationMinutes": 36.966666666667,
+      "playedAtUtc": "2026-11-08T23:58:00.000Z",
+      "blueTeam": {
+        "teamId": "blg",
+        "code": "BLG",
+        "name": "Bilibili Gaming",
+        "logoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+        "side": "blue",
+        "won": true,
+        "seriesScoreAfterGame": 2,
+        "kills": 19,
+        "deaths": 10,
+        "assists": 44,
+        "gold": 77619,
+        "towers": 11,
+        "voidGrubs": 3,
+        "heralds": 1,
+        "dragons": 4,
+        "dragonTypes": [
+          "ocean",
+          "infernal",
+          "infernal",
+          "infernal"
+        ],
+        "elders": 0,
+        "barons": 2,
+        "bans": [
+          "Renata Glasc",
+          "Lulu",
+          "Jayce",
+          "Caitlyn",
+          "Viktor"
+        ],
+        "players": [
+          {
+            "name": "Bin",
+            "champion": "Gnar",
+            "role": "TOP",
+            "kills": 3,
+            "deaths": 2,
+            "assists": 5,
+            "cs": 343,
+            "gold": 16378,
+            "damageToChampions": 17194
+          },
+          {
+            "name": "Xun",
+            "champion": "Pantheon",
+            "role": "JUNGLE",
+            "kills": 3,
+            "deaths": 2,
+            "assists": 11,
+            "cs": 262,
+            "gold": 14916,
+            "damageToChampions": 12760
+          },
+          {
+            "name": "Knight",
+            "champion": "Taliyah",
+            "role": "MID",
+            "kills": 4,
+            "deaths": 2,
+            "assists": 9,
+            "cs": 288,
+            "gold": 14973,
+            "damageToChampions": 23275
+          },
+          {
+            "name": "Viper",
+            "champion": "Ezreal",
+            "role": "BOTTOM",
+            "kills": 7,
+            "deaths": 1,
+            "assists": 8,
+            "cs": 373,
+            "gold": 20835,
+            "damageToChampions": 42774
+          },
+          {
+            "name": "ON",
+            "champion": "Nami",
+            "role": "SUPPORT",
+            "kills": 2,
+            "deaths": 3,
+            "assists": 11,
+            "cs": 39,
+            "gold": 10517,
+            "damageToChampions": 7971
+          }
+        ]
+      },
+      "redTeam": {
+        "teamId": "t1",
+        "code": "T1",
+        "name": "T1",
+        "logoUrl": "https://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+        "side": "red",
+        "won": false,
+        "seriesScoreAfterGame": 1,
+        "kills": 10,
+        "deaths": 19,
+        "assists": 29,
+        "gold": 68255,
+        "towers": 4,
+        "voidGrubs": 0,
+        "heralds": 0,
+        "dragons": 2,
+        "dragonTypes": [
+          "cloud",
+          "infernal"
+        ],
+        "elders": 0,
+        "barons": 0,
+        "bans": [
+          "Cassiopeia",
+          "Vi",
+          "Seraphine",
+          "Leona",
+          "Bard"
+        ],
+        "players": [
+          {
+            "name": "Doran",
+            "champion": "Ambessa",
+            "role": "TOP",
+            "kills": 1,
+            "deaths": 7,
+            "assists": 4,
+            "cs": 290,
+            "gold": 12121,
+            "damageToChampions": 16151
+          },
+          {
+            "name": "Oner",
+            "champion": "Jarvan IV",
+            "role": "JUNGLE",
+            "kills": 2,
+            "deaths": 3,
+            "assists": 8,
+            "cs": 273,
+            "gold": 13570,
+            "damageToChampions": 9610
+          },
+          {
+            "name": "Faker",
+            "champion": "Ahri",
+            "role": "MID",
+            "kills": 3,
+            "deaths": 2,
+            "assists": 2,
+            "cs": 333,
+            "gold": 13410,
+            "damageToChampions": 19822
+          },
+          {
+            "name": "Peyz",
+            "champion": "Sivir",
+            "role": "BOTTOM",
+            "kills": 3,
+            "deaths": 4,
+            "assists": 7,
+            "cs": 408,
+            "gold": 19788,
+            "damageToChampions": 32204
+          },
+          {
+            "name": "Keria",
+            "champion": "Karma",
+            "role": "SUPPORT",
+            "kills": 1,
+            "deaths": 3,
+            "assists": 8,
+            "cs": 50,
+            "gold": 9366,
+            "damageToChampions": 8098
+          }
+        ]
+      },
+      "goldTimeline": [
+        {
+          "minute": 0,
+          "blueGold": 0,
+          "redGold": 0,
+          "goldDiff": 0
+        },
+        {
+          "minute": 3,
+          "blueGold": 5729,
+          "redGold": 5832,
+          "goldDiff": -103
+        },
+        {
+          "minute": 6,
+          "blueGold": 10700,
+          "redGold": 10362,
+          "goldDiff": 338
+        },
+        {
+          "minute": 9,
+          "blueGold": 15548,
+          "redGold": 15145,
+          "goldDiff": 403
+        },
+        {
+          "minute": 12,
+          "blueGold": 20392,
+          "redGold": 19861,
+          "goldDiff": 531
+        },
+        {
+          "minute": 15,
+          "blueGold": 25920,
+          "redGold": 25190,
+          "goldDiff": 730
+        },
+        {
+          "minute": 18,
+          "blueGold": 32452,
+          "redGold": 30660,
+          "goldDiff": 1792
+        },
+        {
+          "minute": 21,
+          "blueGold": 38901,
+          "redGold": 37719,
+          "goldDiff": 1182
+        },
+        {
+          "minute": 24,
+          "blueGold": 43195,
+          "redGold": 44479,
+          "goldDiff": -1284
+        },
+        {
+          "minute": 27,
+          "blueGold": 49393,
+          "redGold": 49632,
+          "goldDiff": -239
+        },
+        {
+          "minute": 30,
+          "blueGold": 57926,
+          "redGold": 54829,
+          "goldDiff": 3097
+        },
+        {
+          "minute": 33,
+          "blueGold": 64959,
+          "redGold": 60878,
+          "goldDiff": 4081
+        },
+        {
+          "minute": 36,
+          "blueGold": 71896,
+          "redGold": 67019,
+          "goldDiff": 4877
+        },
+        {
+          "minute": 37,
+          "blueGold": 77585,
+          "redGold": 68222,
+          "goldDiff": 9363
+        }
+      ],
+      "objectiveMarkers": [
+        {
+          "minute": 30,
+          "side": "blue",
+          "type": "baron"
+        },
+        {
+          "minute": 36,
+          "side": "blue",
+          "type": "baron"
+        }
+      ]
+    },
+    {
+      "gameNumber": 4,
+      "riotGameId": "115660540726095125",
+      "durationText": "37:47",
+      "durationMinutes": 37.783333333333,
+      "playedAtUtc": "2026-11-09T00:56:00.000Z",
+      "blueTeam": {
+        "teamId": "t1",
+        "code": "T1",
+        "name": "T1",
+        "logoUrl": "https://static.lolesports.com/teams/1726801573959_539px-T1_2019_full_allmode.png",
+        "side": "blue",
+        "won": false,
+        "seriesScoreAfterGame": 1,
+        "kills": 9,
+        "deaths": 21,
+        "assists": 23,
+        "gold": 68791,
+        "towers": 4,
+        "voidGrubs": 1,
+        "heralds": 0,
+        "dragons": 2,
+        "dragonTypes": [
+          "hextech",
+          "ocean"
+        ],
+        "elders": 0,
+        "barons": 1,
+        "bans": [
+          "Cassiopeia",
+          "Vi",
+          "Jayce",
+          "Kindred",
+          "Xin Zhao"
+        ],
+        "players": [
+          {
+            "name": "Doran",
+            "champion": "Vayne",
+            "role": "TOP",
+            "kills": 2,
+            "deaths": 5,
+            "assists": 3,
+            "cs": 285,
+            "gold": 13783,
+            "damageToChampions": 17359
+          },
+          {
+            "name": "Oner",
+            "champion": "Wukong",
+            "role": "JUNGLE",
+            "kills": 1,
+            "deaths": 6,
+            "assists": 4,
+            "cs": 242,
+            "gold": 12600,
+            "damageToChampions": 6522
+          },
+          {
+            "name": "Faker",
+            "champion": "Akali",
+            "role": "MID",
+            "kills": 3,
+            "deaths": 1,
+            "assists": 4,
+            "cs": 368,
+            "gold": 15859,
+            "damageToChampions": 20263
+          },
+          {
+            "name": "Peyz",
+            "champion": "Lucian",
+            "role": "BOTTOM",
+            "kills": 2,
+            "deaths": 5,
+            "assists": 4,
+            "cs": 405,
+            "gold": 17123,
+            "damageToChampions": 30152
+          },
+          {
+            "name": "Keria",
+            "champion": "Milio",
+            "role": "SUPPORT",
+            "kills": 1,
+            "deaths": 4,
+            "assists": 8,
+            "cs": 28,
+            "gold": 9426,
+            "damageToChampions": 5388
+          }
+        ]
+      },
+      "redTeam": {
+        "teamId": "blg",
+        "code": "BLG",
+        "name": "Bilibili Gaming",
+        "logoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+        "side": "red",
+        "won": true,
+        "seriesScoreAfterGame": 3,
+        "kills": 21,
+        "deaths": 9,
+        "assists": 58,
+        "gold": 77713,
+        "towers": 9,
+        "voidGrubs": 2,
+        "heralds": 1,
+        "dragons": 4,
+        "dragonTypes": [
+          "mountain",
+          "mountain",
+          "mountain",
+          "mountain"
+        ],
+        "elders": 0,
+        "barons": 1,
+        "bans": [
+          "Renata Glasc",
+          "Lulu",
+          "Anivia",
+          "Trundle",
+          "Gragas"
+        ],
+        "players": [
+          {
+            "name": "Bin",
+            "champion": "Renekton",
+            "role": "TOP",
+            "kills": 7,
+            "deaths": 1,
+            "assists": 7,
+            "cs": 305,
+            "gold": 15540,
+            "damageToChampions": 16788
+          },
+          {
+            "name": "Xun",
+            "champion": "Skarner",
+            "role": "JUNGLE",
+            "kills": 2,
+            "deaths": 1,
+            "assists": 16,
+            "cs": 244,
+            "gold": 14390,
+            "damageToChampions": 12744
+          },
+          {
+            "name": "Knight",
+            "champion": "Viktor",
+            "role": "MID",
+            "kills": 4,
+            "deaths": 2,
+            "assists": 8,
+            "cs": 334,
+            "gold": 16694,
+            "damageToChampions": 35564
+          },
+          {
+            "name": "Viper",
+            "champion": "Ashe",
+            "role": "BOTTOM",
+            "kills": 5,
+            "deaths": 3,
+            "assists": 11,
+            "cs": 385,
+            "gold": 19948,
+            "damageToChampions": 30290
+          },
+          {
+            "name": "ON",
+            "champion": "Seraphine",
+            "role": "SUPPORT",
+            "kills": 3,
+            "deaths": 2,
+            "assists": 16,
+            "cs": 32,
+            "gold": 11141,
+            "damageToChampions": 8605
+          }
+        ]
+      },
+      "goldTimeline": [
+        {
+          "minute": 0,
+          "blueGold": 2500,
+          "redGold": 2500,
+          "goldDiff": 0
+        },
+        {
+          "minute": 3,
+          "blueGold": 5656,
+          "redGold": 5526,
+          "goldDiff": 130
+        },
+        {
+          "minute": 6,
+          "blueGold": 9850,
+          "redGold": 10072,
+          "goldDiff": -222
+        },
+        {
+          "minute": 9,
+          "blueGold": 13923,
+          "redGold": 15811,
+          "goldDiff": -1888
+        },
+        {
+          "minute": 12,
+          "blueGold": 18810,
+          "redGold": 21920,
+          "goldDiff": -3110
+        },
+        {
+          "minute": 15,
+          "blueGold": 25179,
+          "redGold": 27989,
+          "goldDiff": -2810
+        },
+        {
+          "minute": 18,
+          "blueGold": 30294,
+          "redGold": 35115,
+          "goldDiff": -4821
+        },
+        {
+          "minute": 21,
+          "blueGold": 35685,
+          "redGold": 41261,
+          "goldDiff": -5576
+        },
+        {
+          "minute": 24,
+          "blueGold": 40447,
+          "redGold": 46441,
+          "goldDiff": -5994
+        },
+        {
+          "minute": 27,
+          "blueGold": 46218,
+          "redGold": 52248,
+          "goldDiff": -6030
+        },
+        {
+          "minute": 30,
+          "blueGold": 57038,
+          "redGold": 57871,
+          "goldDiff": -833
+        },
+        {
+          "minute": 33,
+          "blueGold": 61619,
+          "redGold": 65228,
+          "goldDiff": -3609
+        },
+        {
+          "minute": 36,
+          "blueGold": 66756,
+          "redGold": 71892,
+          "goldDiff": -5136
+        },
+        {
+          "minute": 38,
+          "blueGold": 68791,
+          "redGold": 77713,
+          "goldDiff": -8922
+        }
+      ],
+      "objectiveMarkers": [
+        {
+          "minute": 30,
+          "side": "blue",
+          "type": "baron"
+        },
+        {
+          "minute": 36,
+          "side": "red",
+          "type": "baron"
+        }
+      ]
+    }
+  ],
+  "mvp": {
+    "playerName": "Bin",
+    "teamId": "blg",
+    "teamCode": "BLG",
+    "teamName": "Bilibili Gaming",
+    "teamLogoUrl": "https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png",
+    "playerImageUrl": "https://static.lolesports.com/players/1768347827679_bin.png",
+    "role": "TOP",
+    "source": "official",
+    "seriesKills": 13,
+    "seriesDeaths": 9,
+    "seriesAssists": 26,
+    "killParticipationPct": 57,
+    "avgDamageToChampions": 14782,
+    "games": [
+      {
+        "gameNumber": 1,
+        "champion": "K'Sante",
+        "won": true,
+        "kills": 1,
+        "deaths": 1,
+        "assists": 12,
+        "damageToChampions": 10844
+      },
+      {
+        "gameNumber": 2,
+        "champion": "Camille",
+        "won": false,
+        "kills": 2,
+        "deaths": 5,
+        "assists": 2,
+        "damageToChampions": 14302
+      },
+      {
+        "gameNumber": 3,
+        "champion": "Gnar",
+        "won": true,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 5,
+        "damageToChampions": 17194
+      },
+      {
+        "gameNumber": 4,
+        "champion": "Renekton",
+        "won": true,
+        "kills": 7,
+        "deaths": 1,
+        "assists": 7,
+        "damageToChampions": 16788
+      }
+    ]
+  }
+}

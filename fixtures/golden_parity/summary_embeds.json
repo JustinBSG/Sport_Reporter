@@ -1,0 +1,230 @@
+{
+  "nba_box_score_full": {
+    "color": 15228164,
+    "author": {
+      "name": "🏀 NBA • Basketball"
+    },
+    "title": "🏀 [NBA Box Score — Final] New Orleans Pelicans 103 - 111 Los Angeles Lakers",
+    "description": "```\nTEAM   Q1  Q2  Q3  Q4 TOT\nNO     30  25  26  22 103\nLAL    28  29  22  32 111\n```",
+    "fields": [
+      {
+        "name": "Team Stats",
+        "value": "**FG:** NO 39-87 (45%) vs LAL 43-84 (51%)\n**3PT:** NO 8-27 (30%) vs LAL 12-38 (32%)\n**FT:** NO 17-21 (81%) vs LAL 13-19 (68%)\n**REB / AST / TO:** NO 38/21/17 vs LAL 42/29/19\n**Paint / Fast Break:** NO 52/2 vs LAL 62/28"
+      },
+      {
+        "name": "New Orleans Pelicans Box Score",
+        "value": "```\nPLAYER           MIN PTS REB AST    FG   3PT  +/-\nZ. Williamson*    34  24   5   3  8-14   2-3   -2\nJ. Green*         30  21   6   4  8-17   0-4   +5\nJ. Fears*         30  14   1   5   5-9   2-3   -8\nM. Porter Jr.*    33  13   2   1  5-15  3-10   -3\nY. Missi*         17   6   8   1   3-5   0-0   -3\nD. Queen          24  14   7   3  7-14   0-2  -12\nS. Bey            23   5   3   1   2-6   1-3   -1\nT. Watford        16   4   4   2   1-2   0-0   +1\nB. McGowens       17   2   1   0   0-0   0-0   -7\nH. Jones          18   0   1   1   0-5   0-2  -10\nD. Jordan        DNP - Coach'S Decision\nT. Mann          DNP - Coach'S Decision\n```"
+      },
+      {
+        "name": "Los Angeles Lakers Box Score",
+        "value": "```\nPLAYER           MIN PTS REB AST    FG   3PT  +/-\nA. Reaves*        36  31   3  10 11-24   1-9   +5\nQ. Grimes*        40  19   8   5  6-12   5-9   +6\nJ. LaRavia*       29  15   8   3  6-11   2-5   +9\nW. Kessler*       34  10  10   2   5-6   0-0   +4\nM. Thybulle*      27   9   2   0   4-8   1-5  +17\nS. Mamukelashvil  22   9   3   1   4-9   0-3  -10\nC. Sexton         18   9   1   4   3-5   3-5   +8\nZ. Williams       17   4   3   3   2-6   0-2   -6\nA. Thiero         11   3   1   1   1-1   0-0  +12\nJ. Vanderbilt      4   2   3   0   1-2   0-0   -5\nK. Looney        DNP - Coach'S Decision\nC. Cooper        DNP - Coach'S Decision\nJ. Hardy         DNP - Coach'S Decision\nC. Carr          DNP - Coach'S Decision\n```"
+      },
+      {
+        "name": "Game Officials",
+        "value": "Brett Nansel, Ray Acosta, John Butler"
+      }
+    ],
+    "footer": {
+      "text": "* Starter"
+    }
+  },
+  "nba_box_score_filtered": {
+    "color": 15228164,
+    "author": {
+      "name": "🏀 NBA • Basketball"
+    },
+    "title": "🏀 [NBA Box Score — Final] New Orleans Pelicans 103 - 111 Los Angeles Lakers",
+    "description": "```\nTEAM   Q1  Q2  Q3  Q4 TOT\nNO     30  25  26  22 103\nLAL    28  29  22  32 111\n```",
+    "fields": [
+      {
+        "name": "Team Stats",
+        "value": "**FG:** NO 39-87 (45%) vs LAL 43-84 (51%)\n**3PT:** NO 8-27 (30%) vs LAL 12-38 (32%)\n**FT:** NO 17-21 (81%) vs LAL 13-19 (68%)\n**REB / AST / TO:** NO 38/21/17 vs LAL 42/29/19\n**Paint / Fast Break:** NO 52/2 vs LAL 62/28"
+      },
+      {
+        "name": "New Orleans Pelicans Box Score",
+        "value": "```\nPLAYER           MIN PTS REB AST    FG   3PT  +/-\nZ. Williamson*    34  24   5   3  8-14   2-3   -2\nJ. Green*         30  21   6   4  8-17   0-4   +5\nJ. Fears*         30  14   1   5   5-9   2-3   -8\nM. Porter Jr.*    33  13   2   1  5-15  3-10   -3\nY. Missi*         17   6   8   1   3-5   0-0   -3\nD. Queen          24  14   7   3  7-14   0-2  -12\nS. Bey            23   5   3   1   2-6   1-3   -1\nT. Watford        16   4   4   2   1-2   0-0   +1\nB. McGowens       17   2   1   0   0-0   0-0   -7\nH. Jones          18   0   1   1   0-5   0-2  -10\nD. Jordan        DNP - Coach'S Decision\nT. Mann          DNP - Coach'S Decision\n```"
+      },
+      {
+        "name": "Los Angeles Lakers Box Score",
+        "value": "```\nPLAYER           MIN PTS REB AST    FG   3PT  +/-\nA. Reaves*        36  31   3  10 11-24   1-9   +5\nQ. Grimes*        40  19   8   5  6-12   5-9   +6\nJ. LaRavia*       29  15   8   3  6-11   2-5   +9\nW. Kessler*       34  10  10   2   5-6   0-0   +4\nM. Thybulle*      27   9   2   0   4-8   1-5  +17\nS. Mamukelashvil  22   9   3   1   4-9   0-3  -10\nC. Sexton         18   9   1   4   3-5   3-5   +8\nZ. Williams       17   4   3   3   2-6   0-2   -6\nA. Thiero         11   3   1   1   1-1   0-0  +12\nJ. Vanderbilt      4   2   3   0   1-2   0-0   -5\nK. Looney        DNP - Coach'S Decision\nC. Cooper        DNP - Coach'S Decision\nJ. Hardy         DNP - Coach'S Decision\nC. Carr          DNP - Coach'S Decision\n```"
+      },
+      {
+        "name": "Game Officials",
+        "value": "Brett Nansel, Ray Acosta, John Butler"
+      }
+    ],
+    "footer": {
+      "text": "* Starter  •  Shot chart filtered for: Austin Reaves"
+    }
+  },
+  "epl_match_stats": {
+    "color": 8141549,
+    "author": {
+      "name": "⚽ English Premier League • Football"
+    },
+    "title": "⚽ [English Premier League] Arsenal 4 - 1 AFC Bournemouth",
+    "description": "**Status:** Full Time (HT 1 - 1)\n**Possession:** 53.9% vs 46.1%\n**Shots (On Target):** 13 (8) vs 18 (3)\n**Pass Accuracy:** 422/494 (85%) vs 361/418 (86%)\n**Corners / Fouls / Cards:** 5 COR · 6 FLS · 0Y/0R vs 6 COR · 12 FLS · 1Y/0R",
+    "fields": [
+      {
+        "name": "Arsenal Goals",
+        "value": "• **Kai Havertz** 9' (Pen)\n• **Martin Ødegaard** 52' (Pen)\n• **Bruno Guimarães** 56'\n• **Martin Ødegaard** 75' *(ast: Christos Tzolis)*",
+        "inline": true
+      },
+      {
+        "name": "AFC Bournemouth Goals",
+        "value": "• **James Hill** 32' *(ast: Justin Kluivert)*",
+        "inline": true
+      },
+      {
+        "name": "ARS Starting XI",
+        "value": "**Formation:** 4-2-3-1\nDavid Raya (G), Gabriel Magalhães (CD-L), William Saliba (CD-R), Riccardo Calafiori (LB), Ben White (RB), Martin Ødegaard (AM), Bruno Guimarães (LM), Declan Rice (RM), Kai Havertz (F), Christos Tzolis (AM-L), Noni Madueke (AM-R)",
+        "inline": false
+      },
+      {
+        "name": "BOU Starting XI",
+        "value": "**Formation:** 4-2-3-1\nDjordje Petrovic (G), António Silva (CD-L), James Hill (CD-R), Adrien Truffert (LB), Adam Smith (RB), Justin Kluivert (AM), Alex Scott (LM), Tyler Adams (RM), Evanilson (F), Marcus Tavernier (AM-L), Rayan (AM-R)",
+        "inline": false
+      }
+    ],
+    "footer": {
+      "text": "Emirates Stadium • Attendance: 60,170"
+    },
+    "timestamp": "2026-12-13T14:00:00.000Z"
+  },
+  "lol_series_stats_full": {
+    "color": 959977,
+    "author": {
+      "name": "🎮 LoL Esports • Esports"
+    },
+    "title": "🎮 [2026 Worlds — Semifinals] BLG 3 - 1 T1 — Final Series",
+    "description": "Series complete. **Player of the Match:** **Bin** (BLG, 13/9/26 KDA, 57% KP).",
+    "fields": [
+      {
+        "name": "Game 1 — BLG (Blue) vs T1 (Red)",
+        "value": "**Winner:** BLG (30:25)\n**K/D/A:** BLG 18/6/52 vs T1 6/18/17\n**Gold:** BLG 62.0K vs T1 54.2K\n**Obj (T / D / B):** BLG 10/3/1 vs T1 3/1/0\n**Bans:** BLG [Lulu (露璐), Cassiopeia (卡莎碧雅), Olaf (歐拉夫), Alistar (亞歷斯塔), Seraphine (瑟菈紛)] | T1 [Renata Glasc (睿娜妲．格萊斯克), Ezreal (伊澤瑞爾), Jax (賈克斯), Lee Sin (李星), Jarvan IV (嘉文四世)]"
+      },
+      {
+        "name": "Game 2 — T1 (Blue) vs BLG (Red)",
+        "value": "**Winner:** T1 (32:15)\n**K/D/A:** T1 22/10/54 vs BLG 10/22/16\n**Gold:** T1 70.0K vs BLG 60.2K\n**Obj (T / D / B):** T1 10/5/2 vs BLG 2/0/0\n**Bans:** T1 [Renata Glasc (睿娜妲．格萊斯克), Ezreal (伊澤瑞爾), Jax (賈克斯), Galio (加里歐), Shen (慎)] | BLG [Lulu (露璐), Cassiopeia (卡莎碧雅), Vi (菲艾), Taliyah (塔莉雅), Annie (安妮)]"
+      },
+      {
+        "name": "Game 3 — BLG (Blue) vs T1 (Red)",
+        "value": "**Winner:** BLG (36:58)\n**K/D/A:** BLG 19/10/44 vs T1 10/19/29\n**Gold:** BLG 77.6K vs T1 68.3K\n**Obj (T / D / B):** BLG 11/4/2 vs T1 4/2/0\n**Bans:** BLG [Renata Glasc (睿娜妲．格萊斯克), Lulu (露璐), Jayce (杰西), Caitlyn (凱特琳), Viktor (維克特)] | T1 [Cassiopeia (卡莎碧雅), Vi (菲艾), Seraphine (瑟菈紛), Leona (雷歐娜), Bard (巴德)]"
+      },
+      {
+        "name": "Game 4 — T1 (Blue) vs BLG (Red)",
+        "value": "**Winner:** BLG (37:47)\n**K/D/A:** T1 9/21/23 vs BLG 21/9/58\n**Gold:** T1 68.8K vs BLG 77.7K\n**Obj (T / D / B):** T1 4/2/1 vs BLG 9/4/1\n**Bans:** T1 [Cassiopeia (卡莎碧雅), Vi (菲艾), Jayce (杰西), Kindred (鏡爪), Xin Zhao (趙信)] | BLG [Renata Glasc (睿娜妲．格萊斯克), Lulu (露璐), Anivia (艾妮維亞), Trundle (特朗德), Gragas (古拉格斯)]"
+      }
+    ]
+  },
+  "lol_series_stats_game1": {
+    "color": 959977,
+    "author": {
+      "name": "🎮 LoL Esports • Esports"
+    },
+    "title": "🎮 [2026 Worlds — Semifinals] BLG 3 - 1 T1 — Final Series",
+    "description": "Showing Game 1 stats and data graphic.",
+    "fields": [
+      {
+        "name": "Game 1 — BLG (Blue) vs T1 (Red)",
+        "value": "**Winner:** BLG (30:25)\n**K/D/A:** BLG 18/6/52 vs T1 6/18/17\n**Gold:** BLG 62.0K vs T1 54.2K\n**Obj (T / D / B):** BLG 10/3/1 vs T1 3/1/0\n**Bans:** BLG [Lulu (露璐), Cassiopeia (卡莎碧雅), Olaf (歐拉夫), Alistar (亞歷斯塔), Seraphine (瑟菈紛)] | T1 [Renata Glasc (睿娜妲．格萊斯克), Ezreal (伊澤瑞爾), Jax (賈克斯), Lee Sin (李星), Jarvan IV (嘉文四世)]"
+      }
+    ]
+  },
+  "valorant_series_stats_full": {
+    "color": 16729685,
+    "author": {
+      "name": "🎯 Valorant Esports • Esports"
+    },
+    "title": "🎯 [SEN City Classic 2026 — Main Event] 100 Thieves vs FNATIC — Series Breakdown",
+    "description": "**Status:** Final (BO3)\n**Series Score:** 100 Thieves **2 – 0** FNATIC\n**Veto:** FNC ban Haven; 100T ban Abyss; FNC pick Lotus; 100T pick Corrode; FNC ban Summit; 100T ban Pearl; Bind remains",
+    "footer": {
+      "text": "Valorant Esports • Source: VLR"
+    },
+    "fields": [
+      {
+        "name": "Maps",
+        "value": "**Map 1 (Lotus):** 100T **13–5** FNC (100T 8/5 • FNC 4/1) • 41:53\n**Map 2 (Corrode):** 100T **13–10** FNC (100T 7/6 • FNC 4/6) • 49:48"
+      },
+      {
+        "name": "Top Performers — Map 2 (Corrode)",
+        "value": "• **Asuna** (100T, Sage) — 266 ACS | 22/13/4 | 181 ADR\n• **Minny** (FNC, Viper) — 322 ACS | 26/16/4 | 210 ADR\n• **bang** (100T, Omen) — 206 ACS | 18/13/7 | 128 ADR"
+      },
+      {
+        "name": "Player of the Match (Series MVP)",
+        "value": "**Asuna** (100T) — 249 ACS • 156 ADR • 37/22/14 • Rating 1.45"
+      }
+    ],
+    "timestamp": "2026-12-20T18:30:00.000Z"
+  },
+  "valorant_series_stats_map1": {
+    "color": 16729685,
+    "author": {
+      "name": "🎯 Valorant Esports • Esports"
+    },
+    "title": "🎯 [SEN City Classic 2026 — Main Event] 100 Thieves vs FNATIC — Series Breakdown",
+    "description": "**Status:** Final (BO3)\n**Series Score:** 100 Thieves **2 – 0** FNATIC\n**Veto:** FNC ban Haven; 100T ban Abyss; FNC pick Lotus; 100T pick Corrode; FNC ban Summit; 100T ban Pearl; Bind remains",
+    "footer": {
+      "text": "Valorant Esports • Source: VLR"
+    },
+    "fields": [
+      {
+        "name": "Map 1 Summary",
+        "value": "**Map 1 (Lotus):** 100T **13–5** FNC (100T 8/5 • FNC 4/1) • 41:53"
+      },
+      {
+        "name": "Top Performers — Map 1 (Lotus)",
+        "value": "• **vora** (100T, Fade) — 177 ACS | 12/6/8 | 117 ADR\n• **Asuna** (100T, Omen) — 232 ACS | 15/9/10 | 130 ADR\n• **Timotino** (100T, Neon) — 231 ACS | 16/10/7 | 140 ADR"
+      }
+    ],
+    "timestamp": "2026-12-20T18:30:00.000Z"
+  },
+  "cs2_series_stats_full": {
+    "color": 14588725,
+    "author": {
+      "name": "💥 CS2 Esports • Esports"
+    },
+    "title": "💥 [PGL Major Singapore 2026] Natus Vincere vs FURIA — Series Breakdown",
+    "description": "**Status:** Final (BO5)\n**Series Score:** Natus Vincere **1 – 3** FURIA\n**Veto:** Anubis (Ban FUR) · Nuke (Ban NAVI) · Dust2 (Pick FUR) · Ancient (Pick NAVI) · Inferno (Pick FUR) · Cache (Pick NAVI) · Mirage (Decider)",
+    "footer": {
+      "text": "CS2 Esports • Source: DUST2"
+    },
+    "fields": [
+      {
+        "name": "Maps",
+        "value": "**Map 1 (Dust2):** NAVI **5–13** FUR (CT 2/T 3 • CT 3/T 10)\n**Map 2 (Ancient):** NAVI **7–13** FUR (CT 4/T 3 • CT 9/T 4)\n**Map 3 (Inferno):** NAVI **13–8** FUR (CT 8/T 5 • CT 4/T 4)\n**Map 4 (Cache):** NAVI **4–13** FUR (CT 1/T 3 • CT 9/T 4)"
+      },
+      {
+        "name": "Top Performers — Map 4 (Cache)",
+        "value": "• **KSCERATO** (FUR) — 1.97 R3.0 | 103.8 ADR | 15-8 | 88.2% KAST\n• **FalleN** (FUR) — 1.59 R3.0 | 94.2 ADR | 18-8 | 88.2% KAST\n• **yuurih** (FUR) — 1.29 R3.0 | 83.9 ADR | 13-7 | 82.4% KAST"
+      },
+      {
+        "name": "Player of the Match (Series MVP)",
+        "value": "**molodoy** (FUR) — 77-40 (+37) • 97.9 ADR • 76.8% KAST • Rating 1.55"
+      }
+    ],
+    "timestamp": "2026-12-13T10:45:00.000Z"
+  },
+  "cs2_series_stats_map3": {
+    "color": 14588725,
+    "author": {
+      "name": "💥 CS2 Esports • Esports"
+    },
+    "title": "💥 [PGL Major Singapore 2026] Natus Vincere vs FURIA — Series Breakdown",
+    "description": "**Status:** Final (BO5)\n**Series Score:** Natus Vincere **1 – 3** FURIA\n**Veto:** Anubis (Ban FUR) · Nuke (Ban NAVI) · Dust2 (Pick FUR) · Ancient (Pick NAVI) · Inferno (Pick FUR) · Cache (Pick NAVI) · Mirage (Decider)",
+    "footer": {
+      "text": "CS2 Esports • Source: DUST2"
+    },
+    "fields": [
+      {
+        "name": "Map 3 Summary",
+        "value": "**Map 3 (Inferno):** NAVI **13–8** FUR (CT 8/T 5 • CT 4/T 4)"
+      },
+      {
+        "name": "Top Performers — Map 3 (Inferno)",
+        "value": "• **makazze** (NAVI) — 2.23 R3.0 | 135.8 ADR | 23-13 | 90.5% KAST\n• **molodoy** (FUR) — 1.18 R3.0 | 79.5 ADR | 19-15 | 61.9% KAST\n• **iM** (NAVI) — 1.12 R3.0 | 58.1 ADR | 13-12 | 71.4% KAST"
+      }
+    ],
+    "timestamp": "2026-12-13T10:45:00.000Z"
+  }
+}

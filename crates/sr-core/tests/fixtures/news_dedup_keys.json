@@ -1,0 +1,173 @@
+{
+  "newsCases": [
+    {
+      "input": {
+        "league": "nba",
+        "itemKey": "news:41234567",
+        "url": "https://www.espn.com/nba/story/_/id/41234567/lakers-trade?utm_source=x&fbclid=abc&page=2&a=1",
+        "headline": "[BREAKING] Sources: Lakers acquire center — ESPN"
+      },
+      "normalizedUrl": "espn.com/nba/story/_/id/41234567/lakers-trade?a=1&page=2",
+      "normalizedHeadline": "lakers acquire center",
+      "espnArticleId": "41234567",
+      "fingerprintKeys": [
+        "news:41234567",
+        "fp:espn:41234567",
+        "fp:url:9ad6c41adbfdfc3c",
+        "fp:title:nba:44cb6acef7433ddc"
+      ]
+    },
+    {
+      "input": {
+        "league": "epl",
+        "itemKey": "epl_transfer:99887766",
+        "url": "https://espn.com/soccer/story/_/id/99887766?gclid=zzz&ref=rss/",
+        "headline": "Official: Arsenal sign striker’s “dream” target | Sky Sports"
+      },
+      "normalizedUrl": "espn.com/soccer/story/_/id/99887766",
+      "normalizedHeadline": "arsenal sign strikers dream target",
+      "espnArticleId": "99887766",
+      "fingerprintKeys": [
+        "epl_transfer:99887766",
+        "fp:espn:99887766",
+        "fp:url:1500e06a7825ac9b",
+        "fp:title:epl:57def3de49bf273a"
+      ]
+    },
+    {
+      "input": {
+        "league": "lol",
+        "itemKey": "lol:worlds-2026-blg",
+        "url": "https://lolesports.com/news/blg-advance/?oc=1&s=20&lang=en",
+        "headline": "Update: ||BLG|| advance to Worlds 2026 Grand Final - Riot Games"
+      },
+      "normalizedUrl": "lolesports.com/news/blg-advance?lang=en",
+      "normalizedHeadline": "blg advance to worlds 2026 grand final",
+      "espnArticleId": null,
+      "fingerprintKeys": [
+        "lol:worlds-2026-blg",
+        "fp:url:124d7b5b07decedc",
+        "fp:title:lol:30b03b7a4ad047fa"
+      ]
+    },
+    {
+      "input": {
+        "league": "valorant",
+        "itemKey": "val:masters-100t",
+        "url": "https://www.vlr.gg/803557/100t-vs-fnc?share_id=123&_ga=456",
+        "headline": "Report: 100 Thieves sweep FNATIC at Masters"
+      },
+      "normalizedUrl": "vlr.gg/803557/100t-vs-fnc",
+      "normalizedHeadline": "100 thieves sweep fnatic at masters",
+      "espnArticleId": null,
+      "fingerprintKeys": [
+        "val:masters-100t",
+        "fp:url:f4b73832571422d1",
+        "fp:title:valorant:4c9c8ba1d5b4a064"
+      ]
+    },
+    {
+      "input": {
+        "league": "cs2",
+        "itemKey": "cs2:pgl-furia",
+        "url": "https://www.dust2.us/news/55555/furia-win-major",
+        "headline": "Short Title"
+      },
+      "normalizedUrl": "dust2.us/news/55555/furia-win-major",
+      "normalizedHeadline": "short title",
+      "espnArticleId": null,
+      "fingerprintKeys": [
+        "cs2:pgl-furia",
+        "fp:url:21627ccbd12760d9"
+      ]
+    }
+  ],
+  "transactionCases": [
+    {
+      "input": {
+        "teamId": "lal",
+        "description": "Signed Austin Reaves. Waived Player X;",
+        "publishedAt": "2026-12-15T12:00:00.000Z"
+      },
+      "clauses": [
+        "signed austin reaves",
+        "waived player x"
+      ],
+      "clauseKeys": [
+        "fp:tx_clause:lal:79d190ed27733831",
+        "fp:tx_clause:lal:51d1687d586a9e11"
+      ]
+    },
+    {
+      "input": {
+        "teamId": "lal",
+        "description": "Signed Austin Reaves!",
+        "publishedAt": "2026-12-14T12:00:00.000Z"
+      },
+      "clauses": [
+        "signed austin reaves"
+      ],
+      "clauseKeys": [
+        "fp:tx_clause:lal:79d190ed27733831"
+      ]
+    },
+    {
+      "input": {
+        "teamId": "bos",
+        "description": "Traded draft pick for guard.",
+        "publishedAt": "2026-12-15T10:00:00.000Z"
+      },
+      "clauses": [
+        "traded draft pick for guard"
+      ],
+      "clauseKeys": [
+        "fp:tx_clause:bos:a6bbf3e29f9eb1f4"
+      ]
+    },
+    {
+      "input": {
+        "teamId": null,
+        "description": "League announces schedule update.",
+        "publishedAt": "2026-12-01T00:00:00.000Z"
+      },
+      "clauses": [
+        "league announces schedule update"
+      ],
+      "clauseKeys": [
+        "fp:tx_clause:nba:25580be9c02ecf03"
+      ]
+    }
+  ],
+  "deduplicatedTransactions": [
+    {
+      "teamId": "lal",
+      "description": "Signed Austin Reaves. Waived Player X;",
+      "publishedAt": "2026-12-15T12:00:00.000Z"
+    },
+    {
+      "teamId": "bos",
+      "description": "Traded draft pick for guard.",
+      "publishedAt": "2026-12-15T10:00:00.000Z"
+    },
+    {
+      "teamId": null,
+      "description": "League announces schedule update.",
+      "publishedAt": "2026-12-01T00:00:00.000Z"
+    }
+  ],
+  "xmlInput": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel><title>Test</title>\n  <item><title><![CDATA[Lakers &amp; Celtics &#39;Classic&#39;]]></title><link>https://example.com/1</link><pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate><guid>id-1</guid></item>\n  <item><title>Arsenal&#x27;s 4-1 Win</title><link>https://example.com/2</link><pubDate>Tue, 15 Dec 2026 12:00:00 GMT</pubDate></item>\n</channel></rss>",
+  "xmlParsed": [
+    {
+      "title": "Arsenal's 4-1 Win",
+      "url": "https://example.com/2",
+      "publishedRaw": "Tue, 15 Dec 2026 12:00:00 GMT",
+      "id": "https://example.com/2"
+    },
+    {
+      "title": "Lakers & Celtics 'Classic'",
+      "url": "https://example.com/1",
+      "publishedRaw": "Tue, 15 Dec 2026 10:00:00 GMT",
+      "id": "id-1"
+    }
+  ]
+}

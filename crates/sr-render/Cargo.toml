@@ -1,0 +1,16 @@
+[package]
+name = "sr-render"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+crc32fast.workspace = true
+fdeflate.workspace = true
+resvg.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[[test]]
+name = "worker_pool"
+harness = false
