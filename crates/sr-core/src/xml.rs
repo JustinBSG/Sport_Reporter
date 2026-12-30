@@ -1022,8 +1022,7 @@ fn eq_ci_4(bytes: &[u8], lower: &[u8; 4]) -> bool {
 
 #[inline]
 fn eq_ci_5(bytes: &[u8], lower: &[u8; 5]) -> bool {
-    eq_ci_4(&bytes[..4], &[lower[0], lower[1], lower[2], lower[3]])
-        && (bytes[4] | 0x20) == lower[4]
+    eq_ci_4(&bytes[..4], &[lower[0], lower[1], lower[2], lower[3]]) && (bytes[4] | 0x20) == lower[4]
 }
 
 #[inline]
@@ -1200,17 +1199,17 @@ fn scan_rss_item(block: &str) -> (Option<&str>, Option<&str>, Option<&str>, Opti
     (title, link, pub_date, guid)
 }
 
+type AtomEntrySlices<'a> = (
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+);
+
 /// Single-pass scanner for Atom `<entry>` blocks extracting first occurrences of
 /// `title`, `link`, `updated`, `published`, and `id`.
-fn scan_atom_entry(
-    block: &str,
-) -> (
-    Option<&str>,
-    Option<&str>,
-    Option<&str>,
-    Option<&str>,
-    Option<&str>,
-) {
+fn scan_atom_entry(block: &str) -> AtomEntrySlices<'_> {
     const BIT_TITLE: u8 = 1 << 0;
     const BIT_LINK: u8 = 1 << 1;
     const BIT_UPDATED: u8 = 1 << 2;
@@ -1685,7 +1684,10 @@ mod tests {
         let atom_entries = parse_rss_or_atom_entries(atom, 10);
         assert_eq!(atom_entries.len(), 2);
         assert_eq!(atom_entries[0].title, "Gamma");
-        assert_eq!(atom_entries[0].url.as_deref(), Some("https://example.com/g"));
+        assert_eq!(
+            atom_entries[0].url.as_deref(),
+            Some("https://example.com/g")
+        );
         assert_eq!(atom_entries[0].id, "https://example.com/g");
         assert_eq!(atom_entries[1].title, "Alpha & Beta");
         assert_eq!(
@@ -1723,10 +1725,7 @@ mod tests {
             decode_xml_entities("&#32;  foo &#10; &#xA0; bar &amp; &#32;"),
             "foo bar &"
         );
-        assert_eq!(
-            decode_xml_entities("&a\u{00a0} b&amp;c  d"),
-            "&a b&c d"
-        );
+        assert_eq!(decode_xml_entities("&a\u{00a0} b&amp;c  d"), "&a b&c d");
         assert_eq!(
             decode_xml_entities("12345678 &amp;  90123456\t&apos;x&apos; &"),
             "12345678 & 90123456 'x' &"
@@ -1735,10 +1734,7 @@ mod tests {
             decode_xml_entities("foo &amp;bar\x01baz"),
             "foo &bar\x01baz"
         );
-        assert_eq!(
-            decode_xml_entities("foo &amp;bar &amp;"),
-            "foo &bar &"
-        );
+        assert_eq!(decode_xml_entities("foo &amp;bar &amp;"), "foo &bar &");
         assert_eq!(
             decode_xml_entities("  <![CDATA[a &amp; b]]>  "),
             "<![CDATA[a & b]]>"

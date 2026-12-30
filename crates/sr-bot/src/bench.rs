@@ -363,7 +363,9 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     drop(jobs);
     let batch_worker_pid = pool.worker_pid();
     let batch_main_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
-    let batch_worker_ws = batch_worker_pid.and_then(get_process_rss_bytes).unwrap_or(0);
+    let batch_worker_ws = batch_worker_pid
+        .and_then(get_process_rss_bytes)
+        .unwrap_or(0);
 
     let t_idle_wait = Instant::now();
     let deadline = t_idle_wait + Duration::from_millis(idle_ms.saturating_add(10_000));

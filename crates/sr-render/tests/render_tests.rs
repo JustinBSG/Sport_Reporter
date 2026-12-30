@@ -250,7 +250,10 @@ fn fast_png_encoder_handles_opaque_rgb24_and_translucent_rgba32() {
     encode_pixmap_fast(opaque.as_ref(), RowFilter::Sub, &mut row_buf, &mut out)
         .expect("encode opaque");
     assert_eq!(&out[..8], &PNG_MAGIC);
-    assert_eq!(out[25], 2, "opaque pixmap must encode as RGB24 (color_type=2)");
+    assert_eq!(
+        out[25], 2,
+        "opaque pixmap must encode as RGB24 (color_type=2)"
+    );
     let dec = tiny_skia::Pixmap::decode_png(&out).expect("decode opaque");
     assert_eq!(dec.data(), opaque.data());
 
@@ -317,7 +320,11 @@ fn hidden_full_bleed_rect_clears_reused_pixmap_and_malformed_batch_count_errors(
     let _ = engine.svg_to_png(solid_red).expect("first render");
     let png = engine.svg_to_png(hidden_bg).expect("second render");
     let dec = tiny_skia::Pixmap::decode_png(&png).expect("decode second render");
-    assert_eq!(dec.pixel(600, 337).unwrap().alpha(), 0, "hidden full-bleed rect must not leak previous pixmap");
+    assert_eq!(
+        dec.pixel(600, 337).unwrap().alpha(),
+        0,
+        "hidden full-bleed rect must not leak previous pixmap"
+    );
 
     // Malformed OP_RENDER_BATCH with huge count must return WorkerIo instead of OOM.
     let mut frame = Vec::new();
@@ -423,7 +430,13 @@ fn render_engine_seq_and_batch_are_bit_exact_vs_resvg_reference() {
         let dec = tiny_skia::Pixmap::decode_png(&seq_png).expect("decode seq png");
         let mut diff_px = 0usize;
         let mut max_delta = 0u8;
-        for (a, b) in dec.data().chunks_exact(4).zip(ref_pm.data().chunks_exact(4)) {
+        for (a, b) in dec
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(ref_pm.data().as_chunks::<4>().0.iter())
+        {
             if a != b {
                 diff_px += 1;
                 for c in 0..4 {

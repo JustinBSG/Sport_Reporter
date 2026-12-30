@@ -51,9 +51,9 @@ Copy-Item .env.example .env
 .\target\release\sport-reporter.exe
 
 # Preview live API formatting & spoiler safety (append --dry-run to print JSON without posting)
-.\target\release\sport-reporter.exe --preview nba-lakers --dry-run
-.\target\release\sport-reporter.exe --preview epl-arsenal --dry-run
-.\target\release\sport-reporter.exe --preview lol-worlds --dry-run
+.\target\release\sport-reporter.exe --preview nba-graphs 401910114 --dry-run
+.\target\release\sport-reporter.exe --preview epl-graphs 401878746 --dry-run
+.\target\release\sport-reporter.exe --preview lol-graphs 115660540726095121 --dry-run
 .\target\release\sport-reporter.exe --preview valorant --dry-run
 .\target\release\sport-reporter.exe --preview cs2 --dry-run
 
@@ -74,19 +74,20 @@ Copy-Item .env.example .env
 
 Measured against the compiled Tier 1 Node.js (`v22.23.2`, `win32-x64`) build using the same offline fixture corpus and `20s` worker idle timeout (`sport-reporter.exe --bench fixtures`, stripped `x86_64-pc-windows-gnu` release binary):
 
-| Metric | Tier 1 Node.js | Rust Release (`sport-reporter`) | Change |
+| Metric | Tier 1 Node.js | Rust Release (`v3.0.0`) | Change |
 |---|---:|---:|---|
-| Startup init | `398.31 ms` | `0.02 ms` | Much faster |
-| Idle RSS | `84.98 MiB` | `6.83 MiB` | **12.4× lower** |
-| 8-chart burst cold render | `80.25 ms` | `24.01 ms` | **3.3× faster** |
-| 8-chart burst warm mean | `72.45 ms` | `30.90 ms` | **2.4× faster** |
-| 8-chart burst total | `587.38 ms` | `240.32 ms` | **2.4× faster** |
-| Combined burst peak RSS (main + worker) | `160.52 MiB` | `27.46 MiB` | **5.8× lower** |
-| Post-20s idle exit main RSS | `71.48 MiB` | `16.17 MiB` | **4.4× lower** |
-| 100× parse — RSS/XML (`2,000` items) | `9.14 ms` | `3.10 ms` | **2.9× faster** |
-| 100× parse — NBA typed parse + summarize | `255.69 ms` | `60.77 ms` | **4.2× faster** |
-| 100× parse — EPL typed parse + summarize | `246.35 ms` | `65.84 ms` | **3.7× faster** |
-| Release binary size (stripped) | N/A | `22.69 MiB` | Windows GNU; Linux container typically comparable |
+| Startup init | `398.31 ms` | `0.01 ms` | Near-instant |
+| Idle RSS | `84.98 MiB` | `7.30 MiB` | **11.6× lower** |
+| 8-chart burst cold render | `80.25 ms` | `15.27 ms` | **5.3× faster** |
+| 8-chart burst warm mean | `72.45 ms` | `6.77 ms` | **10.7× faster** |
+| 8-chart burst sequential total | `587.38 ms` | `62.69 ms` | **9.4× faster** |
+| 8-chart burst concurrent batch | N/A | `27.28 ms` | Parallel batch IPC |
+| Combined burst peak RSS (main + worker) | `160.52 MiB` | `39.16 MiB` | **4.1× lower** |
+| Post-20s idle exit main RSS | `71.48 MiB` | `22.72 MiB` | **3.1× lower** |
+| 100× parse — RSS/XML (`2,000` items) | `9.14 ms` | `0.50 ms` | **18.3× faster** |
+| 100× parse — NBA typed parse + summarize | `255.69 ms` | `17.84 ms` | **14.3× faster** |
+| 100× parse — EPL typed parse + summarize | `246.35 ms` | `21.15 ms` | **11.6× faster** |
+| Release binary size (stripped) | N/A | `22.29 MiB` | Windows GNU (`fat` LTO) |
 
 ### Projected Railway Hobby monthly credits
 
@@ -100,7 +101,7 @@ Measured against the compiled Tier 1 Node.js (`v22.23.2`, `win32-x64`) build usi
 
 ## Documentation
 
-Historical release notes (`v1.1.0`–`v2.6.1`), design specs, and testing checklists live under [`docs/`](docs/):
+Historical release notes (`v1.1.0`–`v3.0.0`), design specs, and testing checklists live under [`docs/`](docs/):
 
 - [Deployment and setup guide](docs/deployment.md)
 - [Codebase reference](docs/codebase.md)

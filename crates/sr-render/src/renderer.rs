@@ -98,10 +98,10 @@ impl RenderEngine {
             return svgs.iter().map(|svg| self.svg_to_png(svg)).collect();
         }
 
-        let slots: Vec<Mutex<Option<Result<Vec<u8>, RenderError>>>> =
-            (0..svgs.len()).map(|_| Mutex::new(None)).collect();
+        type RenderSlot = Mutex<Option<Result<Vec<u8>, RenderError>>>;
+        let slots: Vec<RenderSlot> = (0..svgs.len()).map(|_| Mutex::new(None)).collect();
 
-        let chunk_size = self.band_pool.lanes().min(8).max(1);
+        let chunk_size = self.band_pool.lanes().clamp(1, 8);
         for chunk_start in (0..svgs.len()).step_by(chunk_size) {
             let chunk_end = (chunk_start + chunk_size).min(svgs.len());
             let count = chunk_end - chunk_start;
@@ -121,7 +121,9 @@ impl RenderEngine {
             .map(|slot| {
                 slot.into_inner()
                     .unwrap_or_else(|e| e.into_inner())
-                    .unwrap_or_else(|| Err(RenderError::WorkerIo("missing batch result".to_owned())))
+                    .unwrap_or_else(|| {
+                        Err(RenderError::WorkerIo("missing batch result".to_owned()))
+                    })
             })
             .collect()
     }
@@ -231,7 +233,8 @@ impl RenderEngine {
                 continue;
             }
             let start = i;
-            while i < children.len() && prepared[i].is_none() && !has_non_solid_paint(&children[i]) {
+            while i < children.len() && prepared[i].is_none() && !has_non_solid_paint(&children[i])
+            {
                 i += 1;
             }
             let run = &children[start..i];
@@ -449,11 +452,7 @@ fn render_node_full_canvas(node: &usvg::Node, pixmap: &mut tiny_skia::PixmapMut<
     }
 }
 
-fn stroke_degenerate_path(
-    path: &usvg::Path,
-    band_top: f32,
-    pixmap: &mut tiny_skia::PixmapMut<'_>,
-) {
+fn stroke_degenerate_path(path: &usvg::Path, band_top: f32, pixmap: &mut tiny_skia::PixmapMut<'_>) {
     if !path.is_visible() {
         return;
     }

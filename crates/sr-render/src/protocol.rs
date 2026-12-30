@@ -107,9 +107,11 @@ pub fn encode_batch_request(id: u32, svgs: &[&str]) -> Result<Vec<u8>, RenderErr
 }
 
 /// Decodes a batch render request payload (starting after `[op][id]`).
-pub(crate) fn decode_batch_payload<'a>(payload: &'a [u8]) -> Result<Vec<&'a str>, RenderError> {
+pub(crate) fn decode_batch_payload(payload: &[u8]) -> Result<Vec<&str>, RenderError> {
     if payload.len() < 4 {
-        return Err(RenderError::WorkerIo("batch request missing count".to_owned()));
+        return Err(RenderError::WorkerIo(
+            "batch request missing count".to_owned(),
+        ));
     }
     let count = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]) as usize;
     if count > (payload.len() - 4) / 4 {
@@ -121,7 +123,9 @@ pub(crate) fn decode_batch_payload<'a>(payload: &'a [u8]) -> Result<Vec<&'a str>
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
         if offset + 4 > payload.len() {
-            return Err(RenderError::WorkerIo("truncated batch SVG length".to_owned()));
+            return Err(RenderError::WorkerIo(
+                "truncated batch SVG length".to_owned(),
+            ));
         }
         let len = u32::from_le_bytes([
             payload[offset],
@@ -131,7 +135,9 @@ pub(crate) fn decode_batch_payload<'a>(payload: &'a [u8]) -> Result<Vec<&'a str>
         ]) as usize;
         offset += 4;
         if offset + len > payload.len() {
-            return Err(RenderError::WorkerIo("truncated batch SVG payload".to_owned()));
+            return Err(RenderError::WorkerIo(
+                "truncated batch SVG payload".to_owned(),
+            ));
         }
         let svg = std::str::from_utf8(&payload[offset..offset + len])
             .map_err(|err| RenderError::WorkerIo(format!("invalid batch SVG UTF-8: {err}")))?;
@@ -139,7 +145,9 @@ pub(crate) fn decode_batch_payload<'a>(payload: &'a [u8]) -> Result<Vec<&'a str>
         offset += len;
     }
     if offset != payload.len() {
-        return Err(RenderError::WorkerIo("trailing bytes in batch request".to_owned()));
+        return Err(RenderError::WorkerIo(
+            "trailing bytes in batch request".to_owned(),
+        ));
     }
     Ok(out)
 }
@@ -150,7 +158,9 @@ pub(crate) fn decode_batch_response_payload(
     expected_count: usize,
 ) -> Result<Vec<Vec<u8>>, RenderError> {
     if payload.len() < 4 {
-        return Err(RenderError::WorkerIo("batch response missing count".to_owned()));
+        return Err(RenderError::WorkerIo(
+            "batch response missing count".to_owned(),
+        ));
     }
     let count = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]) as usize;
     if count != expected_count {
@@ -167,7 +177,9 @@ pub(crate) fn decode_batch_response_payload(
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
         if offset + 5 > payload.len() {
-            return Err(RenderError::WorkerIo("truncated batch item header".to_owned()));
+            return Err(RenderError::WorkerIo(
+                "truncated batch item header".to_owned(),
+            ));
         }
         let item_status = payload[offset];
         let len = u32::from_le_bytes([
@@ -178,15 +190,18 @@ pub(crate) fn decode_batch_response_payload(
         ]) as usize;
         offset += 5;
         if offset + len > payload.len() {
-            return Err(RenderError::WorkerIo("truncated batch item payload".to_owned()));
+            return Err(RenderError::WorkerIo(
+                "truncated batch item payload".to_owned(),
+            ));
         }
         let bytes = &payload[offset..offset + len];
         offset += len;
         match item_status {
             STATUS_OK => out.push(bytes.to_vec()),
             STATUS_ERROR => {
-                let msg = std::str::from_utf8(bytes)
-                    .map_err(|err| RenderError::WorkerIo(format!("invalid batch error UTF-8: {err}")))?;
+                let msg = std::str::from_utf8(bytes).map_err(|err| {
+                    RenderError::WorkerIo(format!("invalid batch error UTF-8: {err}"))
+                })?;
                 return Err(RenderError::WorkerError(msg.to_owned()));
             }
             other => {
@@ -197,7 +212,9 @@ pub(crate) fn decode_batch_response_payload(
         }
     }
     if offset != payload.len() {
-        return Err(RenderError::WorkerIo("trailing bytes in batch response".to_owned()));
+        return Err(RenderError::WorkerIo(
+            "trailing bytes in batch response".to_owned(),
+        ));
     }
     Ok(out)
 }

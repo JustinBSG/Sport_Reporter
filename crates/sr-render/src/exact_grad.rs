@@ -208,7 +208,20 @@ impl<'a> ExactPathFill<'a> {
                 render_solid_unmasked(region, stride, ry0, ry1, x0, x1, *r, *g, *b, *a, *opaque);
             }
             (FillPaint::Solid { r, g, b, a, .. }, Some(mask)) => {
-                render_solid_masked(region, stride, mask, mask_stride, ry0, ry1, x0, x1, *r, *g, *b, *a);
+                render_solid_masked(
+                    region,
+                    stride,
+                    mask,
+                    mask_stride,
+                    ry0,
+                    ry1,
+                    x0,
+                    x1,
+                    *r,
+                    *g,
+                    *b,
+                    *a,
+                );
             }
             (
                 FillPaint::Linear {
@@ -383,7 +396,7 @@ fn div255(v: u16) -> u16 {
 
 #[inline(always)]
 fn normalize_f32(v: f32) -> f32 {
-    v.max(0.0).min(1.0)
+    v.clamp(0.0, 1.0)
 }
 
 #[inline(always)]
@@ -436,7 +449,7 @@ fn render_solid_unmasked(
         let px = [r as u8, g as u8, b as u8, 255u8];
         for y in ry0..ry1 {
             let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
-            for dst in row[x0 * 4..x1 * 4].chunks_exact_mut(4) {
+            for dst in row[x0 * 4..x1 * 4].as_chunks_mut::<4>().0 {
                 dst.copy_from_slice(&px);
             }
         }
@@ -444,7 +457,7 @@ fn render_solid_unmasked(
         let inv_a = 255u16 - a;
         for y in ry0..ry1 {
             let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
-            for dst in row[x0 * 4..x1 * 4].chunks_exact_mut(4) {
+            for dst in row[x0 * 4..x1 * 4].as_chunks_mut::<4>().0 {
                 dst[0] = (r + div255(dst[0] as u16 * inv_a)) as u8;
                 dst[1] = (g + div255(dst[1] as u16 * inv_a)) as u8;
                 dst[2] = (b + div255(dst[2] as u16 * inv_a)) as u8;
@@ -474,7 +487,7 @@ fn render_solid_masked(
         let mrow = &mask[y * mask_stride + x0..y * mask_stride + x1];
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (&cov, dst) in mrow.iter().zip(slice.chunks_exact_mut(4)) {
+        for (&cov, dst) in mrow.iter().zip(slice.as_chunks_mut::<4>().0.iter_mut()) {
             if cov == 0 {
                 continue;
             }
@@ -518,7 +531,7 @@ fn render_linear_2_unmasked(
         let y_kx_tx = yf * ts.kx + ts.tx;
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, dst) in slice.chunks_exact_mut(4).enumerate() {
+        for (i, dst) in slice.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let xf = (x0 + i) as f32 + 0.5;
             let mut t = xf * ts.sx + y_kx_tx;
             if clamp_pad {
@@ -555,7 +568,11 @@ fn render_linear_2_masked(
         let mrow = &mask[y * mask_stride + x0..y * mask_stride + x1];
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, (&cov, dst)) in mrow.iter().zip(slice.chunks_exact_mut(4)).enumerate() {
+        for (i, (&cov, dst)) in mrow
+            .iter()
+            .zip(slice.as_chunks_mut::<4>().0.iter_mut())
+            .enumerate()
+        {
             if cov == 0 {
                 continue;
             }
@@ -594,15 +611,15 @@ fn render_linear_multi_unmasked(
         let y_kx_tx = yf * ts.kx + ts.tx;
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, dst) in slice.chunks_exact_mut(4).enumerate() {
+        for (i, dst) in slice.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let xf = (x0 + i) as f32 + 0.5;
             let mut t = xf * ts.sx + y_kx_tx;
             if clamp_pad {
                 t = normalize_f32(t);
             }
             let mut idx = 0usize;
-            for k in 1..len {
-                idx += usize::from(t >= t_values[k]);
+            for &tv in t_values.iter().take(len).skip(1) {
+                idx += usize::from(t >= tv);
             }
             let f = factors[idx];
             let bi = biases[idx];
@@ -639,7 +656,11 @@ fn render_linear_multi_masked(
         let mrow = &mask[y * mask_stride + x0..y * mask_stride + x1];
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, (&cov, dst)) in mrow.iter().zip(slice.chunks_exact_mut(4)).enumerate() {
+        for (i, (&cov, dst)) in mrow
+            .iter()
+            .zip(slice.as_chunks_mut::<4>().0.iter_mut())
+            .enumerate()
+        {
             if cov == 0 {
                 continue;
             }
@@ -649,8 +670,8 @@ fn render_linear_multi_masked(
                 t = normalize_f32(t);
             }
             let mut idx = 0usize;
-            for k in 1..len {
-                idx += usize::from(t >= t_values[k]);
+            for &tv in t_values.iter().take(len).skip(1) {
+                idx += usize::from(t >= tv);
             }
             let f = factors[idx];
             let bi = biases[idx];
@@ -685,7 +706,7 @@ fn render_radial_multi_unmasked(
         let y_sy_ty = yf * ts.sy + ts.ty;
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, dst) in slice.chunks_exact_mut(4).enumerate() {
+        for (i, dst) in slice.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let xf = (x0 + i) as f32 + 0.5;
             let nx = xf * ts.sx + y_kx_tx;
             let ny = xf * ts.ky + y_sy_ty;
@@ -694,8 +715,8 @@ fn render_radial_multi_unmasked(
                 t = normalize_f32(t);
             }
             let mut idx = 0usize;
-            for k in 1..len {
-                idx += usize::from(t >= t_values[k]);
+            for &tv in t_values.iter().take(len).skip(1) {
+                idx += usize::from(t >= tv);
             }
             let f = factors[idx];
             let bi = biases[idx];
@@ -729,7 +750,7 @@ fn render_radial_generic(
         let y_sy_ty = yf * ts.sy + ts.ty;
         let row = &mut region[(y - ry0) * stride..(y - ry0 + 1) * stride];
         let slice = &mut row[x0 * 4..x1 * 4];
-        for (i, dst) in slice.chunks_exact_mut(4).enumerate() {
+        for (i, dst) in slice.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let cov = match mask {
                 Some(m) => {
                     let c = m[y * mask_stride + x0 + i];
@@ -756,8 +777,8 @@ fn render_radial_generic(
                     biases,
                 } => {
                     let mut idx = 0usize;
-                    for k in 1..*len {
-                        idx += usize::from(t >= t_values[k]);
+                    for &tv in t_values.iter().take(*len).skip(1) {
+                        idx += usize::from(t >= tv);
                     }
                     (factors[idx], biases[idx])
                 }
@@ -814,13 +835,7 @@ pub(crate) fn try_prepare_path_fill<'a>(
                     div255(c.blue as u16 * a),
                 )
             };
-            FillPaint::Solid {
-                r,
-                g,
-                b,
-                a,
-                opaque,
-            }
+            FillPaint::Solid { r, g, b, a, opaque }
         }
         usvg::Paint::LinearGradient(lg) => prepare_linear(lg, fill.opacity())?,
         usvg::Paint::RadialGradient(rg) => prepare_radial(rg, fill.opacity())?,

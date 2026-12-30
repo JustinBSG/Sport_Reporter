@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "sr-bot"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2061,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "sr-core"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2078,7 +2078,7 @@ dependencies = [
 
 [[package]]
 name = "sr-cs2"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2095,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "sr-db"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "sr-engine"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "regex",
@@ -2127,7 +2127,7 @@ dependencies = [
 
 [[package]]
 name = "sr-epl"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "percent-encoding",
@@ -2143,7 +2143,7 @@ dependencies = [
 
 [[package]]
 name = "sr-lol"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "percent-encoding",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "sr-nba"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "percent-encoding",
@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "sr-render"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "crc32fast",
  "fdeflate",
@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "sr-valorant"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",

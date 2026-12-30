@@ -15,7 +15,7 @@ members = [
 
 [workspace.package]
 edition = "2021"
-version = "0.1.0"
+version = "3.0.0"
 publish = false
 
 [workspace.dependencies]
@@ -31,7 +31,7 @@ sr-cs2 = { path = "crates/sr-cs2" }
 sr-engine = { path = "crates/sr-engine" }
 
 # Verified external dependencies (cross-platform rustls, no native-tls)
-tokio = { version = "1.55.1", features = ["full"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "io-util", "net", "process", "signal", "sync", "time"] }
 reqwest = { version = "0.13.6", default-features = false, features = ["rustls", "charset", "http2", "system-proxy", "json", "gzip", "brotli", "deflate"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 resvg = "0.51.0"
@@ -55,7 +55,7 @@ mimalloc = "3.7.3"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
 panic = "abort"

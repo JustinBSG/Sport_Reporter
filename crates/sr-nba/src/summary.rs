@@ -131,13 +131,8 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for FirstItem<T> {
 }
 
 /// Deserializes only `participants[0].athlete.id` without allocating a `Vec<RawParticipant>`.
+#[derive(Default)]
 struct FirstParticipantId<'a>(Option<BorrowedStrOrNum<'a>>);
-
-impl<'a> Default for FirstParticipantId<'a> {
-    fn default() -> Self {
-        Self(None)
-    }
-}
 
 impl<'de: 'a, 'a> Deserialize<'de> for FirstParticipantId<'a> {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
@@ -461,13 +456,8 @@ struct RawAthleteInfo<'a> {
     position: Option<RawPos<'a>>,
 }
 
+#[derive(Default)]
 struct BorrowedStrOrNumVec<'a>(Vec<BorrowedStrOrNum<'a>>);
-
-impl<'a> Default for BorrowedStrOrNumVec<'a> {
-    fn default() -> Self {
-        Self(Vec::new())
-    }
-}
 
 impl<'de: 'a, 'a> Deserialize<'de> for BorrowedStrOrNumVec<'a> {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
@@ -800,7 +790,10 @@ fn parse_team_stats(stats_list: &[RawTeamStatItem<'_>]) -> NbaTeamBoxStats {
     let mut lead_changes: Option<&str> = None;
 
     for s in stats_list {
-        let val = s.display_value.as_ref().map_or("", BorrowedStrOrNum::as_str);
+        let val = s
+            .display_value
+            .as_ref()
+            .map_or("", BorrowedStrOrNum::as_str);
         match s.name.as_str() {
             "fieldGoalsMade-fieldGoalsAttempted" => fg = Some(val),
             "fieldGoalPct" => fg_pct = Some(val),
@@ -1061,7 +1054,9 @@ mod fast_nba {
                         while w < 8 {
                             let mw = self.masks[w];
                             if mw != 0 {
-                                return Some(self.mask_base + (w << 6) + mw.trailing_zeros() as usize);
+                                return Some(
+                                    self.mask_base + (w << 6) + mw.trailing_zeros() as usize,
+                                );
                             }
                             w += 1;
                         }
@@ -1166,7 +1161,11 @@ mod fast_nba {
         }
 
         #[inline]
-        fn read_str_tail(&mut self, start: usize, mut p: usize) -> Result<Cow<'a, str>, &'static str> {
+        fn read_str_tail(
+            &mut self,
+            start: usize,
+            mut p: usize,
+        ) -> Result<Cow<'a, str>, &'static str> {
             let bytes = self.bytes;
             let len = bytes.len();
             while p < len {
@@ -1189,7 +1188,11 @@ mod fast_nba {
         }
 
         #[cold]
-        fn read_str_escaped(&mut self, start: usize, first_bs: usize) -> Result<Cow<'a, str>, &'static str> {
+        fn read_str_escaped(
+            &mut self,
+            start: usize,
+            first_bs: usize,
+        ) -> Result<Cow<'a, str>, &'static str> {
             let bytes = self.bytes;
             let len = bytes.len();
             let mut out = String::with_capacity((first_bs - start) + 32);
@@ -1201,14 +1204,18 @@ mod fast_nba {
                 let c = bytes[p];
                 if c == b'"' {
                     if seg_start < p {
-                        out.push_str(unsafe { std::str::from_utf8_unchecked(&bytes[seg_start..p]) });
+                        out.push_str(unsafe {
+                            std::str::from_utf8_unchecked(&bytes[seg_start..p])
+                        });
                     }
                     self.pos = p + 1;
                     return Ok(Cow::Owned(out));
                 }
                 if c == b'\\' {
                     if seg_start < p {
-                        out.push_str(unsafe { std::str::from_utf8_unchecked(&bytes[seg_start..p]) });
+                        out.push_str(unsafe {
+                            std::str::from_utf8_unchecked(&bytes[seg_start..p])
+                        });
                     }
                     p += 1;
                     let esc = *bytes.get(p).ok_or("unterminated JSON escape")?;
@@ -1237,7 +1244,8 @@ mod fast_nba {
                                 }
                                 let cp = 0x10000
                                     + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
-                                let ch = char::from_u32(cp).ok_or("invalid surrogate code point")?;
+                                let ch =
+                                    char::from_u32(cp).ok_or("invalid surrogate code point")?;
                                 out.push(ch);
                             } else if (0xDC00..=0xDFFF).contains(&code) {
                                 return Err("unexpected low surrogate in JSON string");
@@ -1282,7 +1290,10 @@ mod fast_nba {
         }
 
         #[inline]
-        fn scan_number_end(&self, start: usize) -> Result<(usize, bool, bool, i64, usize), &'static str> {
+        fn scan_number_end(
+            &self,
+            start: usize,
+        ) -> Result<(usize, bool, bool, i64, usize), &'static str> {
             let bytes = self.bytes;
             let len = bytes.len();
             let mut p = start;
@@ -1466,7 +1477,11 @@ mod fast_nba {
         }
 
         #[inline]
-        fn read_key_tail(&mut self, start: usize, mut p: usize) -> Result<Option<&'a str>, &'static str> {
+        fn read_key_tail(
+            &mut self,
+            start: usize,
+            mut p: usize,
+        ) -> Result<Option<&'a str>, &'static str> {
             let bytes = self.bytes;
             let len = bytes.len();
             while p < len {
@@ -1496,7 +1511,6 @@ mod fast_nba {
             self.key_buf.push_str(cow.as_ref());
             Ok(())
         }
-
     }
 
     #[inline]
@@ -1736,10 +1750,9 @@ mod fast_nba {
             let bs_mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(v, bs)) as u32;
             if bs_mask == 0 && !prev_esc {
                 let q_mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(v, q)) as u32;
-                let ctrl_mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(
-                    _mm256_and_si256(v, hi_mask),
-                    zero,
-                )) as u32;
+                let ctrl_mask =
+                    _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_and_si256(v, hi_mask), zero))
+                        as u32;
                 let mut str_mask = q_mask;
                 str_mask ^= str_mask << 1;
                 str_mask ^= str_mask << 2;
@@ -1766,14 +1779,28 @@ mod fast_nba {
                     match ch {
                         b'{' => {
                             if depth >= 64 {
-                                return skip_container_deep(bytes, pos + tz, depth, stack, false, false);
+                                return skip_container_deep(
+                                    bytes,
+                                    pos + tz,
+                                    depth,
+                                    stack,
+                                    false,
+                                    false,
+                                );
                             }
                             stack &= !(1u64 << depth);
                             depth += 1;
                         }
                         b'[' => {
                             if depth >= 64 {
-                                return skip_container_deep(bytes, pos + tz, depth, stack, false, false);
+                                return skip_container_deep(
+                                    bytes,
+                                    pos + tz,
+                                    depth,
+                                    stack,
+                                    false,
+                                    false,
+                                );
                             }
                             stack |= 1u64 << depth;
                             depth += 1;
@@ -1987,167 +2014,203 @@ mod fast_nba {
         let mut competitors = Vec::with_capacity(2);
         let mut has_comp = false;
 
-        for_obj!(r, key, match key {
-            "id" => {
-                if !r.try_consume_null()? {
-                    header_id = Some(r.read_str_or_num_cow()?);
+        for_obj!(
+            r,
+            key,
+            match key {
+                "id" => {
+                    if !r.try_consume_null()? {
+                        header_id = Some(r.read_str_or_num_cow()?);
+                    }
                 }
-            }
-            "competitions" => for_arr!(r, idx, {
-                if idx != 0 {
-                    r.skip_value()?;
-                } else {
-                    has_comp = true;
-                    for_obj!(r, ckey, match ckey {
-                        "id" => {
-                            if !r.try_consume_null()? {
-                                comp_id = Some(r.read_str_or_num_cow()?);
-                            }
-                        }
-                        "date" => {
-                            if !r.try_consume_null()? {
-                                date = Some(r.read_str_cow()?);
-                            }
-                        }
-                        "status" => {
-                            if !r.try_consume_null()? {
-                                for_obj!(r, skey, match skey {
-                                    "period" => {
-                                        if !r.try_consume_null()? {
-                                            period = Some(r.read_u32()?);
-                                        }
+                "competitions" => for_arr!(r, idx, {
+                    if idx != 0 {
+                        r.skip_value()?;
+                    } else {
+                        has_comp = true;
+                        for_obj!(
+                            r,
+                            ckey,
+                            match ckey {
+                                "id" => {
+                                    if !r.try_consume_null()? {
+                                        comp_id = Some(r.read_str_or_num_cow()?);
                                     }
-                                    "displayClock" => {
-                                        if !r.try_consume_null()? {
-                                            display_clock = Some(r.read_str_cow()?);
-                                        }
+                                }
+                                "date" => {
+                                    if !r.try_consume_null()? {
+                                        date = Some(r.read_str_cow()?);
                                     }
-                                    "type" => {
-                                        if !r.try_consume_null()? {
-                                            for_obj!(r, tkey, match tkey {
-                                                "name" => {
+                                }
+                                "status" => {
+                                    if !r.try_consume_null()? {
+                                        for_obj!(
+                                            r,
+                                            skey,
+                                            match skey {
+                                                "period" => {
                                                     if !r.try_consume_null()? {
-                                                        status_name = Some(r.read_str_cow()?);
+                                                        period = Some(r.read_u32()?);
                                                     }
                                                 }
-                                                "state" => {
+                                                "displayClock" => {
                                                     if !r.try_consume_null()? {
-                                                        let s = r.read_str_cow()?;
-                                                        status_state = Some(match s.as_ref() {
+                                                        display_clock = Some(r.read_str_cow()?);
+                                                    }
+                                                }
+                                                "type" => {
+                                                    if !r.try_consume_null()? {
+                                                        for_obj!(
+                                                            r,
+                                                            tkey,
+                                                            match tkey {
+                                                                "name" => {
+                                                                    if !r.try_consume_null()? {
+                                                                        status_name =
+                                                                            Some(r.read_str_cow()?);
+                                                                    }
+                                                                }
+                                                                "state" => {
+                                                                    if !r.try_consume_null()? {
+                                                                        let s = r.read_str_cow()?;
+                                                                        status_state = Some(match s.as_ref() {
                                                             "pre" => EspnStatusState::Pre,
                                                             "in" => EspnStatusState::In,
                                                             "post" => EspnStatusState::Post,
                                                             _ => return Err("invalid status state"),
                                                         });
-                                                    }
-                                                }
-                                                "completed" => {
-                                                    if !r.try_consume_null()? {
-                                                        status_completed = Some(r.read_bool()?);
-                                                    }
-                                                }
-                                                "shortDetail" => {
-                                                    if !r.try_consume_null()? {
-                                                        short_detail = Some(r.read_str_cow()?);
+                                                                    }
+                                                                }
+                                                                "completed" => {
+                                                                    if !r.try_consume_null()? {
+                                                                        status_completed =
+                                                                            Some(r.read_bool()?);
+                                                                    }
+                                                                }
+                                                                "shortDetail" => {
+                                                                    if !r.try_consume_null()? {
+                                                                        short_detail =
+                                                                            Some(r.read_str_cow()?);
+                                                                    }
+                                                                }
+                                                                _ => r.skip_value()?,
+                                                            }
+                                                        );
                                                     }
                                                 }
                                                 _ => r.skip_value()?,
-                                            });
-                                        }
+                                            }
+                                        );
                                     }
-                                    _ => r.skip_value()?,
-                                });
-                            }
-                        }
-                        "competitors" => for_arr!(r, _ci, {
-                            let mut home_away = None;
-                            let mut winner = None;
-                            let mut score = None;
-                            let mut linescores = Vec::with_capacity(4);
-                            let mut team_id = None;
-                            let mut team_name = None;
-                            let mut team_abbr = None;
-                            let mut team_color = None;
+                                }
+                                "competitors" => for_arr!(r, _ci, {
+                                    let mut home_away = None;
+                                    let mut winner = None;
+                                    let mut score = None;
+                                    let mut linescores = Vec::with_capacity(4);
+                                    let mut team_id = None;
+                                    let mut team_name = None;
+                                    let mut team_abbr = None;
+                                    let mut team_color = None;
 
-                            for_obj!(r, k, match k {
-                                "homeAway" => {
-                                    let s = r.read_str_cow()?;
-                                    home_away = Some(match s.as_ref() {
-                                        "home" => EspnHomeAway::Home,
-                                        "away" => EspnHomeAway::Away,
-                                        _ => return Err("invalid homeAway"),
-                                    });
-                                }
-                                "winner" => {
-                                    if !r.try_consume_null()? {
-                                        winner = Some(r.read_bool()?);
-                                    }
-                                }
-                                "score" => {
-                                    if !r.try_consume_null()? {
-                                        score = Some(r.read_str_or_num_cow()?);
-                                    }
-                                }
-                                "linescores" => for_arr!(r, _li, {
-                                    let mut dv: Option<Cow<'a, str>> = None;
-                                    let mut val: Option<f64> = None;
-                                    for_obj!(r, lk, match lk {
-                                        "displayValue" => {
-                                            if !r.try_consume_null()? {
-                                                dv = Some(r.read_str_or_num_cow()?);
+                                    for_obj!(
+                                        r,
+                                        k,
+                                        match k {
+                                            "homeAway" => {
+                                                let s = r.read_str_cow()?;
+                                                home_away = Some(match s.as_ref() {
+                                                    "home" => EspnHomeAway::Home,
+                                                    "away" => EspnHomeAway::Away,
+                                                    _ => return Err("invalid homeAway"),
+                                                });
                                             }
-                                        }
-                                        "value" => {
-                                            if !r.try_consume_null()? {
-                                                val = Some(r.read_f64()?);
+                                            "winner" => {
+                                                if !r.try_consume_null()? {
+                                                    winner = Some(r.read_bool()?);
+                                                }
                                             }
+                                            "score" => {
+                                                if !r.try_consume_null()? {
+                                                    score = Some(r.read_str_or_num_cow()?);
+                                                }
+                                            }
+                                            "linescores" => for_arr!(r, _li, {
+                                                let mut dv: Option<Cow<'a, str>> = None;
+                                                let mut val: Option<f64> = None;
+                                                for_obj!(
+                                                    r,
+                                                    lk,
+                                                    match lk {
+                                                        "displayValue" => {
+                                                            if !r.try_consume_null()? {
+                                                                dv = Some(r.read_str_or_num_cow()?);
+                                                            }
+                                                        }
+                                                        "value" => {
+                                                            if !r.try_consume_null()? {
+                                                                val = Some(r.read_f64()?);
+                                                            }
+                                                        }
+                                                        _ => r.skip_value()?,
+                                                    }
+                                                );
+                                                let ls = match val {
+                                                    Some(v) if v.is_finite() => v.trunc() as i64,
+                                                    _ => parse_int_js(dv.as_deref(), 0),
+                                                };
+                                                linescores.push(ls);
+                                            }),
+                                            "team" => for_obj!(
+                                                r,
+                                                tk,
+                                                match tk {
+                                                    "id" =>
+                                                        team_id = Some(r.read_str_or_num_cow()?),
+                                                    "displayName" =>
+                                                        team_name = Some(r.read_str_cow()?),
+                                                    "abbreviation" => {
+                                                        if !r.try_consume_null()? {
+                                                            team_abbr = Some(r.read_str_cow()?);
+                                                        }
+                                                    }
+                                                    "color" => {
+                                                        if !r.try_consume_null()? {
+                                                            team_color = Some(r.read_str_cow()?);
+                                                        }
+                                                    }
+                                                    _ => r.skip_value()?,
+                                                }
+                                            ),
+                                            _ => r.skip_value()?,
                                         }
-                                        _ => r.skip_value()?,
+                                    );
+
+                                    if home_away.is_none()
+                                        || team_id.is_none()
+                                        || team_name.is_none()
+                                    {
+                                        return Err("competitor missing required fields");
+                                    }
+                                    competitors.push(FastComp {
+                                        home_away,
+                                        winner,
+                                        score,
+                                        linescores,
+                                        team_id,
+                                        team_name,
+                                        team_abbr,
+                                        team_color,
                                     });
-                                    let ls = match val {
-                                        Some(v) if v.is_finite() => v.trunc() as i64,
-                                        _ => parse_int_js(dv.as_deref(), 0),
-                                    };
-                                    linescores.push(ls);
-                                }),
-                                "team" => for_obj!(r, tk, match tk {
-                                    "id" => team_id = Some(r.read_str_or_num_cow()?),
-                                    "displayName" => team_name = Some(r.read_str_cow()?),
-                                    "abbreviation" => {
-                                        if !r.try_consume_null()? {
-                                            team_abbr = Some(r.read_str_cow()?);
-                                        }
-                                    }
-                                    "color" => {
-                                        if !r.try_consume_null()? {
-                                            team_color = Some(r.read_str_cow()?);
-                                        }
-                                    }
-                                    _ => r.skip_value()?,
                                 }),
                                 _ => r.skip_value()?,
-                            });
-
-                            if home_away.is_none() || team_id.is_none() || team_name.is_none() {
-                                return Err("competitor missing required fields");
                             }
-                            competitors.push(FastComp {
-                                home_away,
-                                winner,
-                                score,
-                                linescores,
-                                team_id,
-                                team_name,
-                                team_abbr,
-                                team_color,
-                            });
-                        }),
-                        _ => r.skip_value()?,
-                    });
-                }
-            }),
-            _ => r.skip_value()?,
-        });
+                        );
+                    }
+                }),
+                _ => r.skip_value()?,
+            }
+        );
 
         if !has_comp {
             return Ok(None);
@@ -2191,15 +2254,19 @@ mod fast_nba {
         for_arr!(r, _si, {
             let mut name: Option<Cow<'a, str>> = None;
             let mut dv: Option<Cow<'a, str>> = None;
-            for_obj!(r, sk, match sk {
-                "name" => name = Some(r.read_str_cow()?),
-                "displayValue" => {
-                    if !r.try_consume_null()? {
-                        dv = Some(r.read_str_or_num_cow()?);
+            for_obj!(
+                r,
+                sk,
+                match sk {
+                    "name" => name = Some(r.read_str_cow()?),
+                    "displayValue" => {
+                        if !r.try_consume_null()? {
+                            dv = Some(r.read_str_or_num_cow()?);
+                        }
                     }
+                    _ => r.skip_value()?,
                 }
-                _ => r.skip_value()?,
-            });
+            );
             let Some(name) = name else {
                 return Err("team stat missing name");
             };
@@ -2250,11 +2317,15 @@ mod fast_nba {
         })
     }
 
+    type NameRefPair<'a> = (Cow<'a, str>, Cow<'a, str>);
+    type BoxPlayersParsed<'a> = (Vec<NbaPlayerBoxLine>, Vec<NameRefPair<'a>>);
+    type BoxNameRefsEntry<'a> = (Cow<'a, str>, Vec<NameRefPair<'a>>);
+
     #[inline]
     fn parse_boxscore_players_fast<'a>(
         r: &mut JsonReader<'a>,
         tmp_stats: &mut Vec<Cow<'a, str>>,
-    ) -> Result<(Vec<NbaPlayerBoxLine>, Vec<(Cow<'a, str>, Cow<'a, str>)>), &'static str> {
+    ) -> Result<BoxPlayersParsed<'a>, &'static str> {
         let mut cols = StatCols::default();
         let mut players = Vec::with_capacity(16);
         let mut name_refs = Vec::with_capacity(16);
@@ -2263,124 +2334,141 @@ mod fast_nba {
             if idx != 0 {
                 r.skip_value()?;
             } else {
-                for_obj!(r, gk, match gk {
-                    "labels" => for_arr!(r, lidx, {
-                        let s = r.read_str_cow()?;
-                        let ls = s.as_ref();
-                        if ls.eq_ignore_ascii_case("MIN") {
-                            cols.min = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("PTS") {
-                            cols.pts = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("REB") {
-                            cols.reb = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("AST") {
-                            cols.ast = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("STL") {
-                            cols.stl = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("BLK") {
-                            cols.blk = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("TO") {
-                            cols.to = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("FG") {
-                            cols.fg = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("3PT") {
-                            cols.three_pt = Some(lidx);
-                        } else if ls.eq_ignore_ascii_case("FT") {
-                            cols.ft = Some(lidx);
-                        } else if ls == "+/-" {
-                            cols.plus_minus = Some(lidx);
-                        }
-                    }),
-                    "athletes" => for_arr!(r, _ai, {
-                        let mut starter = false;
-                        let mut dnp = false;
-                        let mut reason: Option<Cow<'a, str>> = None;
-                        let mut aid: Option<Cow<'a, str>> = None;
-                        let mut name: Option<Cow<'a, str>> = None;
-                        let mut short_name: Option<Cow<'a, str>> = None;
-                        let mut pos_abbr: Option<Cow<'a, str>> = None;
-                        tmp_stats.clear();
-
-                        for_obj!(r, ak, match ak {
-                            "starter" => starter = r.read_bool()?,
-                            "didNotPlay" => dnp = r.read_bool()?,
-                            "reason" => {
-                                if !r.try_consume_null()? {
-                                    reason = Some(r.read_str_cow()?);
-                                }
+                for_obj!(
+                    r,
+                    gk,
+                    match gk {
+                        "labels" => for_arr!(r, lidx, {
+                            let s = r.read_str_cow()?;
+                            let ls = s.as_ref();
+                            if ls.eq_ignore_ascii_case("MIN") {
+                                cols.min = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("PTS") {
+                                cols.pts = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("REB") {
+                                cols.reb = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("AST") {
+                                cols.ast = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("STL") {
+                                cols.stl = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("BLK") {
+                                cols.blk = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("TO") {
+                                cols.to = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("FG") {
+                                cols.fg = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("3PT") {
+                                cols.three_pt = Some(lidx);
+                            } else if ls.eq_ignore_ascii_case("FT") {
+                                cols.ft = Some(lidx);
+                            } else if ls == "+/-" {
+                                cols.plus_minus = Some(lidx);
                             }
-                            "athlete" => for_obj!(r, ik, match ik {
-                                "id" => aid = Some(r.read_str_or_num_cow()?),
-                                "displayName" => name = Some(r.read_str_cow()?),
-                                "shortName" => {
-                                    if !r.try_consume_null()? {
-                                        short_name = Some(r.read_str_cow()?);
+                        }),
+                        "athletes" => for_arr!(r, _ai, {
+                            let mut starter = false;
+                            let mut dnp = false;
+                            let mut reason: Option<Cow<'a, str>> = None;
+                            let mut aid: Option<Cow<'a, str>> = None;
+                            let mut name: Option<Cow<'a, str>> = None;
+                            let mut short_name: Option<Cow<'a, str>> = None;
+                            let mut pos_abbr: Option<Cow<'a, str>> = None;
+                            tmp_stats.clear();
+
+                            for_obj!(
+                                r,
+                                ak,
+                                match ak {
+                                    "starter" => starter = r.read_bool()?,
+                                    "didNotPlay" => dnp = r.read_bool()?,
+                                    "reason" => {
+                                        if !r.try_consume_null()? {
+                                            reason = Some(r.read_str_cow()?);
+                                        }
                                     }
-                                }
-                                "position" => {
-                                    if !r.try_consume_null()? {
-                                        for_obj!(r, pk, match pk {
-                                            "abbreviation" => {
+                                    "athlete" => for_obj!(
+                                        r,
+                                        ik,
+                                        match ik {
+                                            "id" => aid = Some(r.read_str_or_num_cow()?),
+                                            "displayName" => name = Some(r.read_str_cow()?),
+                                            "shortName" => {
                                                 if !r.try_consume_null()? {
-                                                    pos_abbr = Some(r.read_str_cow()?);
+                                                    short_name = Some(r.read_str_cow()?);
+                                                }
+                                            }
+                                            "position" => {
+                                                if !r.try_consume_null()? {
+                                                    for_obj!(
+                                                        r,
+                                                        pk,
+                                                        match pk {
+                                                            "abbreviation" => {
+                                                                if !r.try_consume_null()? {
+                                                                    pos_abbr =
+                                                                        Some(r.read_str_cow()?);
+                                                                }
+                                                            }
+                                                            _ => r.skip_value()?,
+                                                        }
+                                                    );
                                                 }
                                             }
                                             _ => r.skip_value()?,
-                                        });
+                                        }
+                                    ),
+                                    "stats" => {
+                                        if !r.try_consume_null()? {
+                                            for_arr!(r, _si, {
+                                                tmp_stats.push(r.read_str_or_num_cow()?);
+                                            });
+                                        }
                                     }
+                                    _ => r.skip_value()?,
                                 }
-                                _ => r.skip_value()?,
-                            }),
-                            "stats" => {
-                                if !r.try_consume_null()? {
-                                    for_arr!(r, _si, {
-                                        tmp_stats.push(r.read_str_or_num_cow()?);
-                                    });
-                                }
-                            }
-                            _ => r.skip_value()?,
-                        });
+                            );
 
-                        let aid = aid.ok_or("athlete missing id")?;
-                        let name = name.ok_or("athlete missing displayName")?;
-                        let did_not_play = dnp || tmp_stats.is_empty();
-                        let dnp_reason = if did_not_play {
-                            reason
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                                .map(ToOwned::to_owned)
-                        } else {
-                            None
-                        };
-                        let read_s = |c: Option<usize>| -> Option<&str> {
-                            c.and_then(|i| tmp_stats.get(i)).map(Cow::as_ref)
-                        };
-                        let name_str = name.as_ref();
-                        name_refs.push((aid.clone(), name.clone()));
-                        players.push(NbaPlayerBoxLine {
-                            player_id: aid.as_ref().to_owned(),
-                            name: name_str.to_owned(),
-                            short_name: short_name.as_deref().unwrap_or(name_str).to_owned(),
-                            position: pos_abbr.as_deref().unwrap_or("").to_owned(),
-                            starter,
-                            did_not_play,
-                            dnp_reason,
-                            minutes: read_s(cols.min).unwrap_or("0").to_owned(),
-                            points: parse_int_js(read_s(cols.pts), 0),
-                            rebounds: parse_int_js(read_s(cols.reb), 0),
-                            assists: parse_int_js(read_s(cols.ast), 0),
-                            steals: parse_int_js(read_s(cols.stl), 0),
-                            blocks: parse_int_js(read_s(cols.blk), 0),
-                            turnovers: parse_int_js(read_s(cols.to), 0),
-                            fg: read_s(cols.fg).unwrap_or("0-0").to_owned(),
-                            three_pt: read_s(cols.three_pt).unwrap_or("0-0").to_owned(),
-                            ft: read_s(cols.ft).unwrap_or("0-0").to_owned(),
-                            plus_minus: read_s(cols.plus_minus).unwrap_or("0").to_owned(),
-                        });
-                    }),
-                    _ => r.skip_value()?,
-                });
+                            let aid = aid.ok_or("athlete missing id")?;
+                            let name = name.ok_or("athlete missing displayName")?;
+                            let did_not_play = dnp || tmp_stats.is_empty();
+                            let dnp_reason = if did_not_play {
+                                reason
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .map(ToOwned::to_owned)
+                            } else {
+                                None
+                            };
+                            let read_s = |c: Option<usize>| -> Option<&str> {
+                                c.and_then(|i| tmp_stats.get(i)).map(Cow::as_ref)
+                            };
+                            let name_str = name.as_ref();
+                            name_refs.push((aid.clone(), name.clone()));
+                            players.push(NbaPlayerBoxLine {
+                                player_id: aid.as_ref().to_owned(),
+                                name: name_str.to_owned(),
+                                short_name: short_name.as_deref().unwrap_or(name_str).to_owned(),
+                                position: pos_abbr.as_deref().unwrap_or("").to_owned(),
+                                starter,
+                                did_not_play,
+                                dnp_reason,
+                                minutes: read_s(cols.min).unwrap_or("0").to_owned(),
+                                points: parse_int_js(read_s(cols.pts), 0),
+                                rebounds: parse_int_js(read_s(cols.reb), 0),
+                                assists: parse_int_js(read_s(cols.ast), 0),
+                                steals: parse_int_js(read_s(cols.stl), 0),
+                                blocks: parse_int_js(read_s(cols.blk), 0),
+                                turnovers: parse_int_js(read_s(cols.to), 0),
+                                fg: read_s(cols.fg).unwrap_or("0-0").to_owned(),
+                                three_pt: read_s(cols.three_pt).unwrap_or("0-0").to_owned(),
+                                ft: read_s(cols.ft).unwrap_or("0-0").to_owned(),
+                                plus_minus: read_s(cols.plus_minus).unwrap_or("0").to_owned(),
+                            });
+                        }),
+                        _ => r.skip_value()?,
+                    }
+                );
             }
         });
         Ok((players, name_refs))
@@ -2398,15 +2486,18 @@ mod fast_nba {
         let mut officials: Vec<String> = Vec::new();
         let mut box_teams: Vec<(Cow<'_, str>, NbaTeamBoxStats)> = Vec::with_capacity(2);
         let mut box_players: Vec<(Cow<'_, str>, Vec<NbaPlayerBoxLine>)> = Vec::with_capacity(2);
-        let mut box_name_refs: Vec<(Cow<'_, str>, Vec<(Cow<'_, str>, Cow<'_, str>)>)> =
-            Vec::with_capacity(2);
+        let mut box_name_refs: Vec<BoxNameRefsEntry<'_>> = Vec::with_capacity(2);
         let mut tmp_stats: Vec<Cow<'_, str>> = Vec::with_capacity(16);
 
-        let mut player_name_by_id: HashMap<Cow<'_, str>, (usize, usize), BuildHasherDefault<FxHasher>> =
-            HashMap::default();
+        let mut player_name_by_id: HashMap<
+            Cow<'_, str>,
+            (usize, usize),
+            BuildHasherDefault<FxHasher>,
+        > = HashMap::default();
         let mut player_map_built = false;
 
-        let mut shots: Vec<NbaShotEvent> = Vec::with_capacity(if for_living_card { 0 } else { 200 });
+        let mut shots: Vec<NbaShotEvent> =
+            Vec::with_capacity(if for_living_card { 0 } else { 200 });
         let mut pending_shot_players: Vec<usize> = Vec::new();
         let mut lead_timeline: Vec<NbaLeadPoint> =
             Vec::with_capacity(if for_living_card { 1 } else { 200 });
@@ -2420,334 +2511,411 @@ mod fast_nba {
         });
         let mut max_play_period: u32 = 0;
 
-        for_obj!(r, key, match key {
-            "header" => header = parse_header(&mut r)?,
-            "gameInfo" => {
-                if !r.try_consume_null()? {
-                    for_obj!(r, gk, match gk {
-                        "officials" => for_arr!(r, _oi, {
-                            let mut display_name: Option<Cow<'_, str>> = None;
-                            let mut full_name: Option<Cow<'_, str>> = None;
-                            for_obj!(r, ok, match ok {
-                                "displayName" => {
-                                    if !r.try_consume_null()? {
-                                        display_name = Some(r.read_str_cow()?);
-                                    }
-                                }
-                                "fullName" => {
-                                    if !r.try_consume_null()? {
-                                        full_name = Some(r.read_str_cow()?);
-                                    }
-                                }
-                                _ => r.skip_value()?,
-                            });
-                            let name = display_name
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                                .or_else(|| {
-                                    full_name
+        for_obj!(
+            r,
+            key,
+            match key {
+                "header" => header = parse_header(&mut r)?,
+                "gameInfo" => {
+                    if !r.try_consume_null()? {
+                        for_obj!(
+                            r,
+                            gk,
+                            match gk {
+                                "officials" => for_arr!(r, _oi, {
+                                    let mut display_name: Option<Cow<'_, str>> = None;
+                                    let mut full_name: Option<Cow<'_, str>> = None;
+                                    for_obj!(
+                                        r,
+                                        ok,
+                                        match ok {
+                                            "displayName" => {
+                                                if !r.try_consume_null()? {
+                                                    display_name = Some(r.read_str_cow()?);
+                                                }
+                                            }
+                                            "fullName" => {
+                                                if !r.try_consume_null()? {
+                                                    full_name = Some(r.read_str_cow()?);
+                                                }
+                                            }
+                                            _ => r.skip_value()?,
+                                        }
+                                    );
+                                    let name = display_name
                                         .as_deref()
                                         .map(str::trim)
                                         .filter(|s| !s.is_empty())
-                                });
-                            if let Some(n) = name {
-                                officials.push(n.to_owned());
+                                        .or_else(|| {
+                                            full_name
+                                                .as_deref()
+                                                .map(str::trim)
+                                                .filter(|s| !s.is_empty())
+                                        });
+                                    if let Some(n) = name {
+                                        officials.push(n.to_owned());
+                                    }
+                                }),
+                                _ => r.skip_value()?,
                             }
-                        }),
-                        _ => r.skip_value()?,
-                    });
+                        );
+                    }
                 }
-            }
-            "boxscore" => {
-                if !r.try_consume_null()? {
-                    for_obj!(r, bk, match bk {
-                        "teams" => for_arr!(r, _ti, {
-                            let mut tid: Option<Cow<'_, str>> = None;
-                            let mut stats: Option<NbaTeamBoxStats> = None;
-                            for_obj!(r, tk, match tk {
-                                "team" => for_obj!(r, ik, match ik {
-                                    "id" => tid = Some(r.read_str_or_num_cow()?),
-                                    _ => r.skip_value()?,
+                "boxscore" => {
+                    if !r.try_consume_null()? {
+                        for_obj!(
+                            r,
+                            bk,
+                            match bk {
+                                "teams" => for_arr!(r, _ti, {
+                                    let mut tid: Option<Cow<'_, str>> = None;
+                                    let mut stats: Option<NbaTeamBoxStats> = None;
+                                    for_obj!(
+                                        r,
+                                        tk,
+                                        match tk {
+                                            "team" => for_obj!(
+                                                r,
+                                                ik,
+                                                match ik {
+                                                    "id" => tid = Some(r.read_str_or_num_cow()?),
+                                                    _ => r.skip_value()?,
+                                                }
+                                            ),
+                                            "statistics" =>
+                                                stats = Some(parse_team_stats_fast(&mut r)?),
+                                            _ => r.skip_value()?,
+                                        }
+                                    );
+                                    let tid = tid.ok_or("boxscore team missing id")?;
+                                    box_teams.push((
+                                        tid,
+                                        stats.unwrap_or_else(|| parse_team_stats(&[])),
+                                    ));
                                 }),
-                                "statistics" => stats = Some(parse_team_stats_fast(&mut r)?),
-                                _ => r.skip_value()?,
-                            });
-                            let tid = tid.ok_or("boxscore team missing id")?;
-                            box_teams.push((tid, stats.unwrap_or_else(|| parse_team_stats(&[]))));
-                        }),
-                        "players" => for_arr!(r, _pi, {
-                            let mut tid: Option<Cow<'_, str>> = None;
-                            let mut players = Vec::new();
-                            let mut refs = Vec::new();
-                            for_obj!(r, pk, match pk {
-                                "team" => for_obj!(r, ik, match ik {
-                                    "id" => tid = Some(r.read_str_or_num_cow()?),
-                                    _ => r.skip_value()?,
+                                "players" => for_arr!(r, _pi, {
+                                    let mut tid: Option<Cow<'_, str>> = None;
+                                    let mut players = Vec::new();
+                                    let mut refs = Vec::new();
+                                    for_obj!(
+                                        r,
+                                        pk,
+                                        match pk {
+                                            "team" => for_obj!(
+                                                r,
+                                                ik,
+                                                match ik {
+                                                    "id" => tid = Some(r.read_str_or_num_cow()?),
+                                                    _ => r.skip_value()?,
+                                                }
+                                            ),
+                                            "statistics" => {
+                                                let pair = parse_boxscore_players_fast(
+                                                    &mut r,
+                                                    &mut tmp_stats,
+                                                )?;
+                                                players = pair.0;
+                                                refs = pair.1;
+                                            }
+                                            _ => r.skip_value()?,
+                                        }
+                                    );
+                                    let tid = tid.ok_or("boxscore players missing team id")?;
+                                    box_name_refs.push((tid.clone(), refs));
+                                    box_players.push((tid, players));
                                 }),
-                                "statistics" => {
-                                    let pair = parse_boxscore_players_fast(&mut r, &mut tmp_stats)?;
-                                    players = pair.0;
-                                    refs = pair.1;
-                                }
                                 _ => r.skip_value()?,
-                            });
-                            let tid = tid.ok_or("boxscore players missing team id")?;
-                            box_name_refs.push((tid.clone(), refs));
-                            box_players.push((tid, players));
-                        }),
-                        _ => r.skip_value()?,
-                    });
+                            }
+                        );
+                    }
                 }
-            }
-            "plays" => {
-                if for_living_card {
-                    r.skip_value()?;
-                } else {
-                    if !player_map_built && !box_name_refs.is_empty() {
-                        if let Some(ref hdr) = header {
-                            let home_id = hdr
-                                .competitors
-                                .iter()
-                                .find(|c| c.home_away == Some(EspnHomeAway::Home))
-                                .and_then(|c| c.team_id.as_deref());
-                            let away_id = hdr
-                                .competitors
-                                .iter()
-                                .find(|c| c.home_away == Some(EspnHomeAway::Away))
-                                .and_then(|c| c.team_id.as_deref());
-                            if let (Some(hid), Some(aid)) = (home_id, away_id) {
-                                let mut cap = 0usize;
-                                for (_, ps) in &box_name_refs {
-                                    cap += ps.len();
-                                }
-                                player_name_by_id =
-                                    HashMap::with_capacity_and_hasher(cap, BuildHasherDefault::default());
-                                if let Some((ti, (_, hps))) = box_name_refs
+                "plays" => {
+                    if for_living_card {
+                        r.skip_value()?;
+                    } else {
+                        if !player_map_built && !box_name_refs.is_empty() {
+                            if let Some(ref hdr) = header {
+                                let home_id = hdr
+                                    .competitors
                                     .iter()
-                                    .enumerate()
-                                    .rfind(|(_, (id, _))| id.as_ref() == hid)
-                                {
-                                    for (pi, (pid, _)) in hps.iter().enumerate() {
-                                        player_name_by_id.insert(pid.clone(), (ti, pi));
-                                    }
-                                }
-                                if let Some((ti, (_, aps))) = box_name_refs
+                                    .find(|c| c.home_away == Some(EspnHomeAway::Home))
+                                    .and_then(|c| c.team_id.as_deref());
+                                let away_id = hdr
+                                    .competitors
                                     .iter()
-                                    .enumerate()
-                                    .rfind(|(_, (id, _))| id.as_ref() == aid)
-                                {
-                                    for (pi, (pid, _)) in aps.iter().enumerate() {
-                                        player_name_by_id.insert(pid.clone(), (ti, pi));
+                                    .find(|c| c.home_away == Some(EspnHomeAway::Away))
+                                    .and_then(|c| c.team_id.as_deref());
+                                if let (Some(hid), Some(aid)) = (home_id, away_id) {
+                                    let mut cap = 0usize;
+                                    for (_, ps) in &box_name_refs {
+                                        cap += ps.len();
                                     }
+                                    player_name_by_id = HashMap::with_capacity_and_hasher(
+                                        cap,
+                                        BuildHasherDefault::default(),
+                                    );
+                                    if let Some((ti, (_, hps))) = box_name_refs
+                                        .iter()
+                                        .enumerate()
+                                        .rfind(|(_, (id, _))| id.as_ref() == hid)
+                                    {
+                                        for (pi, (pid, _)) in hps.iter().enumerate() {
+                                            player_name_by_id.insert(pid.clone(), (ti, pi));
+                                        }
+                                    }
+                                    if let Some((ti, (_, aps))) = box_name_refs
+                                        .iter()
+                                        .enumerate()
+                                        .rfind(|(_, (id, _))| id.as_ref() == aid)
+                                    {
+                                        for (pi, (pid, _)) in aps.iter().enumerate() {
+                                            player_name_by_id.insert(pid.clone(), (ti, pi));
+                                        }
+                                    }
+                                    player_map_built = true;
                                 }
-                                player_map_built = true;
                             }
                         }
-                    }
-                    for_arr!(r, _pli, {
-                        let mut type_text: Option<Cow<'_, str>> = None;
-                        let mut desc: Option<Cow<'_, str>> = None;
-                        let mut away_score_f: Option<f64> = None;
-                        let mut home_score_f: Option<f64> = None;
-                        let mut period_num: Option<u32> = None;
-                        let mut clock_dv: Option<Cow<'_, str>> = None;
-                        let mut scoring_play = false;
-                        let mut score_value = 0.0_f64;
-                        let mut points_attempted: Option<f64> = None;
-                        let mut shooting_play = false;
-                        let mut team_id: Option<Cow<'_, str>> = None;
-                        let mut participant0_id: Option<Cow<'_, str>> = None;
-                        let mut coord_x: Option<f64> = None;
-                        let mut coord_y: Option<f64> = None;
+                        for_arr!(r, _pli, {
+                            let mut type_text: Option<Cow<'_, str>> = None;
+                            let mut desc: Option<Cow<'_, str>> = None;
+                            let mut away_score_f: Option<f64> = None;
+                            let mut home_score_f: Option<f64> = None;
+                            let mut period_num: Option<u32> = None;
+                            let mut clock_dv: Option<Cow<'_, str>> = None;
+                            let mut scoring_play = false;
+                            let mut score_value = 0.0_f64;
+                            let mut points_attempted: Option<f64> = None;
+                            let mut shooting_play = false;
+                            let mut team_id: Option<Cow<'_, str>> = None;
+                            let mut participant0_id: Option<Cow<'_, str>> = None;
+                            let mut coord_x: Option<f64> = None;
+                            let mut coord_y: Option<f64> = None;
 
-                        for_obj!(r, pk, match pk {
-                            "type" => {
-                                if !r.try_consume_null()? {
-                                    for_obj!(r, tk, match tk {
-                                        "text" => {
-                                            if !r.try_consume_null()? {
-                                                type_text = Some(r.read_str_cow()?);
-                                            }
+                            for_obj!(
+                                r,
+                                pk,
+                                match pk {
+                                    "type" => {
+                                        if !r.try_consume_null()? {
+                                            for_obj!(
+                                                r,
+                                                tk,
+                                                match tk {
+                                                    "text" => {
+                                                        if !r.try_consume_null()? {
+                                                            type_text = Some(r.read_str_cow()?);
+                                                        }
+                                                    }
+                                                    _ => r.skip_value()?,
+                                                }
+                                            );
                                         }
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }
-                            "text" => {
-                                if !r.try_consume_null()? {
-                                    desc = Some(r.read_str_cow()?);
-                                }
-                            }
-                            "awayScore" => {
-                                if !r.try_consume_null()? {
-                                    away_score_f = Some(r.read_f64()?);
-                                }
-                            }
-                            "homeScore" => {
-                                if !r.try_consume_null()? {
-                                    home_score_f = Some(r.read_f64()?);
-                                }
-                            }
-                            "period" => {
-                                if !r.try_consume_null()? {
-                                    for_obj!(r, perk, match perk {
-                                        "number" => period_num = Some(r.read_u32()?),
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }
-                            "clock" => {
-                                if !r.try_consume_null()? {
-                                    for_obj!(r, ck, match ck {
-                                        "displayValue" => {
-                                            if !r.try_consume_null()? {
-                                                clock_dv = Some(r.read_str_cow()?);
-                                            }
+                                    }
+                                    "text" => {
+                                        if !r.try_consume_null()? {
+                                            desc = Some(r.read_str_cow()?);
                                         }
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }
-                            "scoringPlay" => scoring_play = r.read_bool()?,
-                            "scoreValue" => score_value = r.read_f64()?,
-                            "pointsAttempted" => {
-                                if !r.try_consume_null()? {
-                                    points_attempted = Some(r.read_f64()?);
-                                }
-                            }
-                            "shootingPlay" => shooting_play = r.read_bool()?,
-                            "team" => {
-                                if !r.try_consume_null()? {
-                                    for_obj!(r, tk, match tk {
-                                        "id" => team_id = Some(r.read_str_or_num_cow()?),
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }
-                            "participants" => for_arr!(r, pidx, {
-                                if pidx != 0 {
-                                    r.skip_value()?;
-                                } else {
-                                    for_obj!(r, ik, match ik {
-                                        "athlete" => {
-                                            if !r.try_consume_null()? {
-                                                for_obj!(r, ak, match ak {
+                                    }
+                                    "awayScore" => {
+                                        if !r.try_consume_null()? {
+                                            away_score_f = Some(r.read_f64()?);
+                                        }
+                                    }
+                                    "homeScore" => {
+                                        if !r.try_consume_null()? {
+                                            home_score_f = Some(r.read_f64()?);
+                                        }
+                                    }
+                                    "period" => {
+                                        if !r.try_consume_null()? {
+                                            for_obj!(
+                                                r,
+                                                perk,
+                                                match perk {
+                                                    "number" => period_num = Some(r.read_u32()?),
+                                                    _ => r.skip_value()?,
+                                                }
+                                            );
+                                        }
+                                    }
+                                    "clock" => {
+                                        if !r.try_consume_null()? {
+                                            for_obj!(
+                                                r,
+                                                ck,
+                                                match ck {
+                                                    "displayValue" => {
+                                                        if !r.try_consume_null()? {
+                                                            clock_dv = Some(r.read_str_cow()?);
+                                                        }
+                                                    }
+                                                    _ => r.skip_value()?,
+                                                }
+                                            );
+                                        }
+                                    }
+                                    "scoringPlay" => scoring_play = r.read_bool()?,
+                                    "scoreValue" => score_value = r.read_f64()?,
+                                    "pointsAttempted" => {
+                                        if !r.try_consume_null()? {
+                                            points_attempted = Some(r.read_f64()?);
+                                        }
+                                    }
+                                    "shootingPlay" => shooting_play = r.read_bool()?,
+                                    "team" => {
+                                        if !r.try_consume_null()? {
+                                            for_obj!(
+                                                r,
+                                                tk,
+                                                match tk {
+                                                    "id" =>
+                                                        team_id = Some(r.read_str_or_num_cow()?),
+                                                    _ => r.skip_value()?,
+                                                }
+                                            );
+                                        }
+                                    }
+                                    "participants" =>
+                                        for_arr!(r, pidx, {
+                                            if pidx != 0 {
+                                                r.skip_value()?;
+                                            } else {
+                                                for_obj!(
+                                                    r,
+                                                    ik,
+                                                    match ik {
+                                                        "athlete" => {
+                                                            if !r.try_consume_null()? {
+                                                                for_obj!(r, ak, match ak {
                                                     "id" => participant0_id = Some(r.read_str_or_num_cow()?),
                                                     _ => r.skip_value()?,
                                                 });
+                                                            }
+                                                        }
+                                                        _ => r.skip_value()?,
+                                                    }
+                                                );
                                             }
-                                        }
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }),
-                            "coordinate" => {
-                                if !r.try_consume_null()? {
-                                    for_obj!(r, ck, match ck {
-                                        "x" => {
-                                            if !r.try_consume_null()? {
-                                                coord_x = Some(r.read_f64()?);
-                                            }
-                                        }
-                                        "y" => {
-                                            if !r.try_consume_null()? {
-                                                coord_y = Some(r.read_f64()?);
-                                            }
-                                        }
-                                        _ => r.skip_value()?,
-                                    });
-                                }
-                            }
-                            _ => r.skip_value()?,
-                        });
-
-                        let period = period_num.unwrap_or(1).max(1);
-                        if period > max_play_period {
-                            max_play_period = period;
-                        }
-                        let clock = clock_dv.as_deref().unwrap_or("0:00");
-                        if let (Some(hs_f), Some(as_f)) = (home_score_f, away_score_f) {
-                            let elapsed_seconds = compute_elapsed_seconds(period, Some(clock));
-                            let home_score = hs_f as i64;
-                            let away_score = as_f as i64;
-                            let diff = home_score - away_score;
-                            let should_push = match lead_timeline.last() {
-                                None => true,
-                                Some(last) => {
-                                    last.diff != diff || elapsed_seconds - last.elapsed_seconds >= 20.0
-                                }
-                            };
-                            if should_push {
-                                lead_timeline.push(NbaLeadPoint {
-                                    elapsed_seconds,
-                                    period,
-                                    clock: clock.to_owned(),
-                                    home_score,
-                                    away_score,
-                                    diff,
-                                });
-                            }
-                        }
-
-                        if shooting_play {
-                            let ttext = type_text.as_deref().unwrap_or("");
-                            let dtext = desc.as_deref().unwrap_or("");
-                            if points_attempted != Some(1.0)
-                                && score_value != 1.0
-                                && !contains_ascii_ci(ttext, b"free throw")
-                                && !contains_ascii_ci(dtext, b"free throw")
-                            {
-                                if let (Some(x), Some(y)) = (coord_x, coord_y) {
-                                    if (0.0..=50.0).contains(&x) && (-4.5..=43.0).contains(&y) {
-                                        if let Some(tid) = team_id.as_deref() {
-                                            let dx = x - ESPN_RIM_X;
-                                            let dy = y - ESPN_RIM_Y;
-                                            let is_three = if points_attempted == Some(3.0) {
-                                                true
-                                            } else if points_attempted == Some(2.0) {
-                                                false
-                                            } else {
-                                                score_value == 3.0
-                                                    || contains_ascii_ci(dtext, b"three point")
-                                                    || contains_ascii_ci(dtext, b"3-pt")
-                                                    || dx * dx + dy * dy >= 23.75 * 23.75
-                                            };
-                                            let pid = participant0_id.as_deref();
-                                            let player_name = if player_map_built {
-                                                pid.and_then(|id| player_name_by_id.get(id).copied())
-                                                    .map(|(ti, pi)| {
-                                                        box_name_refs[ti].1[pi].1.as_ref().to_owned()
-                                                    })
-                                            } else {
-                                                if pid.is_some() {
-                                                    pending_shot_players.push(shots.len());
+                                        }),
+                                    "coordinate" => {
+                                        if !r.try_consume_null()? {
+                                            for_obj!(
+                                                r,
+                                                ck,
+                                                match ck {
+                                                    "x" => {
+                                                        if !r.try_consume_null()? {
+                                                            coord_x = Some(r.read_f64()?);
+                                                        }
+                                                    }
+                                                    "y" => {
+                                                        if !r.try_consume_null()? {
+                                                            coord_y = Some(r.read_f64()?);
+                                                        }
+                                                    }
+                                                    _ => r.skip_value()?,
                                                 }
-                                                None
-                                            };
-                                            shots.push(NbaShotEvent {
-                                                team_id: tid.to_owned(),
-                                                player_id: pid.map(ToOwned::to_owned),
-                                                player_name,
-                                                period,
-                                                clock: clock.to_owned(),
-                                                x,
-                                                y,
-                                                made: scoring_play,
-                                                points_attempted: if is_three { 3 } else { 2 },
-                                                zone: classify_nba_shot_zone(x, y, is_three),
-                                                description: dtext.to_owned(),
-                                            });
+                                            );
+                                        }
+                                    }
+                                    _ => r.skip_value()?,
+                                }
+                            );
+
+                            let period = period_num.unwrap_or(1).max(1);
+                            if period > max_play_period {
+                                max_play_period = period;
+                            }
+                            let clock = clock_dv.as_deref().unwrap_or("0:00");
+                            if let (Some(hs_f), Some(as_f)) = (home_score_f, away_score_f) {
+                                let elapsed_seconds = compute_elapsed_seconds(period, Some(clock));
+                                let home_score = hs_f as i64;
+                                let away_score = as_f as i64;
+                                let diff = home_score - away_score;
+                                let should_push = match lead_timeline.last() {
+                                    None => true,
+                                    Some(last) => {
+                                        last.diff != diff
+                                            || elapsed_seconds - last.elapsed_seconds >= 20.0
+                                    }
+                                };
+                                if should_push {
+                                    lead_timeline.push(NbaLeadPoint {
+                                        elapsed_seconds,
+                                        period,
+                                        clock: clock.to_owned(),
+                                        home_score,
+                                        away_score,
+                                        diff,
+                                    });
+                                }
+                            }
+
+                            if shooting_play {
+                                let ttext = type_text.as_deref().unwrap_or("");
+                                let dtext = desc.as_deref().unwrap_or("");
+                                if points_attempted != Some(1.0)
+                                    && score_value != 1.0
+                                    && !contains_ascii_ci(ttext, b"free throw")
+                                    && !contains_ascii_ci(dtext, b"free throw")
+                                {
+                                    if let (Some(x), Some(y)) = (coord_x, coord_y) {
+                                        if (0.0..=50.0).contains(&x) && (-4.5..=43.0).contains(&y) {
+                                            if let Some(tid) = team_id.as_deref() {
+                                                let dx = x - ESPN_RIM_X;
+                                                let dy = y - ESPN_RIM_Y;
+                                                let is_three = if points_attempted == Some(3.0) {
+                                                    true
+                                                } else if points_attempted == Some(2.0) {
+                                                    false
+                                                } else {
+                                                    score_value == 3.0
+                                                        || contains_ascii_ci(dtext, b"three point")
+                                                        || contains_ascii_ci(dtext, b"3-pt")
+                                                        || dx * dx + dy * dy >= 23.75 * 23.75
+                                                };
+                                                let pid = participant0_id.as_deref();
+                                                let player_name = if player_map_built {
+                                                    pid.and_then(|id| {
+                                                        player_name_by_id.get(id).copied()
+                                                    })
+                                                    .map(|(ti, pi)| {
+                                                        box_name_refs[ti].1[pi]
+                                                            .1
+                                                            .as_ref()
+                                                            .to_owned()
+                                                    })
+                                                } else {
+                                                    if pid.is_some() {
+                                                        pending_shot_players.push(shots.len());
+                                                    }
+                                                    None
+                                                };
+                                                shots.push(NbaShotEvent {
+                                                    team_id: tid.to_owned(),
+                                                    player_id: pid.map(ToOwned::to_owned),
+                                                    player_name,
+                                                    period,
+                                                    clock: clock.to_owned(),
+                                                    x,
+                                                    y,
+                                                    made: scoring_play,
+                                                    points_attempted: if is_three { 3 } else { 2 },
+                                                    zone: classify_nba_shot_zone(x, y, is_three),
+                                                    description: dtext.to_owned(),
+                                                });
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
+                _ => r.skip_value()?,
             }
-            _ => r.skip_value()?,
-        });
+        );
 
         r.skip_ws();
         if r.pos != r.bytes.len() {
@@ -2861,8 +3029,8 @@ mod fast_nba {
         }
 
         let status_state = header.status_state.unwrap_or(EspnStatusState::Pre);
-        let completed = header.status_completed == Some(true)
-            || status_state == EspnStatusState::Post;
+        let completed =
+            header.status_completed == Some(true) || status_state == EspnStatusState::Post;
         let scheduled_start_utc = header
             .date
             .as_deref()
@@ -2952,11 +3120,7 @@ fn build_nba_game_summary(
                     .to_uppercase()
             });
         let stats = boxscore
-            .and_then(|b| {
-                b.teams
-                    .iter()
-                    .rfind(|t| t.team.id.as_str() == team_id_str)
-            })
+            .and_then(|b| b.teams.iter().rfind(|t| t.team.id.as_str() == team_id_str))
             .map(|t| parse_team_stats(&t.statistics))
             .unwrap_or_else(|| parse_team_stats(&[]));
         let players = boxscore

@@ -150,7 +150,12 @@ pub fn encode_pixmap_fast(
     }
 }
 
-fn write_png_prefix(out: &mut Vec<u8>, width: u32, height: u32, color_type: u8) -> (usize, usize, usize) {
+fn write_png_prefix(
+    out: &mut Vec<u8>,
+    width: u32,
+    height: u32,
+    color_type: u8,
+) -> (usize, usize, usize) {
     out.clear();
     let est = ((width as usize * height as usize) / 3).max(4096);
     if out.capacity() < est {
@@ -220,7 +225,6 @@ fn try_encode_opaque_rgb_sub(
     for y in 0..height as usize {
         let src = &rgba[y * src_stride..(y + 1) * src_stride];
         if !pack_rgb_sub_checked(src, &mut row[1..]) {
-            drop(compressor);
             out.clear();
             return Ok(false);
         }
@@ -298,9 +302,17 @@ fn encode_opaque_rgb_other(
         match filter {
             RowFilter::None => pack_rgb_none(src, &mut row[1..]),
             RowFilter::Up if y == 0 => pack_rgb_none(src, &mut row[1..]),
-            RowFilter::Up => pack_rgb_up(src, &rgba[(y - 1) * src_stride..y * src_stride], &mut row[1..]),
+            RowFilter::Up => pack_rgb_up(
+                src,
+                &rgba[(y - 1) * src_stride..y * src_stride],
+                &mut row[1..],
+            ),
             RowFilter::Paeth if y == 0 => pack_rgb_sub(src, &mut row[1..]),
-            RowFilter::Paeth => pack_rgb_paeth(src, &rgba[(y - 1) * src_stride..y * src_stride], &mut row[1..]),
+            RowFilter::Paeth => pack_rgb_paeth(
+                src,
+                &rgba[(y - 1) * src_stride..y * src_stride],
+                &mut row[1..],
+            ),
             RowFilter::Sub => unreachable!(),
         }
         compressor
@@ -450,7 +462,12 @@ fn pack_rgb_paeth(src: &[u8], prev: &[u8], dst: &mut [u8]) {
 
 #[inline]
 fn demultiply_row(src: &[u8], dst: &mut [u8]) {
-    for (s, d) in src.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+    for (s, d) in src
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(dst.as_chunks_mut::<4>().0.iter_mut())
+    {
         if s[3] == 255 {
             d.copy_from_slice(s);
         } else if s[3] == 0 {

@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use crate::error::RenderError;
 use crate::protocol::{
-    decode_batch_payload, read_frame_sync_into, validate_frame_len, write_response_sync,
-    OP_RENDER, OP_RENDER_BATCH, OP_SHUTDOWN, REQ_HEADER_LEN, STATUS_ERROR, STATUS_OK,
+    decode_batch_payload, read_frame_sync_into, validate_frame_len, write_response_sync, OP_RENDER,
+    OP_RENDER_BATCH, OP_SHUTDOWN, REQ_HEADER_LEN, STATUS_ERROR, STATUS_OK,
 };
 use crate::renderer::RenderEngine;
 
@@ -85,9 +85,7 @@ where
     loop {
         match rx.recv_timeout(idle_timeout) {
             Ok(Ok(frame)) => {
-                if let Err(err) = validate_frame_len(frame.len()) {
-                    return Err(err);
-                }
+                validate_frame_len(frame.len())?;
                 if frame.len() < REQ_HEADER_LEN {
                     return Err(RenderError::WorkerIo(format!(
                         "request frame too short: {} bytes",
@@ -105,10 +103,18 @@ where
                         })?;
                         let engine = engine.get_or_insert_with(RenderEngine::new);
                         match engine.svg_to_png_into(svg, &mut png_buf) {
-                            Ok(()) => write_response_sync(&mut writer, STATUS_OK, id, pid, &png_buf)?,
+                            Ok(()) => {
+                                write_response_sync(&mut writer, STATUS_OK, id, pid, &png_buf)?
+                            }
                             Err(err) => {
                                 let msg = err.to_string();
-                                write_response_sync(&mut writer, STATUS_ERROR, id, pid, msg.as_bytes())?;
+                                write_response_sync(
+                                    &mut writer,
+                                    STATUS_ERROR,
+                                    id,
+                                    pid,
+                                    msg.as_bytes(),
+                                )?;
                             }
                         }
                     }
