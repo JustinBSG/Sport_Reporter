@@ -14,8 +14,8 @@ use sr_cs2::{
     build_cs2_map_data_chart_svg, build_cs2_series_mvp_card_svg, create_empty_cs2_chart_assets,
     parse_dust2_match_html, Cs2MatchOverrides,
 };
-use sr_epl::parse_epl_match_summary;
-use sr_nba::parse_nba_game_summary;
+use sr_epl::summary::parse_epl_match_summary_str;
+use sr_nba::summary::parse_nba_game_summary_str;
 use sr_render::{RenderWorkerPool, WorkerPoolConfig, DEFAULT_WORKER_IDLE_TIMEOUT_MS};
 use sr_valorant::{
     build_valorant_map_data_chart_svg, build_valorant_map_mvp_card_svg,
@@ -301,6 +301,14 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     let total_burst_ms: f64 = render_results.iter().filter_map(|r| r["ms"].as_f64()).sum();
 
     let t_idle_wait = Instant::now();
+    let deadline = t_idle_wait + Duration::from_millis(idle_ms.saturating_add(10_000));
+    while pool.worker_pid().is_some() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let idle_exit_elapsed_ms = t_idle_wait.elapsed().as_secs_f64() * 1000.0;
+    let pid_after_exit = pool.worker_pid();
+    let os_alive_after_exit = worker_pid.and_then(get_process_rss_bytes).is_some();
+    let post_exit_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
 
     let rss_start = Instant::now();
     let mut rss_total_items = 0usize;
@@ -324,29 +332,20 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     let nba_parse_start = Instant::now();
     let mut nba_parse_sink = 0usize;
     for _ in 0..100 {
-        let parsed: Value = serde_json::from_str(&nba_json_text)?;
-        let summary = parse_nba_game_summary(&parsed, "401910114", false)?;
+        let summary = parse_nba_game_summary_str(&nba_json_text, "401910114", false)?;
         nba_parse_sink += summary.shots.len();
     }
-    let nba_full_100_ms = nba_parse_start.elapsed().as_secs_f64() * 1000.0;
+    let nba_typed_100_ms = nba_parse_start.elapsed().as_secs_f64() * 1000.0;
 
     let epl_parse_start = Instant::now();
     let mut epl_parse_sink = 0usize;
     for _ in 0..100 {
-        let parsed: Value = serde_json::from_str(&epl_json_text)?;
-        let summary = parse_epl_match_summary(parsed, "401878746", "eng.1", false)?;
+        let summary = parse_epl_match_summary_str(&epl_json_text, "401878746", "eng.1", false)?;
         epl_parse_sink += summary.key_events.len();
     }
-    let epl_full_100_ms = epl_parse_start.elapsed().as_secs_f64() * 1000.0;
+    let epl_typed_100_ms = epl_parse_start.elapsed().as_secs_f64() * 1000.0;
 
-    let deadline = t_idle_wait + Duration::from_millis(idle_ms.saturating_add(10_000));
-    while pool.worker_pid().is_some() && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    let idle_exit_elapsed_ms = t_idle_wait.elapsed().as_secs_f64() * 1000.0;
-    let pid_after_exit = pool.worker_pid();
-    let os_alive_after_exit = worker_pid.and_then(get_process_rss_bytes).is_some();
-    let post_exit_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
+    let post_parse_rss = get_process_rss_bytes(self_pid).unwrap_or(0);
 
     let summary = json!({
         "runtime": "rust-sport-reporter",
@@ -385,8 +384,9 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
             "rssXml100xMs": round2(rss_100_ms),
             "rssItemsParsed": rss_total_items,
             "nbaJsonParseOnly100xMs": round2(nba_raw_100_ms),
-            "nbaJsonParseAndSummarize100xMs": round2(nba_full_100_ms),
-            "eplJsonParseAndSummarize100xMs": round2(epl_full_100_ms),
+            "nbaTypedParseAndSummarize100xMs": round2(nba_typed_100_ms),
+            "eplTypedParseAndSummarize100xMs": round2(epl_typed_100_ms),
+            "mainRssAfterParse100xMiB": mib(post_parse_rss),
             "sinks": {
                 "nbaJsonSink": nba_json_sink,
                 "nbaParseSink": nba_parse_sink,

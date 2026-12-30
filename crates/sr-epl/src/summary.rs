@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sr_core::domain::BoxError;
 
-use crate::provider::{default_json_fetcher, encode_uri_component, JsonFetcher};
+use sr_core::http::{fetch_text, FetchOptions};
+
+use crate::provider::{encode_uri_component, JsonFetcher};
 use crate::schemas::{
     deserialize_optional_string_value, js_parse_float, js_round, round_to_decimals, EspnHomeAway,
     StringOrNumber,
@@ -761,7 +763,7 @@ fn build_momentum_timeline(
     points
 }
 
-fn parse_summary_inner(
+fn build_epl_match_summary(
     parsed: RawEplFullSummary,
     event_id: &str,
     competition_slug: &str,
@@ -1069,10 +1071,53 @@ pub fn parse_epl_match_summary(
             key_events: card.key_events,
             commentary: Vec::new(),
         };
-        Ok(parse_summary_inner(full, event_id, competition_slug, true))
+        Ok(build_epl_match_summary(
+            full,
+            event_id,
+            competition_slug,
+            true,
+        ))
     } else {
         let full: RawEplFullSummary = serde_json::from_value(raw)?;
-        Ok(parse_summary_inner(full, event_id, competition_slug, false))
+        Ok(build_epl_match_summary(
+            full,
+            event_id,
+            competition_slug,
+            false,
+        ))
+    }
+}
+
+pub fn parse_epl_match_summary_str(
+    raw_json: &str,
+    event_id: &str,
+    competition_slug: &str,
+    for_living_card: bool,
+) -> Result<EplMatchSummary, BoxError> {
+    if for_living_card {
+        let card: RawEplCardSummary = serde_json::from_str(raw_json)?;
+        let full = RawEplFullSummary {
+            header: card.header,
+            boxscore: card.boxscore,
+            rosters: card.rosters,
+            game_info: card.game_info,
+            key_events: card.key_events,
+            commentary: Vec::new(),
+        };
+        Ok(build_epl_match_summary(
+            full,
+            event_id,
+            competition_slug,
+            true,
+        ))
+    } else {
+        let full: RawEplFullSummary = serde_json::from_str(raw_json)?;
+        Ok(build_epl_match_summary(
+            full,
+            event_id,
+            competition_slug,
+            false,
+        ))
     }
 }
 
@@ -1086,12 +1131,48 @@ pub async fn fetch_epl_match_summary(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("eng.1");
-    let f = fetcher.unwrap_or_else(default_json_fetcher);
     let url = format!(
         "{ESPN_SOCCER_BASE_URL}/{}/summary?event={}",
         encode_uri_component(slug),
         encode_uri_component(event_id)
     );
-    let raw = f(url).await?;
-    parse_epl_match_summary(raw, event_id, slug, for_living_card)
+    if let Some(f) = fetcher {
+        let raw = f(url).await?;
+        parse_epl_match_summary(raw, event_id, slug, for_living_card)
+    } else {
+        let raw_text = fetch_text(
+            &url,
+            FetchOptions::default().with_header("Accept", "application/json"),
+        )
+        .await
+        .map_err(|err| Box::new(err) as BoxError)?;
+        parse_epl_match_summary_str(&raw_text, event_id, slug, for_living_card)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn parse_epl_match_summary_str_matches_value_parser() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/espn-epl-arsenal-bournemouth-20261213.json");
+        let raw_json = std::fs::read_to_string(path).expect("EPL fixture readable");
+        let raw_value: Value = serde_json::from_str(&raw_json).expect("EPL fixture valid JSON");
+
+        for for_living_card in [false, true] {
+            let from_value =
+                parse_epl_match_summary(raw_value.clone(), "401878746", "eng.1", for_living_card)
+                    .expect("value parse succeeds");
+            let from_str =
+                parse_epl_match_summary_str(&raw_json, "401878746", "eng.1", for_living_card)
+                    .expect("str parse succeeds");
+            assert_eq!(
+                from_str, from_value,
+                "mismatch for for_living_card={for_living_card}"
+            );
+        }
+    }
 }

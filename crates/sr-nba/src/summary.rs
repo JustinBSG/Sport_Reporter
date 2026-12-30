@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sr_core::domain::BoxError;
-use sr_core::http::{FetchOptions, HttpClient};
+use sr_core::http::{default_http_client, FetchOptions, HttpClient};
 use sr_core::xml::normalize_iso_timestamp;
 
 use crate::espn_schemas::{
@@ -661,6 +661,34 @@ pub fn parse_nba_game_summary(
         serde_json::from_value(raw.clone())?
     };
 
+    build_nba_game_summary(parsed, fallback_event_id, for_living_card)
+}
+
+pub fn parse_nba_game_summary_str(
+    raw_json: &str,
+    fallback_event_id: &str,
+    for_living_card: bool,
+) -> Result<NbaGameSummary, BoxError> {
+    let parsed = if for_living_card {
+        let card: RawCardSummary = serde_json::from_str(raw_json)?;
+        RawRichSummary {
+            header: card.header,
+            game_info: card.game_info,
+            boxscore: card.boxscore,
+            plays: Vec::new(),
+        }
+    } else {
+        serde_json::from_str(raw_json)?
+    };
+
+    build_nba_game_summary(parsed, fallback_event_id, for_living_card)
+}
+
+fn build_nba_game_summary(
+    parsed: RawRichSummary,
+    fallback_event_id: &str,
+    _for_living_card: bool,
+) -> Result<NbaGameSummary, BoxError> {
     let header = parsed
         .header
         .as_ref()
@@ -943,6 +971,41 @@ pub async fn fetch_nba_game_summary(
     for_living_card: bool,
 ) -> Result<NbaGameSummary, BoxError> {
     let url = format!("{ESPN_NBA_SUMMARY_URL}{}", encode_uri_component(event_id));
-    let raw = http.fetch_json(&url, FetchOptions::default()).await?;
-    parse_nba_game_summary(&raw, event_id, for_living_card)
+    if std::ptr::addr_eq(http, default_http_client() as &dyn HttpClient) {
+        let raw_text = http
+            .fetch_text(
+                &url,
+                FetchOptions::default().with_header("Accept", "application/json"),
+            )
+            .await?;
+        parse_nba_game_summary_str(&raw_text, event_id, for_living_card)
+    } else {
+        let raw = http.fetch_json(&url, FetchOptions::default()).await?;
+        parse_nba_game_summary(&raw, event_id, for_living_card)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn parse_nba_game_summary_str_matches_value_parser() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/espn-nba-lakers-pelicans-20261215.json");
+        let raw_json = std::fs::read_to_string(path).expect("NBA fixture readable");
+        let raw_value: Value = serde_json::from_str(&raw_json).expect("NBA fixture valid JSON");
+
+        for for_living_card in [false, true] {
+            let from_value = parse_nba_game_summary(&raw_value, "401910114", for_living_card)
+                .expect("value parse succeeds");
+            let from_str = parse_nba_game_summary_str(&raw_json, "401910114", for_living_card)
+                .expect("str parse succeeds");
+            assert_eq!(
+                from_str, from_value,
+                "mismatch for for_living_card={for_living_card}"
+            );
+        }
+    }
 }

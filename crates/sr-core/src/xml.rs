@@ -2,12 +2,11 @@
 //! matching `src/providers/xml.ts`.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
-use regex::{Captures, Regex};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 const EPOCH_ISO: &str = "1970-01-01T00:00:00.000Z";
@@ -24,23 +23,9 @@ const JS_ENCODE_URI_COMPONENT_SET: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'(')
     .remove(b')');
 
-static RSS_ITEM_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<item\b[^>]*>(.*?)</item>").expect("valid regex"));
-static ATOM_ENTRY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<entry\b[^>]*>(.*?)</entry>").expect("valid regex"));
 static ATOM_LINK_HREF_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>"#).expect("valid regex")
 });
-static WHITESPACE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("valid regex"));
-static HTML_ENTITY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"&(?:amp|quot|#39|apos|lt|gt|nbsp);").expect("valid regex"));
-static XML_CDATA_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?s)^<!\[CDATA\[(.*?)\]\]>$").expect("valid regex"));
-static XML_ENTITY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"&(?:amp|lt|gt|quot|apos|#39|#(\d+)|#x([0-9a-fA-F]+));").expect("valid regex")
-});
-static XML_TAG_REGEX_CACHE: LazyLock<Mutex<HashMap<String, Regex>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -152,16 +137,31 @@ pub fn parse_date_ms(raw: &str) -> Option<i64> {
         return None;
     }
 
-    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
-        return Some(dt.timestamp_millis());
-    }
-    if let Ok(dt) = DateTime::parse_from_rfc2822(trimmed) {
-        return Some(dt.timestamp_millis());
-    }
-    if let Some(prefix) = trimmed.strip_suffix(" UTC") {
-        let normalized = format!("{prefix} +0000");
-        if let Ok(dt) = DateTime::parse_from_rfc2822(&normalized) {
+    if trimmed.as_bytes().get(3) == Some(&b',') {
+        if let Ok(dt) = DateTime::parse_from_rfc2822(trimmed) {
             return Some(dt.timestamp_millis());
+        }
+        if let Some(prefix) = trimmed.strip_suffix(" UTC") {
+            let normalized = format!("{prefix} +0000");
+            if let Ok(dt) = DateTime::parse_from_rfc2822(&normalized) {
+                return Some(dt.timestamp_millis());
+            }
+        }
+        if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+            return Some(dt.timestamp_millis());
+        }
+    } else {
+        if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+            return Some(dt.timestamp_millis());
+        }
+        if let Ok(dt) = DateTime::parse_from_rfc2822(trimmed) {
+            return Some(dt.timestamp_millis());
+        }
+        if let Some(prefix) = trimmed.strip_suffix(" UTC") {
+            let normalized = format!("{prefix} +0000");
+            if let Ok(dt) = DateTime::parse_from_rfc2822(&normalized) {
+                return Some(dt.timestamp_millis());
+            }
         }
     }
     if let Some(prefix) = trimmed.strip_suffix('Z') {
@@ -214,87 +214,184 @@ pub fn build_google_news_rss_url(query: &str) -> String {
 }
 
 pub(crate) fn collapse_whitespace_trim(input: &str) -> String {
-    WHITESPACE_RE.replace_all(input, " ").trim().to_owned()
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(trimmed.len());
+    let mut pending_space = false;
+    for ch in trimmed.chars() {
+        if ch.is_whitespace() {
+            pending_space = true;
+        } else {
+            if pending_space {
+                out.push(' ');
+                pending_space = false;
+            }
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn decode_entities<F>(raw: &str, mut resolve: F) -> Cow<'_, str>
+where
+    F: FnMut(&str, &mut String) -> bool,
+{
+    if !raw.as_bytes().contains(&b'&') {
+        return Cow::Borrowed(raw);
+    }
+    let mut out = String::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut cursor = 0;
+    while cursor < bytes.len() {
+        let Some(rel_amp) = bytes[cursor..].iter().position(|&b| b == b'&') else {
+            out.push_str(&raw[cursor..]);
+            break;
+        };
+        let amp_pos = cursor + rel_amp;
+        out.push_str(&raw[cursor..amp_pos]);
+        let body_start = amp_pos + 1;
+        let rest = &bytes[body_start..];
+        let Some(rel_delim) = rest.iter().position(|&b| b == b';' || b == b'&') else {
+            out.push_str(&raw[amp_pos..]);
+            break;
+        };
+        if rest[rel_delim] == b'&' {
+            out.push_str(&raw[amp_pos..body_start + rel_delim]);
+            cursor = body_start + rel_delim;
+            continue;
+        }
+        let body_end = body_start + rel_delim;
+        let body = &raw[body_start..body_end];
+        if !resolve(body, &mut out) {
+            out.push_str(&raw[amp_pos..=body_end]);
+        }
+        cursor = body_end + 1;
+    }
+    Cow::Owned(out)
 }
 
 pub fn decode_html_entities(raw: &str) -> String {
-    let decoded: Cow<'_, str> = if !raw.contains('&') {
-        Cow::Borrowed(raw)
-    } else {
-        HTML_ENTITY_RE.replace_all(raw, |caps: &Captures<'_>| {
-            let entity = &caps[0];
-            match entity {
-                "&amp;" => "&",
-                "&quot;" => "\"",
-                "&#39;" | "&apos;" => "'",
-                "&lt;" => "<",
-                "&gt;" => ">",
-                "&nbsp;" => " ",
-                other => return other.to_owned(),
-            }
-            .to_owned()
-        })
-    };
+    let decoded = decode_entities(raw, |body, out| {
+        let replacement = match body {
+            "amp" => "&",
+            "quot" => "\"",
+            "#39" | "apos" => "'",
+            "lt" => "<",
+            "gt" => ">",
+            "nbsp" => " ",
+            _ => return false,
+        };
+        out.push_str(replacement);
+        true
+    });
     collapse_whitespace_trim(&decoded)
 }
 
 pub fn decode_xml_entities(raw: &str) -> String {
-    let without_cdata = if raw.starts_with("<![CDATA[") {
-        XML_CDATA_RE.replace(raw, "$1").trim().to_owned()
-    } else {
-        raw.trim().to_owned()
-    };
+    let without_cdata = raw
+        .strip_prefix("<![CDATA[")
+        .and_then(|s| s.strip_suffix("]]>"))
+        .unwrap_or(raw)
+        .trim();
 
-    let decoded: Cow<'_, str> = if !without_cdata.contains('&') {
-        Cow::Borrowed(&without_cdata)
-    } else {
-        XML_ENTITY_RE.replace_all(&without_cdata, |caps: &Captures<'_>| {
-            if let Some(dec) = caps.get(1) {
-                if let Ok(code) = dec.as_str().parse::<u32>() {
-                    if let Some(ch) = char::from_u32(code) {
-                        return ch.to_string();
+    let decoded = decode_entities(without_cdata, |body, out| {
+        let ch = match body {
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "quot" => '"',
+            "apos" | "#39" => '\'',
+            _ => {
+                if let Some(hex) = body.strip_prefix("#x") {
+                    if !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        if let Some(ch) = u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+                        {
+                            out.push(ch);
+                            return true;
+                        }
+                    }
+                } else if let Some(dec) = body.strip_prefix('#') {
+                    if !dec.is_empty() && dec.bytes().all(|b| b.is_ascii_digit()) {
+                        if let Some(ch) = dec.parse::<u32>().ok().and_then(char::from_u32) {
+                            out.push(ch);
+                            return true;
+                        }
                     }
                 }
-                return caps[0].to_owned();
+                return false;
             }
-            if let Some(hex) = caps.get(2) {
-                if let Ok(code) = u32::from_str_radix(hex.as_str(), 16) {
-                    if let Some(ch) = char::from_u32(code) {
-                        return ch.to_string();
-                    }
-                }
-                return caps[0].to_owned();
-            }
-            match &caps[0] {
-                "&amp;" => "&".to_owned(),
-                "&lt;" => "<".to_owned(),
-                "&gt;" => ">".to_owned(),
-                "&quot;" => "\"".to_owned(),
-                "&apos;" | "&#39;" => "'".to_owned(),
-                other => other.to_owned(),
-            }
-        })
-    };
+        };
+        out.push(ch);
+        true
+    });
 
     collapse_whitespace_trim(&decoded)
 }
 
+fn find_open_tag_end(bytes: &[u8], tag_bytes: &[u8], from: usize) -> Option<usize> {
+    let tag_len = tag_bytes.len();
+    let mut pos = from;
+    while pos < bytes.len() {
+        let rel_lt = bytes[pos..].iter().position(|&b| b == b'<')?;
+        let lt_pos = pos + rel_lt;
+        let name_start = lt_pos + 1;
+        let name_end = name_start + tag_len;
+        if name_end >= bytes.len() {
+            return None;
+        }
+        if bytes[name_start..name_end].eq_ignore_ascii_case(tag_bytes) {
+            let after = bytes[name_end];
+            if after == b'>' {
+                return Some(name_end + 1);
+            }
+            if after.is_ascii_whitespace() {
+                let rel_gt = bytes[name_end + 1..].iter().position(|&b| b == b'>')?;
+                return Some(name_end + 1 + rel_gt + 1);
+            }
+        }
+        pos = name_start;
+    }
+    None
+}
+
+fn find_close_tag(bytes: &[u8], tag_bytes: &[u8], from: usize) -> Option<(usize, usize)> {
+    let tag_len = tag_bytes.len();
+    let mut pos = from;
+    while pos < bytes.len() {
+        let rel_lt = bytes[pos..].iter().position(|&b| b == b'<')?;
+        let lt_pos = pos + rel_lt;
+        let name_start = lt_pos + 2;
+        let name_end = name_start + tag_len;
+        if name_end >= bytes.len() {
+            return None;
+        }
+        if bytes[lt_pos + 1] == b'/'
+            && bytes[name_start..name_end].eq_ignore_ascii_case(tag_bytes)
+            && bytes[name_end] == b'>'
+        {
+            return Some((lt_pos, name_end + 1));
+        }
+        pos = lt_pos + 1;
+    }
+    None
+}
+
+fn find_next_xml_tag<'a>(xml: &'a str, tag_name: &str, from: usize) -> Option<(&'a str, usize)> {
+    let tag_bytes = tag_name.as_bytes();
+    if tag_bytes.is_empty() {
+        return None;
+    }
+    let bytes = xml.as_bytes();
+    let content_start = find_open_tag_end(bytes, tag_bytes, from)?;
+    let (close_start, next_pos) = find_close_tag(bytes, tag_bytes, content_start)?;
+    Some((&xml[content_start..close_start], next_pos))
+}
+
 pub fn extract_xml_tag(block: &str, tag_name: &str) -> Option<String> {
-    let regex = {
-        let mut cache = XML_TAG_REGEX_CACHE
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        cache
-            .entry(tag_name.to_owned())
-            .or_insert_with(|| {
-                let escaped = regex::escape(tag_name);
-                Regex::new(&format!(r"(?is)<{escaped}(?:\s+[^>]*)?>(.*?)</{escaped}>"))
-                    .expect("valid xml tag regex")
-            })
-            .clone()
-    };
-    let caps = regex.captures(block)?;
-    let decoded = decode_xml_entities(caps.get(1)?.as_str());
+    let (inner, _) = find_next_xml_tag(block, tag_name, 0)?;
+    let decoded = decode_xml_entities(inner);
     if decoded.is_empty() {
         None
     } else {
@@ -326,8 +423,9 @@ pub fn parse_rss_or_atom_entries(xml: &str, limit: usize) -> Vec<ParsedFeedEntry
 
     let mut collected = Vec::new();
 
-    for caps in RSS_ITEM_RE.captures_iter(xml) {
-        let block = caps.get(1).map_or("", |m| m.as_str());
+    let mut cursor = 0;
+    while let Some((block, next_cursor)) = find_next_xml_tag(xml, "item", cursor) {
+        cursor = next_cursor;
         let Some(title) = extract_xml_tag(block, "title") else {
             continue;
         };
@@ -355,8 +453,9 @@ pub fn parse_rss_or_atom_entries(xml: &str, limit: usize) -> Vec<ParsedFeedEntry
         return finalize_feed_entries(collected, limit);
     }
 
-    for caps in ATOM_ENTRY_RE.captures_iter(xml) {
-        let block = caps.get(1).map_or("", |m| m.as_str());
+    let mut cursor = 0;
+    while let Some((block, next_cursor)) = find_next_xml_tag(xml, "entry", cursor) {
+        cursor = next_cursor;
         let Some(title) = extract_xml_tag(block, "title") else {
             continue;
         };
@@ -382,4 +481,60 @@ pub fn parse_rss_or_atom_entries(xml: &str, limit: usize) -> Vec<ParsedFeedEntry
     }
 
     finalize_feed_entries(collected, limit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xml_scanner_handles_attributes_case_boundaries_and_nested_like_names() {
+        let xml = r#"<rss><channel>
+            <items><item><title>Skip wrong wrapper?</title></item></items>
+            <item/>
+            <ITEM id="1" class="lead"><TITLE type="text">A &amp; B</title2></TITLE><link>https://x.test/1</link><pubDate>Tue, 01 Dec 2026 09:00:00 UTC</pubDate></ITEM>
+            <item><title><![CDATA[  Trim   me	&amp;  &#x27;ok&#x27;  ]]></title><link>https://x.test/2</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item>
+        </channel></rss>"#;
+
+        let entries = parse_rss_or_atom_entries(xml, 10);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].title, "Trim me & 'ok'");
+        assert_eq!(entries[1].title, "A & B</title2>");
+        assert_eq!(entries[2].title, "Skip wrong wrapper?");
+        assert_eq!(extract_xml_tag("<title2>no</title2>", "title"), None);
+        assert_eq!(extract_xml_tag("<title/>", "title"), None);
+        assert_eq!(
+            extract_xml_tag("<TITLE lang=\"en\">Hi</title>", "title").as_deref(),
+            Some("Hi")
+        );
+    }
+
+    #[test]
+    fn entity_decoding_and_whitespace_collapse_preserve_unknown_entities() {
+        assert_eq!(collapse_whitespace_trim("  \t\n  "), "");
+        assert_eq!(
+            collapse_whitespace_trim(" \nfoo\t\tbar\u{00a0} baz \r\n"),
+            "foo bar baz"
+        );
+        assert_eq!(
+            decode_html_entities(" &foo&amp; &unknown; &amp;amp; &nbsp; &#39;x&#39; &bare"),
+            "&foo& &unknown; &amp; 'x' &bare"
+        );
+        assert_eq!(
+            decode_xml_entities("<![CDATA[  A&#65; &#x42; &#xD800; &#999999999999; &foo&lt; &#+1; &#x+1; &#X41; ]]>"),
+            "AA B &#xD800; &#999999999999; &foo< &#+1; &#x+1; &#X41;"
+        );
+        assert_eq!(
+            decode_xml_entities("<![CDATA[unclosed"),
+            "<![CDATA[unclosed"
+        );
+        assert_eq!(
+            parse_date_ms("Tue, 01 Dec 2026 09:30:00 GMT"),
+            parse_date_ms("2026-12-01T09:30:00Z")
+        );
+        assert_eq!(
+            parse_date_ms("Tue, 01 Dec 2026 09:30:00 UTC"),
+            parse_date_ms("2026-12-01T09:30:00Z")
+        );
+    }
 }
