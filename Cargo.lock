@@ -1802,7 +1802,20 @@ dependencies = [
 name = "sr-engine"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
  "sr-core",
+ "sr-cs2",
+ "sr-db",
+ "sr-epl",
+ "sr-lol",
+ "sr-nba",
+ "sr-valorant",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
