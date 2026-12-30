@@ -1,16 +1,5 @@
-# Dependencies & package manager caches
-node_modules/
-.npm/
-
-# Build & TypeScript outputs
-/dist/
-/build/
-*.tsbuildinfo
-
-# Test & coverage outputs
-coverage/
-.vitest/
-test-results/
+# Rust / Cargo build outputs
+/target
 
 # Environment variables & secrets
 .env
@@ -18,7 +7,7 @@ test-results/
 !.env.example
 
 # SQLite databases, WAL/journal files, local data & backups
-/data/
+data/
 /backups/
 *.db
 *.db-wal
@@ -32,11 +21,13 @@ test-results/
 # Logs, caches & temporary files
 /logs/
 *.log
-npm-debug.log*
 tmp/
 temp/
-.eslintcache
 .cache/
+
+# Legacy Node artifacts (local untracked remnants)
+dist/
+node_modules/
 
 # Local hosting / CLI state
 .railway/
@@ -50,6 +41,3 @@ Desktop.ini
 .idea/
 *.swp
 *.swo
-
-# Rust / Cargo build outputs
-/target
