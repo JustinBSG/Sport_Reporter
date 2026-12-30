@@ -135,7 +135,10 @@ impl BandPool {
         let ptr: *const (dyn Fn(usize) + Sync) = dyn_ref;
         // Erase only the borrow lifetime; `for_each_sync` waits for `remaining == 0` before returning.
         let static_ptr = ScopedFnPtr(unsafe {
-            std::mem::transmute::<*const (dyn Fn(usize) + Sync), *const (dyn Fn(usize) + Sync + 'static)>(ptr)
+            std::mem::transmute::<
+                *const (dyn Fn(usize) + Sync),
+                *const (dyn Fn(usize) + Sync + 'static),
+            >(ptr)
         });
 
         {
