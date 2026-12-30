@@ -13,7 +13,7 @@ use sr_epl::standings::parse_epl_standings;
 
 fn fixture_json(name: &str) -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures")
+        .join("../../fixtures")
         .join(name);
     let raw = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("failed reading {}: {e}", path.display()));

@@ -13,13 +13,19 @@ use sr_lol::{
 };
 
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const GOLDEN_DIR: &str = r"C:\Users\Justi\AppData\Roaming\orca\agy-sessions\6d122765f1a383218c422b96d3c15f90\brain\2f2e3446-51c0-4240-a78f-7e2bcc9dab16\scratch\golden_parity";
+
+fn golden_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("fixtures")
+        .join("golden_parity")
+}
 
 fn load_blg_vs_t1_fixture() -> LolSeriesFixtureInput {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
-        .join("tests")
         .join("fixtures")
         .join("lol-worlds-2026-blg-t1.json");
     let raw = fs::read_to_string(&path).expect("read fixture");
@@ -139,7 +145,7 @@ fn parses_2026_worlds_fixture_and_gates_mid_series_mvp() {
 
 #[test]
 fn golden_parity_embeds_and_chart_dimensions() {
-    let golden_dir = PathBuf::from(GOLDEN_DIR);
+    let golden_dir = golden_dir();
     let input_raw =
         fs::read_to_string(golden_dir.join("input_lol_series.json")).expect("read input series");
     let series: LolSeriesSummary =
@@ -213,7 +219,6 @@ async fn fetch_lol_series_summary_skips_unchanged_maps_and_scopes_timelines() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("tests")
             .join("fixtures")
             .join("lol-worlds-2026-blg-t1.json");
         serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()

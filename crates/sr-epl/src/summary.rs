@@ -1158,7 +1158,7 @@ mod tests {
     #[test]
     fn parse_epl_match_summary_str_matches_value_parser() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/espn-epl-arsenal-bournemouth-20261213.json");
+            .join("../../fixtures/espn-epl-arsenal-bournemouth-20261213.json");
         let raw_json = std::fs::read_to_string(path).expect("EPL fixture readable");
         let raw_value: Value = serde_json::from_str(&raw_json).expect("EPL fixture valid JSON");
 

@@ -19,8 +19,8 @@ use sr_valorant::{
 
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
-fn ts_fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures")
+fn repo_fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
 fn golden_dir() -> PathBuf {
@@ -69,7 +69,7 @@ impl HttpClient for RiotOnlyMockClient {
 
 #[test]
 fn parses_vlr_match_html_and_renders_all_four_vct_charts() {
-    let html = fs::read_to_string(ts_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
+    let html = fs::read_to_string(repo_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
         .expect("read html fixture");
     let series = parse_vlr_match_html(
         &html,
@@ -164,7 +164,7 @@ fn golden_parity_embeds_charts_and_mid_series_mvp_guard() {
     let series: ValorantSeriesSummary = serde_json::from_str(&input_raw).expect("parse input");
 
     // Verify parsed HTML matches golden input_valorant_series.json exactly.
-    let html = fs::read_to_string(ts_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
+    let html = fs::read_to_string(repo_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
         .expect("read html fixture");
     let parsed = parse_vlr_match_html(
         &html,
@@ -248,7 +248,7 @@ fn golden_parity_embeds_charts_and_mid_series_mvp_guard() {
 
 #[test]
 fn parses_vlr_economy_performance_and_portrait_urls_offline() {
-    let html = fs::read_to_string(ts_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
+    let html = fs::read_to_string(repo_fixtures_dir().join("valorant-vlr-100t-fnc-2026.html"))
         .expect("read html fixture");
     let mut series = parse_vlr_match_html(
         &html,
@@ -343,8 +343,9 @@ fn parses_vlr_economy_performance_and_portrait_urls_offline() {
 
 #[tokio::test]
 async fn degrades_gracefully_to_riot_only_summary_when_vlr_unavailable() {
-    let raw = fs::read_to_string(ts_fixtures_dir().join("valorant-riot-masters-prx-lev-2026.json"))
-        .expect("read riot fixture");
+    let raw =
+        fs::read_to_string(repo_fixtures_dir().join("valorant-riot-masters-prx-lev-2026.json"))
+            .expect("read riot fixture");
     let riot_fixture: Value = serde_json::from_str(&raw).expect("parse riot fixture");
     let mock = Arc::new(RiotOnlyMockClient { riot_fixture });
 

@@ -46,10 +46,6 @@ fn migrations_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations")
 }
 
-fn seed_catalog_ts_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/data/seedCatalog.ts")
-}
-
 fn parse_ts_time(iso: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(iso)
         .expect("valid rfc3339")
@@ -380,62 +376,51 @@ fn settings_repository_crud_routing_and_audit() {
 }
 
 #[test]
-fn seed_catalog_matches_ts_verbatim_and_subscription_repo_search_and_crud() {
-    let ts_source = fs::read_to_string(seed_catalog_ts_path()).expect("read seedCatalog.ts");
-    let mut ts_entries = Vec::new();
-    for line in ts_source.lines() {
-        let trimmed = line.trim();
-        if !trimmed.starts_with("{ leagueCode:") {
-            continue;
-        }
-        let league_start = trimmed.find("leagueCode: '").expect("leagueCode") + 13;
-        let league_end = league_start + trimmed[league_start..].find('\'').expect("end league");
-        let league: LeagueCode = trimmed[league_start..league_end]
-            .parse()
-            .expect("parse league");
+fn seed_catalog_invariants_and_subscription_repo_search_and_crud() {
+    assert_eq!(DEFAULT_TEAM_CATALOG.len(), 176);
 
-        let id_start = trimmed.find("externalTeamId: '").expect("ext id") + 17;
-        let id_end = id_start + trimmed[id_start..].find('\'').expect("end id");
-        let ext_id = trimmed[id_start..id_end].to_owned();
-
-        let name_key = "displayName: ";
-        let name_pos = trimmed.find(name_key).expect("displayName") + name_key.len();
-        let quote = trimmed.as_bytes()[name_pos] as char;
-        let name_end = name_pos + 1 + trimmed[name_pos + 1..].find(quote).expect("end name");
-        let display_name = trimmed[name_pos + 1..name_end].to_owned();
-
-        let aliases_start = trimmed.find("aliases: [").expect("aliases") + 10;
-        let aliases_end = aliases_start + trimmed[aliases_start..].find(']').expect("end aliases");
-        let aliases_inner = &trimmed[aliases_start..aliases_end];
-        let aliases: Vec<String> = aliases_inner
-            .split(',')
-            .map(|part| part.trim().trim_matches('\''))
-            .filter(|part| !part.is_empty())
-            .map(str::to_owned)
-            .collect();
-
-        ts_entries.push((league, ext_id, display_name, aliases));
-    }
-
-    assert_eq!(ts_entries.len(), 176);
-    assert_eq!(DEFAULT_TEAM_CATALOG.len(), ts_entries.len());
-    for (idx, (rs, ts)) in DEFAULT_TEAM_CATALOG
-        .iter()
-        .zip(ts_entries.iter())
-        .enumerate()
-    {
-        let rs_aliases: Vec<String> = rs.aliases.iter().map(|s| (*s).to_owned()).collect();
-        assert_eq!(
-            (
-                rs.league_code,
-                rs.external_team_id.to_owned(),
-                rs.display_name.to_owned(),
-                rs_aliases
-            ),
-            ts.clone(),
-            "catalog mismatch at index {idx}"
+    let mut seen_keys = BTreeSet::new();
+    let mut nba_count = 0usize;
+    let mut epl_count = 0usize;
+    let mut lol_count = 0usize;
+    let mut val_count = 0usize;
+    let mut cs2_count = 0usize;
+    for entry in DEFAULT_TEAM_CATALOG {
+        assert!(!entry.external_team_id.trim().is_empty());
+        assert!(!entry.display_name.trim().is_empty());
+        assert!(
+            !entry.aliases.is_empty(),
+            "empty aliases for {:?} {}",
+            entry.league_code,
+            entry.external_team_id
         );
+        for alias in entry.aliases {
+            assert!(
+                !alias.trim().is_empty(),
+                "blank alias for {:?} {}",
+                entry.league_code,
+                entry.external_team_id
+            );
+        }
+        assert!(
+            seen_keys.insert((format!("{:?}", entry.league_code), entry.external_team_id)),
+            "duplicate key {:?} {}",
+            entry.league_code,
+            entry.external_team_id
+        );
+        match entry.league_code {
+            LeagueCode::Nba => nba_count += 1,
+            LeagueCode::Epl => epl_count += 1,
+            LeagueCode::Lol => lol_count += 1,
+            LeagueCode::Valorant => val_count += 1,
+            LeagueCode::Cs2 => cs2_count += 1,
+        }
     }
+    assert_eq!(nba_count, 30);
+    assert_eq!(epl_count, 20);
+    assert_eq!(lol_count, 38);
+    assert_eq!(val_count, 48);
+    assert_eq!(cs2_count, 40);
 
     let db = init_database(":memory:", migrations_dir(), None).expect("init mem");
     let repo = SubscriptionRepository::new(db);

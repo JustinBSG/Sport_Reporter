@@ -28,7 +28,6 @@ fn repo_fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
-        .join("tests")
         .join("fixtures")
         .join(name)
 }

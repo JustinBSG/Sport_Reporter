@@ -133,7 +133,7 @@ fn resolve_fixture_path(dir: &Path, filename: &str) -> Result<std::path::PathBuf
     if primary.exists() {
         return Ok(primary);
     }
-    let fallback = Path::new("tests/fixtures").join(filename);
+    let fallback = Path::new("fixtures").join(filename);
     if fallback.exists() {
         return Ok(fallback);
     }
@@ -154,7 +154,7 @@ pub async fn run_bench_cli(args: &[String]) -> Result<(), BoxError> {
     let golden_dir_arg = args
         .get(bench_idx + 1)
         .map(String::as_str)
-        .unwrap_or("tests/fixtures");
+        .unwrap_or("fixtures");
     let idle_ms: u64 = args
         .get(bench_idx + 2)
         .and_then(|s| s.parse::<u64>().ok())

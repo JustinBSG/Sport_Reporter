@@ -24,8 +24,8 @@ fn png_dimensions(bytes: &[u8]) -> (u32, u32) {
 }
 
 fn load_fixture_html() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/cs2-dust2-navi-furia-2026.html");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/cs2-dust2-navi-furia-2026.html");
     fs::read_to_string(&path).expect("read cs2 dust2 HTML fixture")
 }
 

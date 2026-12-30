@@ -437,7 +437,7 @@ impl OnboardingGuild for MockOnboardingGuild {
 }
 
 fn fixture_text(name: &str) -> String {
-    std::fs::read_to_string(repo_root().join("tests").join("fixtures").join(name))
+    std::fs::read_to_string(repo_root().join("fixtures").join(name))
         .unwrap_or_else(|e| panic!("failed reading fixture {name}: {e}"))
 }
 

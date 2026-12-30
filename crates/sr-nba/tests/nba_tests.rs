@@ -27,11 +27,14 @@ use sr_nba::{
 };
 use sr_render::svg_to_png_direct;
 
-const GOLDEN_PARITY_DIR: &str = r"C:\Users\Justi\AppData\Roaming\orca\agy-sessions\6d122765f1a383218c422b96d3c15f90\brain\2f2e3446-51c0-4240-a78f-7e2bcc9dab16\scratch\golden_parity";
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn golden_parity_dir() -> PathBuf {
+    repo_root().join("fixtures/golden_parity")
 }
 
 fn read_json_file(path: &Path) -> Value {
@@ -42,7 +45,7 @@ fn read_json_file(path: &Path) -> Value {
 }
 
 fn read_fixture(name: &str) -> Value {
-    read_json_file(&repo_root().join("tests/fixtures").join(name))
+    read_json_file(&repo_root().join("fixtures").join(name))
 }
 
 fn parse_png_dimensions(png: &[u8]) -> (u32, u32) {
@@ -724,7 +727,7 @@ fn nba_summary_parser_and_charts_fixture_parity() {
 
 #[test]
 fn golden_parity_embeds_and_chart_dimensions() {
-    let golden_dir = Path::new(GOLDEN_PARITY_DIR);
+    let golden_dir = golden_parity_dir();
     let input_summary_val = read_json_file(&golden_dir.join("input_nba_summary.json"));
     let summary_from_golden: NbaGameSummary =
         serde_json::from_value(input_summary_val.clone()).unwrap();

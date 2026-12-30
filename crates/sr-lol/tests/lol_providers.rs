@@ -24,7 +24,6 @@ fn read_json_fixture(name: &str) -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
-        .join("tests")
         .join("fixtures")
         .join(name);
     let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed reading {path:?}: {e}"));

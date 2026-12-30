@@ -993,7 +993,7 @@ mod tests {
     #[test]
     fn parse_nba_game_summary_str_matches_value_parser() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/espn-nba-lakers-pelicans-20261215.json");
+            .join("../../fixtures/espn-nba-lakers-pelicans-20261215.json");
         let raw_json = std::fs::read_to_string(path).expect("NBA fixture readable");
         let raw_value: Value = serde_json::from_str(&raw_json).expect("NBA fixture valid JSON");
 
